@@ -10,7 +10,6 @@ export class CreateServiceDto {
   @IsNumber()
   price: number;
 
-  @IsOptional()
   @IsUUID()
-  businessId?: string;
+  businessId: string;
 }
