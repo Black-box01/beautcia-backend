@@ -58,14 +58,21 @@ export class EmailService {
   }
 
   async sendPasswordReset(to: string, name: string, resetToken: string) {
-    const resetUrl = `${this.configService.get('FRONTEND_URL')}/reset-password?token=${resetToken}`;
+    const frontendUrl = this.configService.get('FRONTEND_URL');
+    // If FRONTEND_URL is set (web), use it. Otherwise fallback to deep link scheme for mobile apps.
+    const resetUrl = frontendUrl
+      ? `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}`
+      : `beautcia://reset-password?token=${resetToken}`;
     
+    const webLink = frontendUrl ? `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}` : null;
+    const deepLink = `beautcia://reset-password?token=${resetToken}`;
+
     const html = `
       <h1>Password Reset</h1>
       <p>Hello ${name},</p>
-      <p>You have requested to reset your password. Click the link below to reset your password:</p>
-      <p><a href="${resetUrl}">Reset Password</a></p>
-      <p>This link will expire in 1 hour.</p>
+      <p>You have requested to reset your password. Use one of the links below to reset your password (link expires in 1 hour):</p>
+      ${webLink ? `<p>Web: <a href="${webLink}">${webLink}</a></p>` : ''}
+      <p>Mobile (opens app): <a href="${deepLink}">${deepLink}</a></p>
       <p>If you did not request this, please ignore this email.</p>
       <p>Best regards,<br>The Beautcia Team</p>
     `;

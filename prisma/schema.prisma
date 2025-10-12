@@ -22,10 +22,12 @@ model User {
   id         String   @id @default(cuid())
   email      String   @unique
   password   String
+  isEmailVerified Boolean @default(false)
   role       String   @default("client") // "client" or "business"
   name       String
   createdAt  DateTime @default(now())
   bookings   Booking[]
+  verificationTokens VerificationToken[]
 }
 
 model Booking {
@@ -46,4 +48,16 @@ model Service {
   price       Float
   businessId  String
   bookings    Booking[]
+}
+
+model VerificationToken {
+  id         String   @id @default(cuid())
+  userId     String
+  token      String   @unique
+  type       String   // 'email_verification' | 'password_reset'
+  expiresAt  DateTime
+  used       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id])
 }
