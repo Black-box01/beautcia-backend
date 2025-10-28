@@ -75,7 +75,7 @@ export class AuthService {
     if (!user) throw new NotFoundException('User not found');
     // 6-digit numeric OTP
     const token = String(Math.floor(100000 + Math.random() * 900000));
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
     await (this.prisma as any).verificationToken.create({
       data: {
@@ -86,12 +86,25 @@ export class AuthService {
       },
     });
 
-    // Send token via email
+    // Send token via email with better formatting
     try {
       await this.emailService.sendEmail(
         user.email,
-        'Your Beautcia verification code',
-        `<p>Your verification code: <strong>${token}</strong></p>`,
+        'Your Beautcia Verification Code',
+        `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #333;">Email Verification</h2>
+          <p>Hello ${user.name},</p>
+          <p>Thank you for registering with Beautcia. Please use the following verification code to complete your registration:</p>
+          <div style="background-color: #f5f5f5; padding: 15px; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; margin: 20px 0;">
+            ${token}
+          </div>
+          <p>This code will expire in 10 minutes.</p>
+          <p>If you didn't request this verification, please ignore this email.</p>
+          <br>
+          <p>Best regards,<br>The Beautcia Team</p>
+        </div>
+        `,
       );
     } catch (err) {
       console.error('Failed to send verification email', err);
@@ -111,7 +124,7 @@ export class AuthService {
     if (!record) throw new BadRequestException('Invalid or expired token');
     if (record.expiresAt < new Date()) throw new BadRequestException('Token expired');
 
-  await (this.prisma as any).verificationToken.update({ where: { id: record.id }, data: { used: true } });
+    await (this.prisma as any).verificationToken.update({ where: { id: record.id }, data: { used: true } });
     await this.prisma.user.update({ where: { id: user.id }, data: { isEmailVerified: true } });
 
     return { success: true };

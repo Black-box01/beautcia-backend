@@ -25,26 +25,64 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
-## Project setup
+## Project Setup
+
+This is the backend API for the Beautcia beauty service booking application. Follow these steps to set up the project:
+
+1. Install dependencies
+   ```bash
+   npm install
+   ```
+
+2. Configure environment variables
+   Copy the `.env` file and update it with your actual configuration values:
+   ```bash
+   cp .env .env.local
+   # Edit .env.local with your actual values
+   ```
+
+3. Initialize the database
+   ```bash
+   npm run init-db
+   ```
+
+4. Verify the setup
+   ```bash
+   npm run setup
+   npm run verify-schema
+   ```
+
+## Running the Application
 
 ```bash
-$ npm install
+# Development mode
+npm run start:dev
+
+# Production mode
+npm run start:prod
 ```
 
-## Compile and run the project
+The server will start on port 3001 by default.
 
-```bash
-# development
-$ npm run start
+## Project Structure
 
-# watch mode
-$ npm run start:dev
+- `src/`: Main source code organized by feature modules
+- `prisma/`: Database schema and migrations
+- `scripts/`: Helper scripts for development
+- `docs/`: Documentation files
 
-# production mode
-$ npm run start:prod
-```
+## Available Scripts
 
-## Run tests
+- `npm run setup`: Verify environment configuration
+- `npm run init-db`: Initialize the database
+- `npm run verify-schema`: Verify Prisma schema
+- `npm run start:dev`: Start development server
+- `npm run build`: Build for production
+- `npm run test`: Run tests
+
+For more detailed information about the project structure and development workflow, see [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md).
+
+## Test
 
 ```bash
 # unit tests

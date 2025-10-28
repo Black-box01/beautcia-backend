@@ -18,7 +18,11 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "byterover:demo": "ts-node scripts/byterover-demo.ts"
+    "byterover:demo": "ts-node scripts/byterover-demo.ts",
+    "setup": "node scripts/setup-backend.js",
+    "verify-schema": "node scripts/verify-schema.js",
+    "init-db": "node scripts/init-database.js",
+    "test-otp": "node scripts/test-otp.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -39,7 +43,7 @@
     "flutterwave-node-v3": "^1.3.0",
     "multer": "^2.0.2",
     "multer-storage-cloudinary": "^4.0.0",
-    "nodemailer": "^7.0.9",
+    "nodemailer": "^7.0.10",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "prisma": "^6.16.3",

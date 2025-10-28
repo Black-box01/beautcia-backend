@@ -18,6 +18,7 @@ datasource db {
   url      = "file:./dev.db"
 }
 
+// Adding the missing isEmailVerified field to the User model
 model User {
   id         String   @id @default(cuid())
   email      String   @unique
