@@ -11,7 +11,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { StaffService } from '.';
+import { StaffService } from './staff.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('staff')
@@ -33,9 +33,7 @@ export class StaffController {
   @UsePipes(new ValidationPipe())
   async create(@Param('businessId') businessId: string, @Body() data: any, @Request() req) {
     // Check if user owns the business
-    const business = await this.staffService['prisma'].business.findUnique({
-      where: { id: businessId },
-    });
+    const business = await this.staffService.findBusinessById(businessId);
 
     if (!business || business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
@@ -48,10 +46,7 @@ export class StaffController {
   @UsePipes(new ValidationPipe())
   async update(@Param('id') id: string, @Body() data: any, @Request() req) {
     // Check if user owns the business that the staff belongs to
-    const staff = await this.staffService['prisma'].staff.findUnique({
-      where: { id },
-      include: { business: true },
-    });
+    const staff = await this.staffService.findStaffWithBusiness(id);
 
     if (!staff || staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
@@ -63,10 +58,7 @@ export class StaffController {
   @Delete(':id')
   async remove(@Param('id') id: string, @Request() req) {
     // Check if user owns the business that the staff belongs to
-    const staff = await this.staffService['prisma'].staff.findUnique({
-      where: { id },
-      include: { business: true },
-    });
+    const staff = await this.staffService.findStaffWithBusiness(id);
 
     if (!staff || staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
@@ -78,10 +70,7 @@ export class StaffController {
   @Post(':id/assign/:userId')
   async assignToUser(@Param('id') id: string, @Param('userId') userId: string, @Request() req) {
     // Check if user owns the business that the staff belongs to
-    const staff = await this.staffService['prisma'].staff.findUnique({
-      where: { id },
-      include: { business: true },
-    });
+    const staff = await this.staffService.findStaffWithBusiness(id);
 
     if (!staff || staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');

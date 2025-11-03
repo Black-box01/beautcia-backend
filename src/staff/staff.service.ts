@@ -32,6 +32,19 @@ export class StaffService {
     return staff;
   }
 
+  async findBusinessById(businessId: string) {
+    return this.prisma.business.findUnique({
+      where: { id: businessId },
+    });
+  }
+
+  async findStaffWithBusiness(id: string) {
+    return this.prisma.staff.findUnique({
+      where: { id },
+      include: { business: true },
+    });
+  }
+
   async create(businessId: string, data: any) {
     return this.prisma.staff.create({
       data: {
