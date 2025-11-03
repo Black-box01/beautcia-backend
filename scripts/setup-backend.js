@@ -28,9 +28,6 @@ console.log('✅ .env file found\n');
 const requiredEnvVars = [
   'DATABASE_URL',
   'JWT_SECRET',
-  'CLOUDINARY_CLOUD_NAME',
-  'CLOUDINARY_API_KEY',
-  'CLOUDINARY_API_SECRET',
   'EMAIL_HOST',
   'EMAIL_PORT',
   'EMAIL_USER',
@@ -66,13 +63,17 @@ if (missingEnvVars.length > 0) {
 console.log('Setup Instructions:');
 console.log('1. Install dependencies:');
 console.log('   npm install\n');
-console.log('2. Generate Prisma client:');
+console.log('2. For local development with SQLite:');
+console.log('   cp .env.development .env.local');
+console.log('   npm run init-db\n');
+console.log('3. For production with Aiven PostgreSQL:');
+console.log('   Update .env with your Aiven PostgreSQL connection string');
+console.log('   npm run init-db\n');
+console.log('4. Generate Prisma client:');
 console.log('   npx prisma generate\n');
-console.log('3. Run database migrations:');
-console.log('   npx prisma migrate dev --name init\n');
-console.log('4. Build the application:');
+console.log('5. Build the application:');
 console.log('   npm run build\n');
-console.log('5. Start the development server:');
+console.log('6. Start the development server:');
 console.log('   npm run start:dev\n');
 
 console.log('The backend server will start on port 3001 by default.');

@@ -4,38 +4,19 @@ import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class CloudinaryService {
-  constructor(private readonly configService: ConfigService) {
-    cloudinary.config({
-      cloud_name: this.configService.get('CLOUDINARY_CLOUD_NAME'),
-      api_key: this.configService.get('CLOUDINARY_API_KEY'),
-      api_secret: this.configService.get('CLOUDINARY_API_SECRET'),
-    });
-  }
+  constructor() {}
 
   async uploadImage(file: any) {
-    return new Promise((resolve, reject) => {
-      cloudinary.uploader.upload_stream(
-        { folder: 'beautcia' },
-        (error, result) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve(result);
-          }
-        }
-      ).end(file.buffer);
-    });
+    // Mock implementation for local storage
+    // In a production environment, you would store the file and return its URL
+    return {
+      url: `http://localhost:3001/images/${file.originalname}`,
+      public_id: file.originalname,
+    };
   }
 
   async deleteImage(publicId: string) {
-    return new Promise((resolve, reject) => {
-      cloudinary.uploader.destroy(publicId, (error, result) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(result);
-        }
-      });
-    });
+    // Mock implementation
+    return { result: 'ok' };
   }
 }

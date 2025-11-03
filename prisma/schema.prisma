@@ -1,54 +1,112 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
 
-// datasource db {
-//   provider = "postgresql" // or "mysql" / "sqlite" / "mongodb"
-//   url      = env("DATABASE_URL")
-// }
-
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
-// Adding the missing isEmailVerified field to the User model
 model User {
-  id         String   @id @default(cuid())
-  email      String   @unique
-  password   String
-  isEmailVerified Boolean @default(false)
-  role       String   @default("client") // "client" or "business"
-  name       String
-  createdAt  DateTime @default(now())
-  bookings   Booking[]
+  id              String     @id @default(cuid())
+  email           String     @unique
+  password        String
+  isEmailVerified Boolean    @default(false)
+  role            String     @default("client") // "client" or "business"
+  name            String
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  clientBookings  Booking[]  @relation("ClientBookings")
+  sentMessages    Message[]  @relation("SentMessages")
+  receivedMessages Message[] @relation("ReceivedMessages")
+  reviews         Review[]   @relation("ClientReviews")
   verificationTokens VerificationToken[]
+  
+  // Business profile (only for users with role "business")
+  business        Business?  @relation("OwnedBusiness")
+  
+  // Staff profile (only for users who are staff members)
+  staffProfile    Staff?     @relation("StaffProfile")
 }
 
-model Booking {
-  id         String   @id @default(cuid())
-  userId     String
-  serviceId  String
-  date       DateTime
-  status     String   @default("pending")
+model Business {
+  id              String     @id @default(cuid())
+  name            String
+  description     String?
+  address         String?
+  phone           String?
+  email           String?
+  website         String?
+  openingHours    String?
+  location        String?
+  rating          Float?     @default(0)
+  reviewCount     Int?       @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  
+  // Relationships
+  owner           User       @relation("OwnedBusiness", fields: [ownerId], references: [id])
+  ownerId         String     @unique
+  services        Service[]
+  staff           Staff[]
+  bookings        Booking[]
+  reviews         Review[]
+}
 
-  user       User     @relation(fields: [userId], references: [id])
-  service    Service  @relation(fields: [serviceId], references: [id])
+model Staff {
+  id              String     @id @default(cuid())
+  name            String
+  title           String?
+  specialization  String?
+  experience      String?
+  rating          Float?     @default(0)
+  reviewCount     Int?       @default(0)
+  isAvailable     Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  
+  // Relationships
+  business        Business   @relation(fields: [businessId], references: [id])
+  businessId      String
+  user            User?      @relation("StaffProfile", fields: [userId], references: [id])
+  userId          String?    @unique
+  staffBookings   Booking[]  @relation("StaffBookings")
 }
 
 model Service {
   id          String   @id @default(cuid())
   name        String
+  description String?
   category    String
   price       Float
+  duration    Int?     // in minutes
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relationships
+  business    Business @relation(fields: [businessId], references: [id])
   businessId  String
   bookings    Booking[]
+  reviews     Review[]
+}
+
+model Booking {
+  id          String   @id @default(cuid())
+  date        DateTime
+  status      String   @default("pending") // "pending", "confirmed", "completed", "cancelled"
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relationships
+  client      User     @relation("ClientBookings", fields: [clientId], references: [id])
+  clientId    String
+  service     Service  @relation(fields: [serviceId], references: [id])
+  serviceId   String
+  business    Business @relation(fields: [businessId], references: [id])
+  businessId  String
+  staff       Staff?   @relation("StaffBookings", fields: [staffId], references: [id])
+  staffId     String?
 }
 
 model VerificationToken {
@@ -61,4 +119,33 @@ model VerificationToken {
   createdAt  DateTime @default(now())
 
   user       User     @relation(fields: [userId], references: [id])
+}
+
+// Additional models for messaging and reviews
+model Message {
+  id         String   @id @default(cuid())
+  content    String
+  timestamp  DateTime @default(now())
+  isRead     Boolean  @default(false)
+  
+  // Relationships
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id])
+  senderId   String
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  receiverId String
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  rating     Int      // 1-5
+  comment    String?
+  timestamp  DateTime @default(now())
+  
+  // Relationships
+  client     User     @relation("ClientReviews", fields: [clientId], references: [id])
+  clientId   String
+  business   Business @relation(fields: [businessId], references: [id])
+  businessId String
+  service    Service? @relation(fields: [serviceId], references: [id])
+  serviceId  String?
 }

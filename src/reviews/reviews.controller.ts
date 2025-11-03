@@ -1,0 +1,51 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Body,
+  UseGuards,
+  Request,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ReviewsService } from './';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+
+@Controller('reviews')
+@UseGuards(JwtAuthGuard)
+export class ReviewsController {
+  constructor(private readonly reviewsService: ReviewsService) {}
+
+  @Get('business/:businessId')
+  async findByBusiness(@Param('businessId') businessId: string) {
+    return this.reviewsService.findByBusiness(businessId);
+  }
+
+  @Get('service/:serviceId')
+  async findByService(@Param('serviceId') serviceId: string) {
+    return this.reviewsService.findByService(serviceId);
+  }
+
+  @Post('business/:businessId')
+  @UsePipes(new ValidationPipe())
+  async createBusinessReview(
+    @Param('businessId') businessId: string,
+    @Body('rating') rating: number,
+    @Body('comment') comment: string,
+    @Request() req,
+  ) {
+    return this.reviewsService.createBusinessReview(req.user.userId, businessId, rating, comment);
+  }
+
+  @Post('service/:serviceId')
+  @UsePipes(new ValidationPipe())
+  async createServiceReview(
+    @Param('serviceId') serviceId: string,
+    @Body('rating') rating: number,
+    @Body('comment') comment: string,
+    @Request() req,
+  ) {
+    return this.reviewsService.createServiceReview(req.user.userId, serviceId, rating, comment);
+  }
+}

@@ -10,6 +10,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { MessagingService } from './messaging.service';
 
 @WebSocketGateway({
   cors: {
@@ -18,6 +19,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 })
 @UseGuards(JwtAuthGuard)
 export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  constructor(private readonly messagingService: MessagingService) {}
+
   @WebSocketServer()
   server: Server;
 
@@ -59,27 +62,27 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
       return;
     }
 
-    // Check if recipient is online
-    const recipientSocketId = this.connectedUsers.get(data.recipientId);
-    
-    if (recipientSocketId) {
-      // Send message to recipient
-      this.server.to(recipientSocketId).emit('receiveMessage', {
+    // Save message to database
+    try {
+      const message = await this.messagingService.sendMessage(
         senderId,
-        content: data.content,
-        timestamp: new Date(),
-      });
+        data.recipientId,
+        data.content,
+      );
+
+      // Check if recipient is online
+      const recipientSocketId = this.connectedUsers.get(data.recipientId);
+      
+      if (recipientSocketId) {
+        // Send message to recipient
+        this.server.to(recipientSocketId).emit('receiveMessage', message);
+      }
+
+      // Send confirmation to sender
+      client.emit('messageSent', message);
+    } catch (error) {
+      client.emit('error', { message: 'Failed to send message' });
     }
-
-    // Send confirmation to sender
-    client.emit('messageSent', {
-      recipientId: data.recipientId,
-      content: data.content,
-      timestamp: new Date(),
-    });
-
-    // Here you would typically save the message to the database
-    // For now, we'll just emit it
   }
 
   @SubscribeMessage('joinRoom')

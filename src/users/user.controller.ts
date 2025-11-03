@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Put,
+  Post,
   Body,
   UseGuards,
   Request,
@@ -11,6 +12,7 @@ import {
 import { UserService } from './user.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpdateBusinessProfileDto } from './dto/update-business-profile.dto';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -26,5 +28,17 @@ export class UserController {
   @UsePipes(new ValidationPipe())
   async updateProfile(@Request() req, @Body() updateProfileDto: UpdateProfileDto) {
     return this.userService.updateProfile(req.user.userId, updateProfileDto);
+  }
+
+  @Post('business')
+  @UsePipes(new ValidationPipe())
+  async createBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
+    return this.userService.createBusinessProfile(req.user.userId, updateBusinessProfileDto);
+  }
+
+  @Put('business')
+  @UsePipes(new ValidationPipe())
+  async updateBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
+    return this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
   }
 }

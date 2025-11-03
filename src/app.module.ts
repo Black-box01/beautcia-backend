@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
-import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ConfigModule } from '@nestjs/config';
 import { UserModule } from './users/user.module';
@@ -10,6 +9,10 @@ import { ServiceModule } from './services/service.module';
 import { BookingModule } from './bookings/booking.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { EmailModule } from './email/email.module';
+import { BusinessModule } from './business/business.module';
+import { StaffModule } from './staff/staff.module';
+import { ReviewsModule } from './reviews';
+import { ImagesModule } from './images/images.module';
 
 @Module({
   imports: [
@@ -18,12 +21,15 @@ import { EmailModule } from './email/email.module';
     }),
     PrismaModule,
     AuthModule,
-    CloudinaryModule,
     UserModule,
+    BusinessModule,
+    StaffModule,
     ServiceModule,
     BookingModule,
+    ReviewsModule,
     MessagingModule,
     EmailModule,
+    ImagesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

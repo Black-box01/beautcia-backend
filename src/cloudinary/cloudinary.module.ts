@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
-import { CloudinaryService } from './cloudinary.service';
 import { CloudinaryController } from './cloudinary.controller';
+import { ImagesService } from '../images/images.service';
+import { ImagesModule } from '../images/images.module';
 
 @Module({
+  imports: [ImagesModule],
   controllers: [CloudinaryController],
-  providers: [CloudinaryService],
-  exports: [CloudinaryService],
+  providers: [ImagesService],
+  exports: [ImagesService],
 })
 export class CloudinaryModule {}

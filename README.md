@@ -35,9 +35,13 @@ This is the backend API for the Beautcia beauty service booking application. Fol
    ```
 
 2. Configure environment variables
-   Copy the `.env` file and update it with your actual configuration values:
+   The project supports different environments:
+   - For local development with SQLite: `npm run setup-env development`
+   - For production with Aiven PostgreSQL: `npm run setup-env production`
+   
+   This will create a `.env.local` file with the appropriate configuration:
    ```bash
-   cp .env .env.local
+   npm run setup-env development
    # Edit .env.local with your actual values
    ```
 
@@ -74,6 +78,7 @@ The server will start on port 3001 by default.
 ## Available Scripts
 
 - `npm run setup`: Verify environment configuration
+- `npm run setup-env`: Set up environment for development or production
 - `npm run init-db`: Initialize the database
 - `npm run verify-schema`: Verify Prisma schema
 - `npm run start:dev`: Start development server

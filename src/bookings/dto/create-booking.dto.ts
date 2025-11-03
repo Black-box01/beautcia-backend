@@ -1,4 +1,4 @@
-import { IsString, IsDateString } from 'class-validator';
+import { IsString, IsDateString, IsOptional } from 'class-validator';
 
 export class CreateBookingDto {
   @IsString()
@@ -6,4 +6,12 @@ export class CreateBookingDto {
 
   @IsDateString()
   date: string;
+
+  @IsOptional()
+  @IsString()
+  staffId?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }
