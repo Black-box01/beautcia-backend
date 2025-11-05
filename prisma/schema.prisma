@@ -41,6 +41,7 @@ model Business {
   location        String?
   rating          Float?     @default(0)
   reviewCount     Int?       @default(0)
+  balance         Float?     @default(0)
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
   

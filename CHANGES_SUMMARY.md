@@ -9,20 +9,25 @@ This document summarizes the changes made to improve the Beautcia backend setup 
 - Added the missing `isEmailVerified` field to the User model
 - Updated `.env` with a proper PostgreSQL connection string template
 
-### 2. New Scripts
+### 2. Added Balance Field to Business Model
+- Added `balance` field to the Business model in `prisma/schema.prisma`
+- Created migration to add the balance column to the database
+- Updated business service to calculate and include balance in responses
+
+### 3. New Scripts
 Created several helper scripts to streamline development:
 
 - `scripts/setup-backend.js`: Verifies environment configuration
 - `scripts/verify-schema.js`: Verifies Prisma schema and database connection
 - `scripts/init-database.js`: Initializes the database with migrations
 
-### 3. Package.json Updates
+### 4. Package.json Updates
 Added new npm scripts:
 - `setup`: Runs the setup verification script
 - `verify-schema`: Verifies the Prisma schema
 - `init-db`: Initializes the database
 
-### 4. Documentation
+### 5. Documentation
 Created comprehensive documentation files:
 - `BACKEND_SETUP.md`: Step-by-step setup guide
 - `DEVELOPMENT_GUIDE.md`: Detailed development workflow guide

@@ -6,7 +6,7 @@ export class BusinessService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    return this.prisma.business.findMany({
+    const businesses = await this.prisma.business.findMany({
       include: {
         owner: true,
         services: true,
@@ -14,6 +14,16 @@ export class BusinessService {
         reviews: true,
       },
     });
+
+    // Add balance to each business
+    const businessesWithBalance = await Promise.all(
+      businesses.map(async (business) => {
+        const balance = await this.calculateBusinessBalance(business.id);
+        return { ...business, balance };
+      })
+    );
+
+    return businessesWithBalance;
   }
 
   async findOne(id: string) {
@@ -31,11 +41,13 @@ export class BusinessService {
       throw new NotFoundException(`Business with ID ${id} not found`);
     }
 
-    return business;
+    // Calculate balance for the business
+    const balance = await this.calculateBusinessBalance(business.id);
+    return { ...business, balance };
   }
 
   async findByOwner(userId: string) {
-    return this.prisma.business.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { ownerId: userId },
       include: {
         owner: true,
@@ -44,10 +56,18 @@ export class BusinessService {
         reviews: true,
       },
     });
+
+    // If business exists, calculate its balance
+    if (business) {
+      const balance = await this.calculateBusinessBalance(business.id);
+      return { ...business, balance };
+    }
+
+    return business;
   }
 
   async search(query: string) {
-    return this.prisma.business.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: {
         OR: [
           { name: { contains: query } },
@@ -63,6 +83,16 @@ export class BusinessService {
         reviews: true,
       },
     });
+
+    // Add balance to each business
+    const businessesWithBalance = await Promise.all(
+      businesses.map(async (business) => {
+        const balance = await this.calculateBusinessBalance(business.id);
+        return { ...business, balance };
+      })
+    );
+
+    return businessesWithBalance;
   }
 
   async filterAndSearch(options: {
@@ -108,7 +138,7 @@ export class BusinessService {
       }
     }
 
-    return this.prisma.business.findMany({
+    const businesses = await this.prisma.business.findMany({
       where,
       include: {
         owner: true,
@@ -122,10 +152,20 @@ export class BusinessService {
       take: limit,
       skip: offset,
     });
+
+    // Add balance to each business
+    const businessesWithBalance = await Promise.all(
+      businesses.map(async (business) => {
+        const balance = await this.calculateBusinessBalance(business.id);
+        return { ...business, balance };
+      })
+    );
+
+    return businessesWithBalance;
   }
 
   async getTopRated(limit: number = 10) {
-    return this.prisma.business.findMany({
+    const businesses = await this.prisma.business.findMany({
       orderBy: { rating: 'desc' },
       take: limit,
       include: {
@@ -135,10 +175,20 @@ export class BusinessService {
         reviews: true,
       },
     });
+
+    // Add balance to each business
+    const businessesWithBalance = await Promise.all(
+      businesses.map(async (business) => {
+        const balance = await this.calculateBusinessBalance(business.id);
+        return { ...business, balance };
+      })
+    );
+
+    return businessesWithBalance;
   }
 
   async getByCategory(category: string, limit: number = 20) {
-    return this.prisma.business.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: {
         services: {
           some: {
@@ -154,6 +204,38 @@ export class BusinessService {
       },
       take: limit,
     });
+
+    // Add balance to each business
+    const businessesWithBalance = await Promise.all(
+      businesses.map(async (business) => {
+        const balance = await this.calculateBusinessBalance(business.id);
+        return { ...business, balance };
+      })
+    );
+
+    return businessesWithBalance;
+  }
+
+  /**
+   * Calculate business balance based on completed bookings
+   */
+  private async calculateBusinessBalance(businessId: string): Promise<number> {
+    const completedBookings = await this.prisma.booking.findMany({
+      where: {
+        businessId: businessId,
+        status: 'completed'
+      },
+      include: {
+        service: true
+      }
+    });
+
+    // Sum up the prices of all completed services
+    const totalBalance = completedBookings.reduce((sum, booking) => {
+      return sum + (booking.service?.price || 0);
+    }, 0);
+
+    return totalBalance;
   }
 
   async updateRating(businessId: string) {
