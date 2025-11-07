@@ -16,11 +16,15 @@ import { ServiceService } from './service.service';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { DatabaseService } from '../database/database.service';
 
 @Controller('services')
 @UseGuards(JwtAuthGuard)
 export class ServiceController {
-  constructor(private readonly serviceService: ServiceService) {}
+  constructor(
+    private readonly serviceService: ServiceService,
+    private readonly databaseService: DatabaseService
+  ) {}
 
   @Get()
   async findAll() {
@@ -79,11 +83,12 @@ export class ServiceController {
     @Request() req,
   ) {
     // Check if user owns the business
-    const business = await this.serviceService['prisma'].business.findUnique({
-      where: { id: businessId },
-    });
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId]
+    );
 
-    if (!business || business.ownerId !== req.user.userId) {
+    if (businesses.length === 0 || businesses[0].ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -98,12 +103,15 @@ export class ServiceController {
     @Request() req,
   ) {
     // Check if user owns the business that the service belongs to
-    const service = await this.serviceService['prisma'].service.findUnique({
-      where: { id },
-      include: { business: true },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b."ownerId" as "businessOwnerId"
+       FROM "Service" s
+       JOIN "Business" b ON s."businessId" = b.id
+       WHERE s.id = $1`,
+      [id]
+    );
 
-    if (!service || service.business.ownerId !== req.user.userId) {
+    if (services.length === 0 || services[0].businessOwnerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -113,12 +121,15 @@ export class ServiceController {
   @Delete(':id')
   async remove(@Param('id') id: string, @Request() req) {
     // Check if user owns the business that the service belongs to
-    const service = await this.serviceService['prisma'].service.findUnique({
-      where: { id },
-      include: { business: true },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b."ownerId" as "businessOwnerId"
+       FROM "Service" s
+       JOIN "Business" b ON s."businessId" = b.id
+       WHERE s.id = $1`,
+      [id]
+    );
 
-    if (!service || service.business.ownerId !== req.user.userId) {
+    if (services.length === 0 || services[0].businessOwnerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 

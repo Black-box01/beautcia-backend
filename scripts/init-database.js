@@ -28,7 +28,7 @@ try {
   process.exit(1);
 }
 
-const isSQLite = envContent.includes('DATABASE_URL="file:./dev.db"');
+const isSQLite = envContent.includes('DATABASE_URL="file:./dev.db"') && !envContent.includes('neon.tech');
 
 async function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {

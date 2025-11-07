@@ -1,40 +1,49 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { DatabaseService } from '../database/database.service';
 
 @Injectable()
 export class ImagesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async associateBusinessImage(businessId: string, userId: string, imageUrl: string) {
     // Check if user owns the business
-    const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
-    });
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId]
+    );
 
-    if (!business || business.ownerId !== userId) {
+    if (businesses.length === 0) {
+      throw new Error('Business not found');
+    }
+
+    const business = businesses[0];
+    
+    if (business.ownerId !== userId) {
       throw new Error('Unauthorized to associate image with this business');
     }
 
-    // Update business with image URL
-    const updatedBusiness = await this.prisma.business.update({
-      where: { id: businessId },
-      data: {
-        // Store the image URL directly in the business record
-        // In a more complex implementation, you might have a separate Image model
-      },
-    });
-
+    // For now, we'll just return the image data
+    // In a more complex implementation, you might store image references with businesses
     return { imageUrl };
   }
 
   async associateServiceImage(serviceId: string, userId: string, imageUrl: string) {
     // Check if user owns the business that owns the service
-    const service = await this.prisma.service.findUnique({
-      where: { id: serviceId },
-      include: { business: true },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b."ownerId" as "businessOwnerId"
+       FROM "Service" s
+       JOIN "Business" b ON s."businessId" = b.id
+       WHERE s.id = $1`,
+      [serviceId]
+    );
 
-    if (!service || service.business.ownerId !== userId) {
+    if (services.length === 0) {
+      throw new Error('Service not found');
+    }
+
+    const service = services[0];
+    
+    if (service.businessOwnerId !== userId) {
       throw new Error('Unauthorized to associate image with this service');
     }
 
@@ -45,12 +54,21 @@ export class ImagesService {
 
   async associateStaffImage(staffId: string, userId: string, imageUrl: string) {
     // Check if user owns the business that the staff belongs to
-    const staff = await this.prisma.staff.findUnique({
-      where: { id: staffId },
-      include: { business: true },
-    });
+    const staff = await this.databaseService.query(
+      `SELECT s.*, b."ownerId" as "businessOwnerId"
+       FROM "Staff" s
+       JOIN "Business" b ON s."businessId" = b.id
+       WHERE s.id = $1`,
+      [staffId]
+    );
 
-    if (!staff || staff.business.ownerId !== userId) {
+    if (staff.length === 0) {
+      throw new Error('Staff member not found');
+    }
+
+    const staffMember = staff[0];
+    
+    if (staffMember.businessOwnerId !== userId) {
       throw new Error('Unauthorized to associate image with this staff member');
     }
 

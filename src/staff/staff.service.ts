@@ -1,77 +1,228 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { DatabaseService } from '../database/database.service';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class StaffService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async findAllByBusiness(businessId: string) {
-    return this.prisma.staff.findMany({
-      where: { businessId },
-      include: {
-        user: true,
-        staffBookings: true,
-      },
-    });
+    const staff = await this.databaseService.query(
+      `SELECT s.*, u.email as "userEmail", u.name as "userName" 
+       FROM "Staff" s 
+       LEFT JOIN "User" u ON s."userId" = u.id 
+       WHERE s."businessId" = $1`,
+      [businessId]
+    );
+
+    // Add related data
+    const staffWithDetails = await Promise.all(
+      staff.map(async (staffMember) => {
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "staffId" = $1',
+          [staffMember.id]
+        );
+        
+        // Get business details
+        const businesses = await this.databaseService.query(
+          'SELECT * FROM "Business" WHERE id = $1',
+          [staffMember.businessId]
+        );
+        
+        return {
+          ...staffMember,
+          user: staffMember.userId ? {
+            id: staffMember.userId,
+            email: staffMember.userEmail,
+            name: staffMember.userName,
+            role: 'staff'
+          } : null,
+          staffBookings: bookings,
+          business: businesses.length > 0 ? businesses[0] : null
+        };
+      })
+    );
+
+    return staffWithDetails;
   }
 
   async findOne(id: string) {
-    const staff = await this.prisma.staff.findUnique({
-      where: { id },
-      include: {
-        business: true,
-        user: true,
-        staffBookings: true,
-      },
-    });
+    const staff = await this.databaseService.query(
+      `SELECT s.*, u.email as "userEmail", u.name as "userName", b.name as "businessName" 
+       FROM "Staff" s 
+       LEFT JOIN "User" u ON s."userId" = u.id 
+       LEFT JOIN "Business" b ON s."businessId" = b.id 
+       WHERE s.id = $1`,
+      [id]
+    );
 
-    if (!staff) {
+    if (staff.length === 0) {
       throw new NotFoundException(`Staff with ID ${id} not found`);
     }
 
-    return staff;
+    const staffMember = staff[0];
+    
+    // Get bookings
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE "staffId" = $1',
+      [staffMember.id]
+    );
+    
+    // Get business
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [staffMember.businessId]
+    );
+
+    return {
+      ...staffMember,
+      business: businesses.length > 0 ? businesses[0] : null,
+      user: staffMember.userId ? {
+        id: staffMember.userId,
+        email: staffMember.userEmail,
+        name: staffMember.userName,
+        role: 'staff'
+      } : null,
+      staffBookings: bookings
+    };
   }
 
   async findBusinessById(businessId: string) {
-    return this.prisma.business.findUnique({
-      where: { id: businessId },
-    });
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId]
+    );
+    
+    return businesses.length > 0 ? businesses[0] : null;
   }
 
   async findStaffWithBusiness(id: string) {
-    return this.prisma.staff.findUnique({
-      where: { id },
-      include: { business: true },
-    });
+    const staff = await this.databaseService.query(
+      `SELECT s.*, b.name as "businessName" 
+       FROM "Staff" s 
+       LEFT JOIN "Business" b ON s."businessId" = b.id 
+       WHERE s.id = $1`,
+      [id]
+    );
+    
+    if (staff.length === 0) {
+      return null;
+    }
+    
+    const staffMember = staff[0];
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [staffMember.businessId]
+    );
+    
+    return {
+      ...staffMember,
+      business: businesses.length > 0 ? businesses[0] : null
+    };
   }
 
   async create(businessId: string, data: any) {
-    return this.prisma.staff.create({
-      data: {
-        ...data,
-        business: {
-          connect: { id: businessId },
-        },
-      },
-      include: {
-        business: true,
-        user: true,
-      },
-    });
+    const newStaff = await this.databaseService.query(
+      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
+       RETURNING *`,
+      [
+        uuidv4(),
+        data.name,
+        data.title || null,
+        data.specialization || null,
+        data.experience || null,
+        0,
+        0,
+        true,
+        businessId
+      ]
+    );
+
+    const staffMember = newStaff[0];
+    
+    // Get business and user details
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [staffMember.businessId]
+    );
+    
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [staffMember.userId]
+    );
+
+    return {
+      ...staffMember,
+      business: businesses.length > 0 ? businesses[0] : null,
+      user: users.length > 0 ? users[0] : null
+    };
   }
 
   async update(id: string, data: any) {
     try {
-      const staff = await this.prisma.staff.update({
-        where: { id },
-        data,
-        include: {
-          business: true,
-          user: true,
-        },
-      });
+      // Build the update query dynamically based on provided fields
+      const fields: string[] = [];
+      const values: any[] = [];
+      let index = 1;
+      
+      if (data.name !== undefined) {
+        fields.push(`name = $${index++}`);
+        values.push(data.name);
+      }
+      
+      if (data.title !== undefined) {
+        fields.push(`title = $${index++}`);
+        values.push(data.title);
+      }
+      
+      if (data.specialization !== undefined) {
+        fields.push(`specialization = $${index++}`);
+        values.push(data.specialization);
+      }
+      
+      if (data.experience !== undefined) {
+        fields.push(`experience = $${index++}`);
+        values.push(data.experience);
+      }
+      
+      if (data.isAvailable !== undefined) {
+        fields.push(`"isAvailable" = $${index++}`);
+        values.push(data.isAvailable);
+      }
+      
+      if (fields.length === 0) {
+        // If no fields to update, just fetch the staff member
+        return await this.findOne(id);
+      }
+      
+      values.push(id); // Add id for WHERE clause
+      
+      const query = `UPDATE "Staff" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+      const updatedStaff = await this.databaseService.query(query, values);
 
-      return staff;
+      if (updatedStaff.length === 0) {
+        throw new NotFoundException(`Staff with ID ${id} not found`);
+      }
+
+      const staffMember = updatedStaff[0];
+      
+      // Get business and user details
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [staffMember.businessId]
+      );
+      
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [staffMember.userId]
+      );
+
+      return {
+        ...staffMember,
+        business: businesses.length > 0 ? businesses[0] : null,
+        user: users.length > 0 ? users[0] : null
+      };
     } catch (error) {
       throw new NotFoundException(`Staff with ID ${id} not found`);
     }
@@ -79,9 +230,16 @@ export class StaffService {
 
   async remove(id: string) {
     try {
-      return await this.prisma.staff.delete({
-        where: { id },
-      });
+      const deletedStaff = await this.databaseService.query(
+        'DELETE FROM "Staff" WHERE id = $1 RETURNING *',
+        [id]
+      );
+
+      if (deletedStaff.length === 0) {
+        throw new NotFoundException(`Staff with ID ${id} not found`);
+      }
+
+      return deletedStaff[0];
     } catch (error) {
       throw new NotFoundException(`Staff with ID ${id} not found`);
     }
@@ -89,26 +247,39 @@ export class StaffService {
 
   async assignToUser(staffId: string, userId: string) {
     try {
-      const staff = await this.prisma.staff.update({
-        where: { id: staffId },
-        data: {
-          user: {
-            connect: { id: userId },
-          },
-        },
-        include: {
-          business: true,
-          user: true,
-        },
-      });
+      const updatedStaff = await this.databaseService.query(
+        'UPDATE "Staff" SET "userId" = $1, updatedAt = NOW() WHERE id = $2 RETURNING *',
+        [userId, staffId]
+      );
 
+      if (updatedStaff.length === 0) {
+        throw new NotFoundException(`Staff with ID ${staffId} not found`);
+      }
+
+      const staffMember = updatedStaff[0];
+      
       // Also update user role to staff
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { role: 'staff' },
-      });
+      await this.databaseService.query(
+        'UPDATE "User" SET role = $1, updatedAt = NOW() WHERE id = $2',
+        ['staff', userId]
+      );
 
-      return staff;
+      // Get business and user details
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [staffMember.businessId]
+      );
+      
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [staffMember.userId]
+      );
+
+      return {
+        ...staffMember,
+        business: businesses.length > 0 ? businesses[0] : null,
+        user: users.length > 0 ? users[0] : null
+      };
     } catch (error) {
       throw new NotFoundException(`Staff with ID ${staffId} not found`);
     }
@@ -116,18 +287,18 @@ export class StaffService {
 
   async updateRating(staffId: string) {
     // Calculate average rating from bookings
-    const bookings = await this.prisma.booking.findMany({
-      where: { 
-        staffId,
-        status: 'completed',
-      },
-    });
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE "staffId" = $1 AND status = $2',
+      [staffId, 'completed']
+    );
 
     if (bookings.length === 0) {
-      return this.prisma.staff.update({
-        where: { id: staffId },
-        data: { rating: 0, reviewCount: 0 },
-      });
+      const updatedStaff = await this.databaseService.query(
+        'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+        [0, 0, staffId]
+      );
+      
+      return updatedStaff[0];
     }
 
     // For now, we'll use a simple rating system
@@ -135,9 +306,11 @@ export class StaffService {
     const totalRating = bookings.length * 5; // Assuming 5-star rating for completed bookings
     const averageRating = totalRating / bookings.length;
 
-    return this.prisma.staff.update({
-      where: { id: staffId },
-      data: { rating: averageRating, reviewCount: bookings.length },
-    });
+    const updatedStaff = await this.databaseService.query(
+      'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+      [averageRating, bookings.length, staffId]
+    );
+    
+    return updatedStaff[0];
   }
 }

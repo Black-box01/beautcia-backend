@@ -1,9 +1,9 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { DatabaseService } from '../../database/database.service';
 
 @Injectable()
 export class StaffGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
@@ -21,12 +21,12 @@ export class StaffGuard implements CanActivate {
       throw new ForbiddenException('Staff ID is required');
     }
 
-    const staff = await this.prisma.staff.findUnique({
-      where: { id: staffId },
-      include: { user: true },
-    });
+    const staff = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE id = $1',
+      [staffId]
+    );
 
-    if (!staff || staff.userId !== user.userId) {
+    if (staff.length === 0 || staff[0].userId !== user.userId) {
       throw new ForbiddenException('You are not authorized to access this staff member');
     }
 

@@ -1,9 +1,9 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { DatabaseService } from '../../database/database.service';
 
 @Injectable()
 export class BusinessOwnerGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
@@ -21,11 +21,12 @@ export class BusinessOwnerGuard implements CanActivate {
       throw new ForbiddenException('Business ID is required');
     }
 
-    const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
-    });
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId]
+    );
 
-    if (!business || business.ownerId !== user.userId) {
+    if (businesses.length === 0 || businesses[0].ownerId !== user.userId) {
       throw new ForbiddenException('You do not own this business');
     }
 

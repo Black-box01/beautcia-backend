@@ -1,98 +1,234 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { DatabaseService } from '../database/database.service';
 
 @Injectable()
 export class BusinessService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async findAll() {
-    const businesses = await this.prisma.business.findMany({
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-    });
+    const businesses = await this.databaseService.query(
+      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+       FROM "Business" b 
+       JOIN "User" u ON b."ownerId" = u.id`
+    );
 
-    // Add balance to each business
-    const businessesWithBalance = await Promise.all(
+    // Add related data and balance to each business
+    const businessesWithDetails = await Promise.all(
       businesses.map(async (business) => {
+        const services = await this.databaseService.query(
+          'SELECT * FROM "Service" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const reviews = await this.databaseService.query(
+          'SELECT * FROM "Review" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
-        return { ...business, balance };
+        
+        return {
+          ...business,
+          owner: {
+            id: business.ownerId,
+            email: business.ownerEmail,
+            name: business.ownerName,
+            role: 'business'
+          },
+          services,
+          staff,
+          reviews,
+          balance
+        };
       })
     );
 
-    return businessesWithBalance;
+    return businessesWithDetails;
   }
 
   async findOne(id: string) {
-    const business = await this.prisma.business.findUnique({
-      where: { id },
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-    });
+    const businesses = await this.databaseService.query(
+      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+       FROM "Business" b 
+       JOIN "User" u ON b."ownerId" = u.id 
+       WHERE b.id = $1`,
+      [id]
+    );
 
-    if (!business) {
+    if (businesses.length === 0) {
       throw new NotFoundException(`Business with ID ${id} not found`);
     }
 
+    const business = businesses[0];
+    
+    const services = await this.databaseService.query(
+      'SELECT * FROM "Service" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
+    const staff = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
+    const reviews = await this.databaseService.query(
+      'SELECT * FROM "Review" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
     // Calculate balance for the business
     const balance = await this.calculateBusinessBalance(business.id);
-    return { ...business, balance };
+    
+    return {
+      ...business,
+      owner: {
+        id: business.ownerId,
+        email: business.ownerEmail,
+        name: business.ownerName,
+        role: 'business'
+      },
+      services,
+      staff,
+      reviews,
+      balance
+    };
   }
 
   async findByOwner(userId: string) {
-    const business = await this.prisma.business.findUnique({
-      where: { ownerId: userId },
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-    });
+    const businesses = await this.databaseService.query(
+      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+       FROM "Business" b 
+       JOIN "User" u ON b."ownerId" = u.id 
+       WHERE b."ownerId" = $1`,
+      [userId]
+    );
 
-    // If business exists, calculate its balance
-    if (business) {
-      const balance = await this.calculateBusinessBalance(business.id);
-      return { ...business, balance };
+    if (businesses.length === 0) {
+      return null;
     }
 
-    return business;
+    const business = businesses[0];
+    
+    const services = await this.databaseService.query(
+      'SELECT * FROM "Service" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
+    const staff = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
+    const reviews = await this.databaseService.query(
+      'SELECT * FROM "Review" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
+    // Calculate balance for the business
+    const balance = await this.calculateBusinessBalance(business.id);
+    
+    return {
+      ...business,
+      owner: {
+        id: business.ownerId,
+        email: business.ownerEmail,
+        name: business.ownerName,
+        role: 'business'
+      },
+      services,
+      staff,
+      reviews,
+      balance
+    };
   }
 
-  async search(query: string) {
-    const businesses = await this.prisma.business.findMany({
-      where: {
-        OR: [
-          { name: { contains: query } },
-          { description: { contains: query } },
-          { address: { contains: query } },
-          { location: { contains: query } },
-        ],
-      },
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-    });
+  async search(options: {
+    query?: string;
+    category?: string;
+    location?: string;
+    minRating?: number;
+    limit?: number;
+    offset?: number;
+  }) {
+    const { query, category, location, minRating, limit = 20, offset = 0 } = options;
 
-    // Add balance to each business
-    const businessesWithBalance = await Promise.all(
+    let sqlQuery = `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+                    FROM "Business" b 
+                    JOIN "User" u ON b."ownerId" = u.id`;
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let valueIndex = 1;
+
+    // Build search conditions
+    if (query) {
+      conditions.push(`(b.name ILIKE $${valueIndex} OR b.description ILIKE $${valueIndex} OR b.address ILIKE $${valueIndex} OR b.location ILIKE $${valueIndex})`);
+      values.push(`%${query}%`);
+      valueIndex++;
+    }
+
+    if (location) {
+      conditions.push(`b.location ILIKE $${valueIndex}`);
+      values.push(`%${location}%`);
+      valueIndex++;
+    }
+
+    if (minRating) {
+      conditions.push(`b.rating >= $${valueIndex}`);
+      values.push(minRating);
+      valueIndex++;
+    }
+
+    if (conditions.length > 0) {
+      sqlQuery += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+    sqlQuery += ` ORDER BY b.rating DESC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
+    values.push(limit, offset);
+
+    const businesses = await this.databaseService.query(sqlQuery, values);
+
+    // Add related data and balance to each business
+    const businessesWithDetails = await Promise.all(
       businesses.map(async (business) => {
+        const services = await this.databaseService.query(
+          'SELECT * FROM "Service" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const reviews = await this.databaseService.query(
+          'SELECT * FROM "Review" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
-        return { ...business, balance };
+        
+        return {
+          ...business,
+          owner: {
+            id: business.ownerId,
+            email: business.ownerEmail,
+            name: business.ownerName,
+            role: 'business'
+          },
+          services,
+          staff,
+          reviews,
+          balance
+        };
       })
     );
 
-    return businessesWithBalance;
+    return businessesWithDetails;
   }
 
   async filterAndSearch(options: {
@@ -105,134 +241,194 @@ export class BusinessService {
   }) {
     const { query, category, location, minRating, limit = 20, offset = 0 } = options;
 
-    const where: any = {};
+    let sqlQuery = `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+                    FROM "Business" b 
+                    JOIN "User" u ON b."ownerId" = u.id`;
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let valueIndex = 1;
 
     // Build search conditions
-    if (query || category || location || minRating) {
-      where.AND = [];
-
-      // Text search
-      if (query) {
-        where.AND.push({
-          OR: [
-            { name: { contains: query } },
-            { description: { contains: query } },
-            { address: { contains: query } },
-            { location: { contains: query } },
-          ],
-        });
-      }
-
-      // Location filter
-      if (location) {
-        where.AND.push({
-          location: { contains: location },
-        });
-      }
-
-      // Minimum rating filter
-      if (minRating) {
-        where.AND.push({
-          rating: { gte: minRating },
-        });
-      }
+    if (query) {
+      conditions.push(`(b.name ILIKE $${valueIndex} OR b.description ILIKE $${valueIndex} OR b.address ILIKE $${valueIndex} OR b.location ILIKE $${valueIndex})`);
+      values.push(`%${query}%`);
+      valueIndex++;
     }
 
-    const businesses = await this.prisma.business.findMany({
-      where,
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-      orderBy: {
-        rating: 'desc',
-      },
-      take: limit,
-      skip: offset,
-    });
+    if (location) {
+      conditions.push(`b.location ILIKE $${valueIndex}`);
+      values.push(`%${location}%`);
+      valueIndex++;
+    }
 
-    // Add balance to each business
-    const businessesWithBalance = await Promise.all(
+    if (minRating) {
+      conditions.push(`b.rating >= $${valueIndex}`);
+      values.push(minRating);
+      valueIndex++;
+    }
+
+    if (conditions.length > 0) {
+      sqlQuery += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+    sqlQuery += ` ORDER BY b.rating DESC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
+    values.push(limit, offset);
+
+    const businesses = await this.databaseService.query(sqlQuery, values);
+
+    // Add related data and balance to each business
+    const businessesWithDetails = await Promise.all(
       businesses.map(async (business) => {
+        const services = await this.databaseService.query(
+          'SELECT * FROM "Service" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const reviews = await this.databaseService.query(
+          'SELECT * FROM "Review" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
-        return { ...business, balance };
+        
+        return {
+          ...business,
+          owner: {
+            id: business.ownerId,
+            email: business.ownerEmail,
+            name: business.ownerName,
+            role: 'business'
+          },
+          services,
+          staff,
+          reviews,
+          balance
+        };
       })
     );
 
-    return businessesWithBalance;
+    return businessesWithDetails;
   }
 
   async getTopRated(limit: number = 10) {
-    const businesses = await this.prisma.business.findMany({
-      orderBy: { rating: 'desc' },
-      take: limit,
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-    });
+    const businesses = await this.databaseService.query(
+      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+       FROM "Business" b 
+       JOIN "User" u ON b."ownerId" = u.id 
+       ORDER BY b.rating DESC 
+       LIMIT $1`,
+      [limit]
+    );
 
-    // Add balance to each business
-    const businessesWithBalance = await Promise.all(
+    // Add related data and balance to each business
+    const businessesWithDetails = await Promise.all(
       businesses.map(async (business) => {
+        const services = await this.databaseService.query(
+          'SELECT * FROM "Service" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const reviews = await this.databaseService.query(
+          'SELECT * FROM "Review" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
-        return { ...business, balance };
+        
+        return {
+          ...business,
+          owner: {
+            id: business.ownerId,
+            email: business.ownerEmail,
+            name: business.ownerName,
+            role: 'business'
+          },
+          services,
+          staff,
+          reviews,
+          balance
+        };
       })
     );
 
-    return businessesWithBalance;
+    return businessesWithDetails;
   }
 
   async getByCategory(category: string, limit: number = 20) {
-    const businesses = await this.prisma.business.findMany({
-      where: {
-        services: {
-          some: {
-            category: { contains: category },
-          },
-        },
-      },
-      include: {
-        owner: true,
-        services: true,
-        staff: true,
-        reviews: true,
-      },
-      take: limit,
-    });
+    const businesses = await this.databaseService.query(
+      `SELECT DISTINCT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+       FROM "Business" b 
+       JOIN "User" u ON b."ownerId" = u.id 
+       JOIN "Service" s ON b.id = s."businessId" 
+       WHERE s.category ILIKE $1 
+       LIMIT $2`,
+      [`%${category}%`, limit]
+    );
 
-    // Add balance to each business
-    const businessesWithBalance = await Promise.all(
+    // Add related data and balance to each business
+    const businessesWithDetails = await Promise.all(
       businesses.map(async (business) => {
+        const services = await this.databaseService.query(
+          'SELECT * FROM "Service" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
+        const reviews = await this.databaseService.query(
+          'SELECT * FROM "Review" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
-        return { ...business, balance };
+        
+        return {
+          ...business,
+          owner: {
+            id: business.ownerId,
+            email: business.ownerEmail,
+            name: business.ownerName,
+            role: 'business'
+          },
+          services,
+          staff,
+          reviews,
+          balance
+        };
       })
     );
 
-    return businessesWithBalance;
+    return businessesWithDetails;
   }
 
   /**
    * Calculate business balance based on completed bookings
    */
   private async calculateBusinessBalance(businessId: string): Promise<number> {
-    const completedBookings = await this.prisma.booking.findMany({
-      where: {
-        businessId: businessId,
-        status: 'completed'
-      },
-      include: {
-        service: true
-      }
-    });
+    const bookings = await this.databaseService.query(
+      `SELECT b.*, s.price as "servicePrice" 
+       FROM "Booking" b 
+       JOIN "Service" s ON b."serviceId" = s.id 
+       WHERE b."businessId" = $1 AND b.status = $2`,
+      [businessId, 'completed']
+    );
 
     // Sum up the prices of all completed services
-    const totalBalance = completedBookings.reduce((sum, booking) => {
-      return sum + (booking.service?.price || 0);
+    const totalBalance = bookings.reduce((sum, booking) => {
+      return sum + (booking.servicePrice || 0);
     }, 0);
 
     return totalBalance;
@@ -240,23 +436,28 @@ export class BusinessService {
 
   async updateRating(businessId: string) {
     // Calculate average rating from reviews
-    const reviews = await this.prisma.review.findMany({
-      where: { businessId },
-    });
+    const reviews = await this.databaseService.query(
+      'SELECT * FROM "Review" WHERE "businessId" = $1',
+      [businessId]
+    );
 
     if (reviews.length === 0) {
-      return this.prisma.business.update({
-        where: { id: businessId },
-        data: { rating: 0, reviewCount: 0 },
-      });
+      const updatedBusinesses = await this.databaseService.query(
+        'UPDATE "Business" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+        [0, 0, businessId]
+      );
+      
+      return updatedBusinesses[0];
     }
 
     const totalRating = reviews.reduce((sum, review) => sum + review.rating, 0);
     const averageRating = totalRating / reviews.length;
 
-    return this.prisma.business.update({
-      where: { id: businessId },
-      data: { rating: averageRating, reviewCount: reviews.length },
-    });
+    const updatedBusinesses = await this.databaseService.query(
+      'UPDATE "Business" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+      [averageRating, reviews.length, businessId]
+    );
+    
+    return updatedBusinesses[0];
   }
 }

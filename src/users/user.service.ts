@@ -1,123 +1,333 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { DatabaseService } from '../database/database.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateBusinessProfileDto } from './dto/update-business-profile.dto';
+import { UpdateColumnDto } from './dto/update-column.dto';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class UserService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async findOneByEmail(email: string) {
-    return this.prisma.user.findUnique({
-      where: { email },
-    });
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [email]
+    );
+    
+    if (users.length === 0) {
+      return null;
+    }
+    
+    const user = users[0];
+    
+    // Also fetch related business and staff profile
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE "ownerId" = $1',
+      [user.id]
+    );
+    
+    const staffProfiles = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE "userId" = $1',
+      [user.id]
+    );
+    
+    return {
+      ...user,
+      business: businesses.length > 0 ? businesses[0] : null,
+      staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
+    };
   }
 
   async findOneById(id: string) {
-    return this.prisma.user.findUnique({
-      where: { id },
-      include: {
-        business: true,
-        staffProfile: true,
-      },
-    });
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [id]
+    );
+    
+    if (users.length === 0) {
+      return null;
+    }
+    
+    const user = users[0];
+    
+    // Also fetch related business and staff profile
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE "ownerId" = $1',
+      [user.id]
+    );
+    
+    const staffProfiles = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE "userId" = $1',
+      [user.id]
+    );
+    
+    return {
+      ...user,
+      business: businesses.length > 0 ? businesses[0] : null,
+      staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
+    };
   }
 
   async updateProfile(userId: string, data: UpdateProfileDto) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data,
-      include: {
-        business: true,
-        staffProfile: true,
-      },
-    });
+    // Build the update query dynamically based on provided fields
+    const fields: string[] = [];
+    const values: any[] = [];
+    let index = 1;
+    
+    if (data.name !== undefined) {
+      fields.push(`name = $${index++}`);
+      values.push(data.name);
+    }
+    
+    if (data.email !== undefined) {
+      fields.push(`email = $${index++}`);
+      values.push(data.email);
+    }
+    
+    if (fields.length === 0) {
+      throw new Error('No fields to update');
+    }
+    
+    values.push(userId); // Add userId for WHERE clause
+    
+    const query = `UPDATE "User" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+    const users = await this.databaseService.query(query, values);
 
-    if (!user) {
+    if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
 
+    const user = users[0];
+    
+    // Also fetch related business and staff profile
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE "ownerId" = $1',
+      [user.id]
+    );
+    
+    const staffProfiles = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE "userId" = $1',
+      [user.id]
+    );
+    
     return {
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
-      business: user.business,
-      staffProfile: user.staffProfile,
+      business: businesses.length > 0 ? businesses[0] : null,
+      staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
+    };
+  }
+
+  /**
+   * Update any column in the User table
+   * @param userId - The ID of the user to update
+   * @param data - Object containing the columns to update and their new values
+   * @returns The updated user object
+   */
+  async updateUserColumn(userId: string, data: UpdateColumnDto) {
+    // Define allowed columns that can be updated (matching the actual database column names)
+    const allowedColumns = [
+      'name', 'email', 'password', 'role', 'isEmailVerified'
+    ];
+    
+    // Filter out any fields that are not allowed to be updated
+    const updateData: Partial<UpdateColumnDto> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (allowedColumns.includes(key)) {
+        updateData[key] = value;
+      }
+    }
+    
+    // Check if there's anything to update
+    const keys = Object.keys(updateData);
+    if (keys.length === 0) {
+      throw new Error('No valid fields to update');
+    }
+    
+    // Build the update query dynamically
+    const fields: string[] = [];
+    const values: any[] = [];
+    let index = 1;
+    
+    // Handle password hashing if password is being updated
+    if (updateData.password) {
+      const bcrypt = require('bcrypt');
+      updateData.password = await bcrypt.hash(updateData.password, 10);
+    }
+    
+    for (const [key, value] of Object.entries(updateData)) {
+      fields.push(`"${key}" = $${index++}`);
+      values.push(value);
+    }
+    
+    values.push(userId); // Add userId for WHERE clause
+    
+    const query = `UPDATE "User" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+    const users = await this.databaseService.query(query, values);
+
+    if (users.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+
+    const user = users[0];
+    
+    // Also fetch related business and staff profile
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE "ownerId" = $1',
+      [user.id]
+    );
+    
+    const staffProfiles = await this.databaseService.query(
+      'SELECT * FROM "Staff" WHERE "userId" = $1',
+      [user.id]
+    );
+    
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      business: businesses.length > 0 ? businesses[0] : null,
+      staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };
   }
 
   async updateBusinessProfile(userId: string, data: UpdateBusinessProfileDto) {
     // First, check if user has a business
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: { business: true },
-    });
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [userId]
+    );
 
-    if (!user) {
+    if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
 
-    if (!user.business) {
+    const user = users[0];
+    
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE "ownerId" = $1',
+      [user.id]
+    );
+
+    if (businesses.length === 0) {
       throw new NotFoundException('Business profile not found for this user');
     }
 
-    // Update business profile
-    const business = await this.prisma.business.update({
-      where: { id: user.business.id },
-      data: {
-        name: data.businessName || user.business.name,
-        description: data.description,
-        address: data.address,
-        phone: data.phone,
-        email: data.businessEmail,
-        website: data.website,
-        openingHours: data.openingHours,
-        location: data.location,
-      },
-    });
+    const business = businesses[0];
+    
+    // Build the update query dynamically based on provided fields
+    const fields: string[] = [];
+    const values: any[] = [];
+    let index = 1;
+    
+    if (data.businessName !== undefined) {
+      fields.push(`name = $${index++}`);
+      values.push(data.businessName);
+    }
+    
+    if (data.description !== undefined) {
+      fields.push(`description = $${index++}`);
+      values.push(data.description);
+    }
+    
+    if (data.address !== undefined) {
+      fields.push(`address = $${index++}`);
+      values.push(data.address);
+    }
+    
+    if (data.phone !== undefined) {
+      fields.push(`phone = $${index++}`);
+      values.push(data.phone);
+    }
+    
+    if (data.businessEmail !== undefined) {
+      fields.push(`email = $${index++}`);
+      values.push(data.businessEmail);
+    }
+    
+    if (data.website !== undefined) {
+      fields.push(`website = $${index++}`);
+      values.push(data.website);
+    }
+    
+    if (data.openingHours !== undefined) {
+      fields.push(`"openingHours" = $${index++}`);
+      values.push(data.openingHours);
+    }
+    
+    if (data.location !== undefined) {
+      fields.push(`location = $${index++}`);
+      values.push(data.location);
+    }
+    
+    if (fields.length === 0) {
+      return business;
+    }
+    
+    values.push(business.id); // Add businessId for WHERE clause
+    
+    const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
+    const updatedBusinesses = await this.databaseService.query(query, values);
+    
+    if (updatedBusinesses.length === 0) {
+      throw new NotFoundException('Failed to update business profile');
+    }
 
-    return business;
+    return updatedBusinesses[0];
   }
 
   async createBusinessProfile(userId: string, data: UpdateBusinessProfileDto) {
     // Check if user already has a business
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: { business: true },
-    });
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [userId]
+    );
 
-    if (!user) {
+    if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
 
-    if (user.business) {
+    const user = users[0];
+    
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE "ownerId" = $1',
+      [user.id]
+    );
+
+    if (businesses.length > 0) {
       throw new Error('User already has a business profile');
     }
 
     // Update user role to business
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { role: 'business' },
-    });
+    await this.databaseService.query(
+      'UPDATE "User" SET role = $1, updatedAt = NOW() WHERE id = $2',
+      ['business', userId]
+    );
 
     // Create business profile
-    const business = await this.prisma.business.create({
-      data: {
-        name: data.businessName || user.name,
-        description: data.description,
-        address: data.address,
-        phone: data.phone,
-        email: data.businessEmail || user.email,
-        website: data.website,
-        openingHours: data.openingHours,
-        location: data.location,
-        owner: {
-          connect: { id: userId },
-        },
-      },
-    });
+    const newBusinesses = await this.databaseService.query(
+      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "ownerId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()) 
+       RETURNING *`,
+      [
+        uuidv4(),
+        data.businessName || user.name,
+        data.description || null,
+        data.address || null,
+        data.phone || null,
+        data.businessEmail || user.email,
+        data.website || null,
+        data.openingHours || null,
+        data.location || null,
+        userId
+      ]
+    );
 
-    return business;
+    return newBusinesses[0];
   }
 }

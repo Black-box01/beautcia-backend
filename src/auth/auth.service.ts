@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { PrismaService } from '../prisma/prisma.service';
+import { DatabaseService } from '../database/database.service';
 import { RegisterDto } from './dtos/register.dto';
 import { LoginDto } from './dtos/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
@@ -13,7 +13,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly databaseService: DatabaseService,
     private readonly jwtService: JwtService,
     private readonly emailService: EmailService,
     private readonly configService: ConfigService,
@@ -21,26 +21,27 @@ export class AuthService {
 
   async register(registerDto: RegisterDto) {
     // Check if user already exists
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: registerDto.email },
-    });
+    const existingUsers = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [registerDto.email]
+    );
 
-    if (existingUser) {
+    if (existingUsers.length > 0) {
       throw new ConflictException('User with this email already exists');
     }
 
     // Hash password
     const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
-    // Create user
-    const user = await this.prisma.user.create({
-      data: {
-        email: registerDto.email,
-        password: hashedPassword,
-        name: registerDto.name,
-        role: registerDto.role,
-      },
-    });
+    // Create user with email not verified
+    const users = await this.databaseService.query(
+      `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
+       RETURNING id, email, name, role`,
+      [uuidv4(), registerDto.email, hashedPassword, registerDto.name, registerDto.role || 'client', false]
+    );
+
+    const user = users[0];
 
     // Send welcome email
     try {
@@ -49,42 +50,47 @@ export class AuthService {
       console.error('Failed to send welcome email:', error);
     }
 
-    // Generate JWT token
-    const payload: JwtPayload = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    };
+    // Automatically send email verification OTP
+    try {
+      await this.sendEmailVerificationOtp(user.email);
+    } catch (error) {
+      console.error('Failed to send verification email:', error);
+    }
 
-    const token = this.jwtService.sign(payload);
-
+    // Return success response with user data for frontend navigation
     return {
+      success: true,
+      message: 'Registration successful. Please check your email for verification code.',
       user: {
         id: user.id,
         email: user.email,
         name: user.name,
-        role: user.role,
+        role: user.role
       },
-      token,
+      requiresEmailVerification: true
     };
   }
 
   // Generate and send an email verification OTP (token)
   async sendEmailVerificationOtp(email: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) throw new NotFoundException('User not found');
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [email]
+    );
+    
+    if (users.length === 0) throw new NotFoundException('User not found');
+    
+    const user = users[0];
+    
     // 6-digit numeric OTP
     const token = String(Math.floor(100000 + Math.random() * 900000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    await (this.prisma as any).verificationToken.create({
-      data: {
-        userId: user.id,
-        token,
-        type: 'email_verification',
-        expiresAt,
-      },
-    });
+    await this.databaseService.query(
+      `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+      [uuidv4(), user.id, token, 'email_verification', expiresAt, false]
+    );
 
     // Send token via email with better formatting
     try {
@@ -108,43 +114,85 @@ export class AuthService {
       );
     } catch (err) {
       console.error('Failed to send verification email', err);
+      throw new Error('Failed to send verification email. Please try again later.');
     }
 
-    return { success: true };
+    return { 
+      success: true, 
+      message: 'Verification code sent successfully. Please check your email.',
+      email: user.email
+    };
   }
 
   async confirmEmailOtp(email: string, token: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) throw new NotFoundException('User not found');
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [email]
+    );
+    
+    if (users.length === 0) throw new NotFoundException('User not found');
+    
+    const user = users[0];
 
-    const record = await (this.prisma as any).verificationToken.findFirst({
-      where: { userId: user.id, token, type: 'email_verification', used: false },
-    });
+    const records = await this.databaseService.query(
+      `SELECT * FROM "VerificationToken" 
+       WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
+      [user.id, token, 'email_verification', false]
+    );
 
-    if (!record) throw new BadRequestException('Invalid or expired token');
-    if (record.expiresAt < new Date()) throw new BadRequestException('Token expired');
+    if (records.length === 0) throw new BadRequestException('Invalid or expired token');
 
-    await (this.prisma as any).verificationToken.update({ where: { id: record.id }, data: { used: true } });
-    await this.prisma.user.update({ where: { id: user.id }, data: { isEmailVerified: true } });
+    const record = records[0];
 
-    return { success: true };
+    await this.databaseService.query(
+      'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
+      [true, record.id]
+    );
+    
+    await this.databaseService.query(
+      'UPDATE "User" SET "isEmailVerified" = $1 WHERE id = $2',
+      [true, user.id]
+    );
+
+    // Generate JWT token for automatic login after verification
+    const payload: JwtPayload = {
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+    };
+
+    const tokenJwt = this.jwtService.sign(payload);
+
+    return {
+      success: true,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
+      token: tokenJwt
+    };
   }
 
   async forgotPassword(email: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) throw new NotFoundException('User not found');
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [email]
+    );
+    
+    if (users.length === 0) throw new NotFoundException('User not found');
+    
+    const user = users[0];
 
     const token = uuidv4();
     const expiresAt = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
 
-    await (this.prisma as any).verificationToken.create({
-      data: {
-        userId: user.id,
-        token,
-        type: 'password_reset',
-        expiresAt,
-      },
-    });
+    await this.databaseService.query(
+      `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+      [uuidv4(), user.id, token, 'password_reset', expiresAt, false]
+    );
 
     try {
       await this.emailService.sendPasswordReset(user.email, user.name, token);
@@ -156,28 +204,48 @@ export class AuthService {
   }
 
   async resetPassword(token: string, newPassword: string) {
-  const record = await (this.prisma as any).verificationToken.findUnique({ where: { token } });
-    if (!record || record.type !== 'password_reset' || record.used) {
+    const records = await this.databaseService.query(
+      `SELECT * FROM "VerificationToken" 
+       WHERE token = $1 AND type = $2 AND used = $3 AND "expiresAt" > NOW()`,
+      [token, 'password_reset', false]
+    );
+
+    if (records.length === 0) {
       throw new BadRequestException('Invalid or used password reset token');
     }
 
-    if (record.expiresAt < new Date()) throw new BadRequestException('Token expired');
-
+    const record = records[0];
     const hashed = await bcrypt.hash(newPassword, 10);
-    await this.prisma.user.update({ where: { id: record.userId }, data: { password: hashed } });
-  await (this.prisma as any).verificationToken.update({ where: { id: record.id }, data: { used: true } });
+    
+    await this.databaseService.query(
+      'UPDATE "User" SET password = $1 WHERE id = $2',
+      [hashed, record.userId]
+    );
+    
+    await this.databaseService.query(
+      'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
+      [true, record.id]
+    );
 
     return { success: true };
   }
 
   async login(loginDto: LoginDto) {
     // Find user by email
-    const user = await this.prisma.user.findUnique({
-      where: { email: loginDto.email },
-    });
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [loginDto.email]
+    );
 
-    if (!user) {
+    if (users.length === 0) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    const user = users[0];
+
+    // Check if email is verified
+    if (!user.isEmailVerified) {
+      throw new UnauthorizedException('Please verify your email before logging in');
     }
 
     // Check password
@@ -208,8 +276,153 @@ export class AuthService {
   }
 
   async validateUser(userId: string) {
-    return this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [userId]
+    );
+    
+    return users.length > 0 ? users[0] : null;
+  }
+
+  // OAuth methods
+  async findUserByOAuthProvider(provider: string, providerId: string) {
+    const records = await this.databaseService.query(
+      `SELECT u.* FROM "OAuthProvider" op 
+       JOIN "User" u ON op."userId" = u.id 
+       WHERE op.provider = $1 AND op."providerId" = $2`,
+      [provider, providerId]
+    );
+
+    return records.length > 0 ? records[0] : null;
+  }
+
+  async findUserByEmail(email: string) {
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [email]
+    );
+    
+    return users.length > 0 ? users[0] : null;
+  }
+
+  async createOAuthUser(oauthData: {
+    email: string;
+    name: string;
+    provider: string;
+    providerId: string;
+    accessToken: string;
+    refreshToken: string;
+  }) {
+    // Check if user already exists with this email
+    let user = await this.findUserByEmail(oauthData.email);
+    
+    if (!user) {
+      // Create new user
+      const users = await this.databaseService.query(
+        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", createdAt, updatedAt) 
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
+         RETURNING *`,
+        [uuidv4(), oauthData.email, '', oauthData.name, 'client', true]
+      );
+      
+      user = users[0];
+    }
+
+    // Create OAuth provider record
+    await this.databaseService.query(
+      `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
+      [
+        uuidv4(),
+        user.id,
+        oauthData.provider,
+        oauthData.providerId,
+        oauthData.accessToken,
+        oauthData.refreshToken,
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) // 1 year from now
+      ]
+    );
+
+    return user;
+  }
+
+  async linkOAuthAccount(
+    userId: string,
+    provider: string,
+    providerId: string,
+    accessToken: string,
+    refreshToken: string,
+  ) {
+    await this.databaseService.query(
+      `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
+      [
+        uuidv4(),
+        userId,
+        provider,
+        providerId,
+        accessToken,
+        refreshToken,
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) // 1 year from now
+      ]
+    );
+  }
+
+  async updateOAuthTokens(
+    userId: string,
+    provider: string,
+    accessToken: string,
+    refreshToken: string,
+  ) {
+    await this.databaseService.query(
+      `UPDATE "OAuthProvider" 
+       SET "accessToken" = $1, "refreshToken" = $2, "expiresAt" = $3, "updatedAt" = NOW() 
+       WHERE "userId" = $4 AND provider = $5`,
+      [
+        accessToken,
+        refreshToken,
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year from now
+        userId,
+        provider
+      ]
+    );
+  }
+
+  async generateJwtToken(user: any) {
+    const payload: JwtPayload = {
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+    };
+
+    return this.jwtService.sign(payload);
+  }
+
+  async checkPendingVerification(email: string) {
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE email = $1',
+      [email]
+    );
+    
+    if (users.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+    
+    const user = users[0];
+    
+    // Check if there are any pending verification tokens for this user
+    const records = await this.databaseService.query(
+      `SELECT * FROM "VerificationToken" 
+       WHERE "userId" = $1 AND type = $2 AND used = $3 AND "expiresAt" > NOW()`,
+      [user.id, 'email_verification', false]
+    );
+    
+    return {
+      hasPendingVerification: records.length > 0,
+      email: user.email,
+      message: records.length > 0 
+        ? 'Pending verification found. Please enter the OTP sent to your email.'
+        : 'No pending verification found. Please request a new OTP.'
+    };
   }
 }

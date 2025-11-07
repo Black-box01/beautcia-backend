@@ -30,7 +30,7 @@ export class BusinessController {
     if (!query) {
       return [];
     }
-    return this.businessService.search(query);
+    return this.businessService.search({ query });
   }
 
   @Get('filter')

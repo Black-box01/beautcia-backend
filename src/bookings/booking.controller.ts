@@ -16,11 +16,15 @@ import { BookingService } from './booking.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { DatabaseService } from '../database/database.service';
 
 @Controller('bookings')
 @UseGuards(JwtAuthGuard)
 export class BookingController {
-  constructor(private readonly bookingService: BookingService) {}
+  constructor(
+    private readonly bookingService: BookingService,
+    private readonly databaseService: DatabaseService
+  ) {}
 
   @Get('my-bookings')
   async findAllForClient(@Request() req) {
@@ -30,11 +34,12 @@ export class BookingController {
   @Get('business/:businessId')
   async findAllForBusiness(@Param('businessId') businessId: string, @Request() req) {
     // Check if user owns the business
-    const business = await this.bookingService['prisma'].business.findUnique({
-      where: { id: businessId },
-    });
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId]
+    );
 
-    if (!business || business.ownerId !== req.user.userId) {
+    if (businesses.length === 0 || businesses[0].ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -44,12 +49,21 @@ export class BookingController {
   @Get('staff/:staffId')
   async findAllForStaff(@Param('staffId') staffId: string, @Request() req) {
     // Check if user is the staff member or business owner
-    const staff = await this.bookingService['prisma'].staff.findUnique({
-      where: { id: staffId },
-      include: { business: true },
-    });
+    const staff = await this.databaseService.query(
+      `SELECT s.*, b."ownerId" as "businessOwnerId"
+       FROM "Staff" s
+       JOIN "Business" b ON s."businessId" = b.id
+       WHERE s.id = $1`,
+      [staffId]
+    );
 
-    if (!staff || (staff.userId !== req.user.userId && staff.business.ownerId !== req.user.userId)) {
+    if (staff.length === 0) {
+      throw new Error('Staff not found');
+    }
+
+    const staffMember = staff[0];
+    
+    if (staffMember.userId !== req.user.userId && staffMember.businessOwnerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 

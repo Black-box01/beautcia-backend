@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { MessagingGateway } from './messaging.gateway';
 import { MessagingService } from './messaging.service';
-import { PrismaModule } from '../prisma/prisma.module';
+import { DatabaseModule } from '../database/database.module';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [DatabaseModule],
   providers: [MessagingGateway, MessagingService],
   exports: [MessagingGateway, MessagingService],
 })

@@ -12,6 +12,7 @@ This is the backend for the Beautcia application, built with NestJS and Prisma.
 ## Recent Changes
 
 - Added balance field to Business model (2025-11-05)
+- Implemented Google and Apple OAuth authentication (2025-11-06)
 
   <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
     <p align="center">
@@ -46,11 +47,17 @@ This is the backend API for the Beautcia beauty service booking application. Fol
    The project supports different environments:
    - For local development with SQLite: `npm run setup-env development`
    - For production with Aiven PostgreSQL: `npm run setup-env production`
+   - For deployment with Neon PostgreSQL: `npm run setup-neon`
    
    This will create a `.env.local` file with the appropriate configuration:
    ```bash
-   npm run setup-env development
+   # For Aiven PostgreSQL
+   npm run setup-env production
    # Edit .env.local with your actual values
+   
+   # For Neon PostgreSQL
+   npm run setup-neon
+   # Edit .env.local with your Neon connection string
    ```
 
 3. Initialize the database
@@ -87,6 +94,7 @@ The server will start on port 3001 by default.
 
 - `npm run setup`: Verify environment configuration
 - `npm run setup-env`: Set up environment for development or production
+- `npm run setup-neon`: Set up environment for Neon PostgreSQL deployment
 - `npm run init-db`: Initialize the database
 - `npm run verify-schema`: Verify Prisma schema
 - `npm run start:dev`: Start development server
@@ -120,6 +128,78 @@ $ mau deploy
 ```
 
 With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+
+## Deployment with Neon PostgreSQL
+
+This project is configured to work with Neon PostgreSQL, a serverless PostgreSQL platform.
+
+### Setup Instructions
+
+1. Create a Neon account at [neon.tech](https://neon.tech)
+2. Create a new project and get your connection string
+3. Run the Neon setup script:
+   ```bash
+   npm run setup-neon
+   ```
+4. Update the DATABASE_URL in `.env.local` with your Neon connection string
+5. Generate the Prisma client:
+   ```bash
+   npx prisma generate
+   ```
+6. Run database migrations:
+   ```bash
+   npx prisma migrate deploy
+   ```
+
+### One-Step Deployment
+
+For a streamlined deployment process, use the new deploy script:
+   ```bash
+   npm run deploy-neon
+   ```
+
+For detailed instructions, see [NEON_DEPLOYMENT_GUIDE.md](NEON_DEPLOYMENT_GUIDE.md) and [NEON_POSTGRESQL_SETUP.md](NEON_POSTGRESQL_SETUP.md).
+
+## OAuth Authentication
+
+This project now supports Google and Apple OAuth authentication for both clients and business users.
+
+### Setup Instructions
+
+1. Configure OAuth provider credentials in your environment variables:
+   ```env
+   # Google OAuth Configuration
+   GOOGLE_CLIENT_ID=your_google_client_id
+   GOOGLE_CLIENT_SECRET=your_google_client_secret
+   GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback
+
+   # Apple OAuth Configuration
+   APPLE_CLIENT_ID=your_apple_client_id
+   APPLE_TEAM_ID=your_apple_team_id
+   APPLE_KEY_ID=your_apple_key_id
+   APPLE_PRIVATE_KEY=your_apple_private_key
+   APPLE_CALLBACK_URL=http://localhost:3000/auth/apple/callback
+
+   # Frontend URL (for OAuth redirects)
+   FRONTEND_URL=http://localhost:8081
+   ```
+
+2. Install OAuth dependencies:
+   ```bash
+   npm install passport passport-google-oauth20 passport-apple
+   ```
+
+3. Generate the Prisma client:
+   ```bash
+   npx prisma generate
+   ```
+
+4. Run database migrations:
+   ```bash
+   npx prisma migrate deploy
+   ```
+
+For detailed implementation information, see [OAUTH_IMPLEMENTATION.md](OAUTH_IMPLEMENTATION.md).
 
 ## Resources
 

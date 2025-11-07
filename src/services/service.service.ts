@@ -1,75 +1,202 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { DatabaseService } from '../database/database.service';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class ServiceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async create(businessId: string, createServiceDto: CreateServiceDto) {
     // Remove businessId from DTO if it exists and use the parameter instead
     const { businessId: dtoBusinessId, ...serviceData } = createServiceDto;
     
-    return this.prisma.service.create({
-      data: {
-        ...serviceData,
-        business: {
-          connect: { id: businessId },
-        },
-      },
-      include: {
-        business: true,
-      },
-    });
+    const newServices = await this.databaseService.query(
+      `INSERT INTO "Service" (id, name, description, category, price, duration, "businessId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW()) 
+       RETURNING *`,
+      [
+        uuidv4(),
+        serviceData.name,
+        serviceData.description || null,
+        serviceData.category,
+        serviceData.price,
+        serviceData.duration || null,
+        businessId
+      ]
+    );
+
+    const service = newServices[0];
+    
+    // Get business details
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [service.businessId]
+    );
+
+    return {
+      ...service,
+      business: businesses.length > 0 ? businesses[0] : null
+    };
   }
 
   async findAll() {
-    return this.prisma.service.findMany({
-      include: {
-        business: true,
-        bookings: true,
-      },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b.name as "businessName" 
+       FROM "Service" s 
+       JOIN "Business" b ON s."businessId" = b.id`
+    );
+
+    // Add related data
+    const servicesWithDetails = await Promise.all(
+      services.map(async (service) => {
+        const businesses = await this.databaseService.query(
+          'SELECT * FROM "Business" WHERE id = $1',
+          [service.businessId]
+        );
+        
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "serviceId" = $1',
+          [service.id]
+        );
+        
+        return {
+          ...service,
+          business: businesses.length > 0 ? businesses[0] : null,
+          bookings
+        };
+      })
+    );
+
+    return servicesWithDetails;
   }
 
   async findByBusiness(businessId: string) {
-    return this.prisma.service.findMany({
-      where: { businessId },
-      include: {
-        business: true,
-        bookings: true,
-      },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b.name as "businessName" 
+       FROM "Service" s 
+       JOIN "Business" b ON s."businessId" = b.id 
+       WHERE s."businessId" = $1`,
+      [businessId]
+    );
+
+    // Add related data
+    const servicesWithDetails = await Promise.all(
+      services.map(async (service) => {
+        const businesses = await this.databaseService.query(
+          'SELECT * FROM "Business" WHERE id = $1',
+          [service.businessId]
+        );
+        
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "serviceId" = $1',
+          [service.id]
+        );
+        
+        return {
+          ...service,
+          business: businesses.length > 0 ? businesses[0] : null,
+          bookings
+        };
+      })
+    );
+
+    return servicesWithDetails;
   }
 
   async findOne(id: string) {
-    const service = await this.prisma.service.findUnique({
-      where: { id },
-      include: {
-        business: true,
-        bookings: true,
-      },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b.name as "businessName" 
+       FROM "Service" s 
+       JOIN "Business" b ON s."businessId" = b.id 
+       WHERE s.id = $1`,
+      [id]
+    );
 
-    if (!service) {
+    if (services.length === 0) {
       throw new NotFoundException(`Service with ID ${id} not found`);
     }
 
-    return service;
+    const service = services[0];
+    
+    // Get business details
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [service.businessId]
+    );
+    
+    // Get bookings
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE "serviceId" = $1',
+      [service.id]
+    );
+
+    return {
+      ...service,
+      business: businesses.length > 0 ? businesses[0] : null,
+      bookings
+    };
   }
 
   async update(id: string, updateServiceDto: UpdateServiceDto) {
     try {
-      const service = await this.prisma.service.update({
-        where: { id },
-        data: updateServiceDto,
-        include: {
-          business: true,
-        },
-      });
+      // Build the update query dynamically based on provided fields
+      const fields: string[] = [];
+      const values: any[] = [];
+      let index = 1;
+      
+      if (updateServiceDto.name !== undefined) {
+        fields.push(`name = $${index++}`);
+        values.push(updateServiceDto.name);
+      }
+      
+      if (updateServiceDto.description !== undefined) {
+        fields.push(`description = $${index++}`);
+        values.push(updateServiceDto.description);
+      }
+      
+      if (updateServiceDto.category !== undefined) {
+        fields.push(`category = $${index++}`);
+        values.push(updateServiceDto.category);
+      }
+      
+      if (updateServiceDto.price !== undefined) {
+        fields.push(`price = $${index++}`);
+        values.push(updateServiceDto.price);
+      }
+      
+      if (updateServiceDto.duration !== undefined) {
+        fields.push(`duration = $${index++}`);
+        values.push(updateServiceDto.duration);
+      }
+      
+      if (fields.length === 0) {
+        // If no fields to update, just fetch the service
+        return await this.findOne(id);
+      }
+      
+      values.push(id); // Add id for WHERE clause
+      
+      const query = `UPDATE "Service" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+      const updatedServices = await this.databaseService.query(query, values);
 
-      return service;
+      if (updatedServices.length === 0) {
+        throw new NotFoundException(`Service with ID ${id} not found`);
+      }
+
+      const service = updatedServices[0];
+      
+      // Get business details
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [service.businessId]
+      );
+
+      return {
+        ...service,
+        business: businesses.length > 0 ? businesses[0] : null
+      };
     } catch (error) {
       throw new NotFoundException(`Service with ID ${id} not found`);
     }
@@ -77,28 +204,47 @@ export class ServiceService {
 
   async remove(id: string) {
     try {
-      return await this.prisma.service.delete({
-        where: { id },
-      });
+      const deletedServices = await this.databaseService.query(
+        'DELETE FROM "Service" WHERE id = $1 RETURNING *',
+        [id]
+      );
+
+      if (deletedServices.length === 0) {
+        throw new NotFoundException(`Service with ID ${id} not found`);
+      }
+
+      return deletedServices[0];
     } catch (error) {
       throw new NotFoundException(`Service with ID ${id} not found`);
     }
   }
 
   async searchByBusiness(businessId: string, query: string) {
-    return this.prisma.service.findMany({
-      where: {
-        businessId,
-        OR: [
-          { name: { contains: query } },
-          { description: { contains: query } },
-          { category: { contains: query } },
-        ],
-      },
-      include: {
-        business: true,
-      },
-    });
+    const services = await this.databaseService.query(
+      `SELECT s.*, b.name as "businessName" 
+       FROM "Service" s 
+       JOIN "Business" b ON s."businessId" = b.id 
+       WHERE s."businessId" = $1 
+       AND (s.name ILIKE $2 OR s.description ILIKE $2 OR s.category ILIKE $2)`,
+      [businessId, `%${query}%`]
+    );
+
+    // Add business details
+    const servicesWithBusiness = await Promise.all(
+      services.map(async (service) => {
+        const businesses = await this.databaseService.query(
+          'SELECT * FROM "Business" WHERE id = $1',
+          [service.businessId]
+        );
+        
+        return {
+          ...service,
+          business: businesses.length > 0 ? businesses[0] : null
+        };
+      })
+    );
+
+    return servicesWithBusiness;
   }
 
   async filterServices(options: {
@@ -112,53 +258,71 @@ export class ServiceService {
   }) {
     const { businessId, category, query, minPrice, maxPrice, limit = 20, offset = 0 } = options;
 
-    const where: any = {};
+    let sqlQuery = `SELECT s.*, b.name as "businessName" 
+                    FROM "Service" s 
+                    JOIN "Business" b ON s."businessId" = b.id`;
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let valueIndex = 1;
 
     // Business filter
     if (businessId) {
-      where.businessId = businessId;
+      conditions.push(`s."businessId" = $${valueIndex}`);
+      values.push(businessId);
+      valueIndex++;
     }
 
-    // Build search conditions
-    if (category || query || minPrice || maxPrice) {
-      where.AND = [];
-
-      // Category filter
-      if (category) {
-        where.AND.push({
-          category: { contains: category },
-        });
-      }
-
-      // Text search
-      if (query) {
-        where.AND.push({
-          OR: [
-            { name: { contains: query } },
-            { description: { contains: query } },
-          ],
-        });
-      }
-
-      // Price range filters
-      if (minPrice !== undefined || maxPrice !== undefined) {
-        const priceCondition: any = {};
-        if (minPrice !== undefined) priceCondition.gte = minPrice;
-        if (maxPrice !== undefined) priceCondition.lte = maxPrice;
-        where.AND.push({ price: priceCondition });
-      }
+    // Category filter
+    if (category) {
+      conditions.push(`s.category ILIKE $${valueIndex}`);
+      values.push(`%${category}%`);
+      valueIndex++;
     }
 
-    return this.prisma.service.findMany({
-      where,
-      include: {
-        business: true,
-      },
-      orderBy: {
-        price: 'asc',
-      },
-      take: limit,
-      skip: offset,
-    });
+    // Text search
+    if (query) {
+      conditions.push(`(s.name ILIKE $${valueIndex} OR s.description ILIKE $${valueIndex})`);
+      values.push(`%${query}%`);
+      valueIndex++;
+    }
+
+    // Price range filters
+    if (minPrice !== undefined) {
+      conditions.push(`s.price >= $${valueIndex}`);
+      values.push(minPrice);
+      valueIndex++;
+    }
+
+    if (maxPrice !== undefined) {
+      conditions.push(`s.price <= $${valueIndex}`);
+      values.push(maxPrice);
+      valueIndex++;
+    }
+
+    if (conditions.length > 0) {
+      sqlQuery += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+    sqlQuery += ` ORDER BY s.price ASC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
+    values.push(limit, offset);
+
+    const services = await this.databaseService.query(sqlQuery, values);
+
+    // Add business details
+    const servicesWithBusiness = await Promise.all(
+      services.map(async (service) => {
+        const businesses = await this.databaseService.query(
+          'SELECT * FROM "Business" WHERE id = $1',
+          [service.businessId]
+        );
+        
+        return {
+          ...service,
+          business: businesses.length > 0 ? businesses[0] : null
+        };
+      })
+    );
+
+    return servicesWithBusiness;
   }
 }
