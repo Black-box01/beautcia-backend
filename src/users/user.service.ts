@@ -271,7 +271,7 @@ export class UserService {
     
     values.push(business.id); // Add businessId for WHERE clause
     
-    const query = `UPDATE "Business" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+    const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
     const updatedBusinesses = await this.databaseService.query(query, values);
     
     if (updatedBusinesses.length === 0) {
@@ -305,13 +305,13 @@ export class UserService {
 
     // Update user role to business
     await this.databaseService.query(
-      'UPDATE "User" SET role = $1, updatedAt = NOW() WHERE id = $2',
+      'UPDATE "User" SET role = $1, "updatedAt" = NOW() WHERE id = $2',
       ['business', userId]
     );
 
     // Create business profile
     const newBusinesses = await this.databaseService.query(
-      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "ownerId", "createdAt", updatedAt) 
+      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "ownerId", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()) 
        RETURNING *`,
       [

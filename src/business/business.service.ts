@@ -443,7 +443,7 @@ export class BusinessService {
 
     if (reviews.length === 0) {
       const updatedBusinesses = await this.databaseService.query(
-        'UPDATE "Business" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+        'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
         [0, 0, businessId]
       );
       
@@ -454,7 +454,7 @@ export class BusinessService {
     const averageRating = totalRating / reviews.length;
 
     const updatedBusinesses = await this.databaseService.query(
-      'UPDATE "Business" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+      'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
       [averageRating, reviews.length, businessId]
     );
     

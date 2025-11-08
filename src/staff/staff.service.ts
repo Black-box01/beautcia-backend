@@ -123,7 +123,7 @@ export class StaffService {
 
   async create(businessId: string, data: any) {
     const newStaff = await this.databaseService.query(
-      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "createdAt", updatedAt) 
+      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
        RETURNING *`,
       [
@@ -198,7 +198,7 @@ export class StaffService {
       
       values.push(id); // Add id for WHERE clause
       
-      const query = `UPDATE "Staff" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+      const query = `UPDATE "Staff" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
       const updatedStaff = await this.databaseService.query(query, values);
 
       if (updatedStaff.length === 0) {
@@ -248,7 +248,7 @@ export class StaffService {
   async assignToUser(staffId: string, userId: string) {
     try {
       const updatedStaff = await this.databaseService.query(
-        'UPDATE "Staff" SET "userId" = $1, updatedAt = NOW() WHERE id = $2 RETURNING *',
+        'UPDATE "Staff" SET "userId" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
         [userId, staffId]
       );
 
@@ -260,7 +260,7 @@ export class StaffService {
       
       // Also update user role to staff
       await this.databaseService.query(
-        'UPDATE "User" SET role = $1, updatedAt = NOW() WHERE id = $2',
+        'UPDATE "User" SET role = $1, "updatedAt" = NOW() WHERE id = $2',
         ['staff', userId]
       );
 
@@ -294,7 +294,7 @@ export class StaffService {
 
     if (bookings.length === 0) {
       const updatedStaff = await this.databaseService.query(
-        'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+        'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
         [0, 0, staffId]
       );
       
@@ -307,7 +307,7 @@ export class StaffService {
     const averageRating = totalRating / bookings.length;
 
     const updatedStaff = await this.databaseService.query(
-      'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, updatedAt = NOW() WHERE id = $3 RETURNING *',
+      'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
       [averageRating, bookings.length, staffId]
     );
     
