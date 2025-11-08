@@ -85,6 +85,11 @@ export class UserService {
       values.push(data.email);
     }
     
+    if (data.profileImageUrl !== undefined) {
+      fields.push(`"profileImageUrl" = $${index++}`);
+      values.push(data.profileImageUrl);
+    }
+    
     if (fields.length === 0) {
       throw new Error('No fields to update');
     }
@@ -116,6 +121,7 @@ export class UserService {
       email: user.email,
       name: user.name,
       role: user.role,
+      profileImageUrl: user.profileImageUrl,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };
@@ -265,6 +271,11 @@ export class UserService {
       values.push(data.location);
     }
     
+    if (data.profileImageUrl !== undefined) {
+      fields.push(`"profileImageUrl" = $${index++}`);
+      values.push(data.profileImageUrl);
+    }
+    
     if (fields.length === 0) {
       return business;
     }
@@ -311,8 +322,8 @@ export class UserService {
 
     // Create business profile
     const newBusinesses = await this.databaseService.query(
-      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "ownerId", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()) 
+      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "profileImageUrl", "ownerId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()) 
        RETURNING *`,
       [
         uuidv4(),
@@ -324,6 +335,7 @@ export class UserService {
         data.website || null,
         data.openingHours || null,
         data.location || null,
+        data.profileImageUrl || null,
         userId
       ]
     );

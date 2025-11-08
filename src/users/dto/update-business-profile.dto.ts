@@ -33,4 +33,8 @@ export class UpdateBusinessProfileDto {
   @IsOptional()
   @IsString()
   location?: string;
+
+  @IsOptional()
+  @IsUrl()
+  profileImageUrl?: string;
 }

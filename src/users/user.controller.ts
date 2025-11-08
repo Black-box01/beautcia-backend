@@ -8,17 +8,26 @@ import {
   Request,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
+  UploadedFile,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { UserService } from './user.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateBusinessProfileDto } from './dto/update-business-profile.dto';
 import { UpdateColumnDto } from './dto/update-column.dto';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UserController {
-  constructor(private readonly userService: UserService) {}
+  constructor(
+    private readonly userService: UserService,
+    private readonly cloudinaryService: CloudinaryService,
+  ) {}
 
   @Get('profile')
   async getProfile(@Request() req) {
@@ -47,5 +56,65 @@ export class UserController {
   @UsePipes(new ValidationPipe())
   async updateBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
     return this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
+  }
+
+  @Post('profile/image')
+  @UseInterceptors(FileInterceptor('image'))
+  async uploadProfileImage(@Request() req, @UploadedFile() file: any) {
+    if (!file) {
+      throw new HttpException('No file uploaded', HttpStatus.BAD_REQUEST);
+    }
+
+    try {
+      // Upload image to Cloudinary
+      const uploadResult = await this.cloudinaryService.uploadImage(file);
+      
+      // Update user profile with image URL
+      const updateProfileDto = new UpdateProfileDto();
+      updateProfileDto.profileImageUrl = uploadResult.url;
+      
+      const updatedUser = await this.userService.updateProfile(req.user.userId, updateProfileDto);
+      
+      return {
+        message: 'Profile image uploaded successfully',
+        profileImageUrl: uploadResult.url,
+        user: updatedUser,
+      };
+    } catch (error) {
+      throw new HttpException(
+        error.message || 'Failed to upload profile image',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  @Post('business/image')
+  @UseInterceptors(FileInterceptor('image'))
+  async uploadBusinessImage(@Request() req, @UploadedFile() file: any) {
+    if (!file) {
+      throw new HttpException('No file uploaded', HttpStatus.BAD_REQUEST);
+    }
+
+    try {
+      // Upload image to Cloudinary
+      const uploadResult = await this.cloudinaryService.uploadImage(file);
+      
+      // Update business profile with image URL
+      const updateBusinessProfileDto = new UpdateBusinessProfileDto();
+      updateBusinessProfileDto.profileImageUrl = uploadResult.url;
+      
+      const updatedBusiness = await this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
+      
+      return {
+        message: 'Business image uploaded successfully',
+        profileImageUrl: uploadResult.url,
+        business: updatedBusiness,
+      };
+    } catch (error) {
+      throw new HttpException(
+        error.message || 'Failed to upload business image',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 }
