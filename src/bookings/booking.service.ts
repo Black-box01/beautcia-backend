@@ -46,7 +46,7 @@ export class BookingService {
     }
 
     const newBookings = await this.databaseService.query(
-      `INSERT INTO "Booking" (id, date, status, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
+      `INSERT INTO "Booking" (id, date, status, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", updatedAt) 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) 
        RETURNING *`,
       [

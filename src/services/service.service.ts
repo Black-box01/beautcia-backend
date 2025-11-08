@@ -13,7 +13,7 @@ export class ServiceService {
     const { businessId: dtoBusinessId, ...serviceData } = createServiceDto;
     
     const newServices = await this.databaseService.query(
-      `INSERT INTO "Service" (id, name, description, category, price, duration, "businessId", "createdAt", "updatedAt") 
+      `INSERT INTO "Service" (id, name, description, category, price, duration, "businessId", "createdAt", updatedAt) 
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW()) 
        RETURNING *`,
       [

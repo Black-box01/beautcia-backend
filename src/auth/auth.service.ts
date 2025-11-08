@@ -134,10 +134,13 @@ export class AuthService {
     
     const user = users[0];
 
+    // Ensure token is treated as string for comparison
+    const tokenStr = String(token);
+
     const records = await this.databaseService.query(
       `SELECT * FROM "VerificationToken" 
        WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
-      [user.id, token, 'email_verification', false]
+      [user.id, tokenStr, 'email_verification', false]
     );
 
     if (records.length === 0) throw new BadRequestException('Invalid or expired token');
@@ -150,7 +153,7 @@ export class AuthService {
     );
     
     await this.databaseService.query(
-      'UPDATE "User" SET "isEmailVerified" = $1 WHERE id = $2',
+      'UPDATE "User" SET "isEmailVerified" = $1, "updatedAt" = NOW() WHERE id = $2',
       [true, user.id]
     );
 
@@ -319,7 +322,7 @@ export class AuthService {
     if (!user) {
       // Create new user
       const users = await this.databaseService.query(
-        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", createdAt, updatedAt) 
+        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
          RETURNING *`,
         [uuidv4(), oauthData.email, '', oauthData.name, 'client', true]

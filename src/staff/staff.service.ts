@@ -123,7 +123,7 @@ export class StaffService {
 
   async create(businessId: string, data: any) {
     const newStaff = await this.databaseService.query(
-      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "createdAt", "updatedAt") 
+      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "createdAt", updatedAt) 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
        RETURNING *`,
       [

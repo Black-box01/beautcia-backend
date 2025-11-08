@@ -9,6 +9,28 @@
   - Added the required column `updatedAt` to the `User` table without a default value. This is not possible if the table is not empty.
 
 */
+-- Function to update the updatedAt timestamp
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Check if the NEW record has the updatedAt column
+    IF TG_TABLE_NAME = 'User' THEN
+        NEW."updatedAt" = NOW();
+    ELSIF TG_TABLE_NAME = 'Business' THEN
+        NEW."updatedAt" = NOW();
+    ELSIF TG_TABLE_NAME = 'Staff' THEN
+        NEW."updatedAt" = NOW();
+    ELSIF TG_TABLE_NAME = 'Service' THEN
+        NEW."updatedAt" = NOW();
+    ELSIF TG_TABLE_NAME = 'Booking' THEN
+        NEW."updatedAt" = NOW();
+    ELSIF TG_TABLE_NAME = 'OAuthProvider' THEN
+        NEW."updatedAt" = NOW();
+    END IF;
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
 -- CreateTable
 CREATE TABLE "Business" (
     "id" TEXT NOT NULL PRIMARY KEY,
