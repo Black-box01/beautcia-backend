@@ -46,7 +46,7 @@ export class BookingService {
     }
 
     const newBookings = await this.databaseService.query(
-      `INSERT INTO "Booking" (id, date, status, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", updatedAt) 
+      `INSERT INTO "Booking" (id, date, status, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) 
        RETURNING *`,
       [
@@ -372,7 +372,7 @@ export class BookingService {
       
       values.push(id); // Add id for WHERE clause
       
-      const query = `UPDATE "Booking" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+      const query = `UPDATE "Booking" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
       const updatedBookings = await this.databaseService.query(query, values);
 
       if (updatedBookings.length === 0) {
@@ -452,7 +452,7 @@ export class BookingService {
 
     try {
       const updatedBookings = await this.databaseService.query(
-        'UPDATE "Booking" SET status = $1, updatedAt = NOW() WHERE id = $2 RETURNING *',
+        'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
         [status, id]
       );
 
