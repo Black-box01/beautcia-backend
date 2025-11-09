@@ -18,6 +18,15 @@ export class DatabaseService {
     
     // Generic query method
     async query(query: string, params: any[] = []) {
-        return await this.sql(query, params);
+        console.log('Executing database query:', query);
+        console.log('With parameters:', params);
+        try {
+            const result = await this.sql(query, params);
+            console.log('Query result:', result);
+            return result;
+        } catch (error) {
+            console.error('Database query error:', error);
+            throw error;
+        }
     }
 }

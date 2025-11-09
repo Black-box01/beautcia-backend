@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class StaffService {
@@ -127,7 +126,7 @@ export class StaffService {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
        RETURNING *`,
       [
-        uuidv4(),
+        (await import('uuid')).v4(),
         data.name,
         data.title || null,
         data.specialization || null,

@@ -7,7 +7,6 @@ import { LoginDto } from './dtos/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 import { EmailService } from '../email/email.service';
 import { ConfigService } from '@nestjs/config';
-import { v4 as uuidv4 } from 'uuid';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 @Injectable()
@@ -38,7 +37,7 @@ export class AuthService {
       `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
        RETURNING id, email, name, role`,
-      [uuidv4(), registerDto.email, hashedPassword, registerDto.name, registerDto.role || 'client', false]
+      [(await import('uuid')).v4(), registerDto.email, hashedPassword, registerDto.name, registerDto.role || 'client', false]
     );
 
     const user = users[0];
@@ -89,7 +88,7 @@ export class AuthService {
     await this.databaseService.query(
       `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
        VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-      [uuidv4(), user.id, token, 'email_verification', expiresAt, false]
+      [(await import('uuid')).v4(), user.id, token, 'email_verification', expiresAt, false]
     );
 
     // Send token via email with better formatting
@@ -188,13 +187,13 @@ export class AuthService {
     
     const user = users[0];
 
-    const token = uuidv4();
+    const token = (await import('uuid')).v4();
     const expiresAt = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
 
     await this.databaseService.query(
       `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
        VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-      [uuidv4(), user.id, token, 'password_reset', expiresAt, false]
+      [(await import('uuid')).v4(), user.id, token, 'password_reset', expiresAt, false]
     );
 
     try {
@@ -325,7 +324,7 @@ export class AuthService {
         `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
          RETURNING *`,
-        [uuidv4(), oauthData.email, '', oauthData.name, 'client', true]
+        [(await import('uuid')).v4(), oauthData.email, '', oauthData.name, 'client', true]
       );
       
       user = users[0];
@@ -336,7 +335,7 @@ export class AuthService {
       `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
       [
-        uuidv4(),
+        (await import('uuid')).v4(),
         user.id,
         oauthData.provider,
         oauthData.providerId,
@@ -360,7 +359,7 @@ export class AuthService {
       `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
       [
-        uuidv4(),
+        (await import('uuid')).v4(),
         userId,
         provider,
         providerId,

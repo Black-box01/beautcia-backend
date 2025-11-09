@@ -2,7 +2,6 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { DatabaseService } from '../database/database.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class BookingService {
@@ -50,7 +49,7 @@ export class BookingService {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) 
        RETURNING *`,
       [
-        uuidv4(),
+        (await import('uuid')).v4(),
         new Date(createBookingDto.date),
         'pending',
         createBookingDto.notes || null,

@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class ReviewsService {
@@ -21,7 +20,7 @@ export class ReviewsService {
       `INSERT INTO "Review" (id, rating, comment, "clientId", "businessId", timestamp) 
        VALUES ($1, $2, $3, $4, $5, NOW()) 
        RETURNING *`,
-      [uuidv4(), rating, comment || null, clientId, businessId]
+      [(await import('uuid')).v4(), rating, comment || null, clientId, businessId]
     );
 
     const review = newReviews[0];
@@ -73,7 +72,7 @@ export class ReviewsService {
       `INSERT INTO "Review" (id, rating, comment, "clientId", "serviceId", "businessId", timestamp) 
        VALUES ($1, $2, $3, $4, $5, $6, NOW()) 
        RETURNING *`,
-      [uuidv4(), rating, comment || null, clientId, serviceId, service.businessId]
+      [(await import('uuid')).v4(), rating, comment || null, clientId, serviceId, service.businessId]
     );
 
     const review = newReviews[0];

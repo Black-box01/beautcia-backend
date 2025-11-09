@@ -2,7 +2,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class ServiceService {
@@ -17,7 +16,7 @@ export class ServiceService {
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW()) 
        RETURNING *`,
       [
-        uuidv4(),
+        (await import('uuid')).v4(),
         serviceData.name,
         serviceData.description || null,
         serviceData.category,

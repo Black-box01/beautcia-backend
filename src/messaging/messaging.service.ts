@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class MessagingService {
@@ -12,7 +11,7 @@ export class MessagingService {
       `INSERT INTO "Message" (id, content, "senderId", "receiverId", "timestamp", "isRead") 
        VALUES ($1, $2, $3, $4, NOW(), $5) 
        RETURNING *`,
-      [uuidv4(), content, senderId, recipientId, false]
+      [(await import('uuid')).v4(), content, senderId, recipientId, false]
     );
 
     const message = newMessages[0];

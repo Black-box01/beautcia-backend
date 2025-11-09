@@ -3,7 +3,6 @@ import { DatabaseService } from '../database/database.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateBusinessProfileDto } from './dto/update-business-profile.dto';
 import { UpdateColumnDto } from './dto/update-column.dto';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class UserService {
@@ -326,7 +325,7 @@ export class UserService {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()) 
        RETURNING *`,
       [
-        uuidv4(),
+        (await import('uuid')).v4(),
         data.businessName || user.name,
         data.description || null,
         data.address || null,

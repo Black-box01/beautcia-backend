@@ -6,7 +6,7 @@ import {
   UseGuards,
   Request,
 } from '@nestjs/common';
-import { BusinessService } from '.';
+import { BusinessService } from './business.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('businesses')
@@ -63,13 +63,23 @@ export class BusinessController {
     return this.businessService.getByCategory(category, limitNumber);
   }
 
+  @Get('my-business')
+  async getMyBusiness(@Request() req) {
+    console.log('Get my business request received');
+    console.log('User from request:', req.user);
+    
+    if (!req.user || !req.user.userId) {
+      console.log('No user or userId in request');
+      return null;
+    }
+    
+    const result = await this.businessService.findByOwner(req.user.userId);
+    console.log('Business service result:', JSON.stringify(result, null, 2));
+    return result;
+  }
+
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.businessService.findOne(id);
-  }
-
-  @Get('my-business')
-  async getMyBusiness(@Request() req) {
-    return this.businessService.findByOwner(req.user.userId);
   }
 }

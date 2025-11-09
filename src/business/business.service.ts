@@ -7,9 +7,8 @@ export class BusinessService {
 
   async findAll() {
     const businesses = await this.databaseService.query(
-      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
-       FROM "Business" b 
-       JOIN "User" u ON b."ownerId" = u.id`
+      `SELECT b.* 
+       FROM "Business" b`
     );
 
     // Add related data and balance to each business
@@ -30,32 +29,40 @@ export class BusinessService {
           [business.id]
         );
         
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
         
-        return {
+        const result = {
           ...business,
           owner: {
             id: business.ownerId,
-            email: business.ownerEmail,
-            name: business.ownerName,
             role: 'business'
           },
           services,
           staff,
           reviews,
+          bookings,
           balance
         };
+        
+        console.log('Business profile data:', JSON.stringify(result, null, 2));
+        
+        return result;
       })
     );
 
+    console.log('All business profiles count:', businessesWithDetails.length);
     return businessesWithDetails;
   }
 
   async findOne(id: string) {
     const businesses = await this.databaseService.query(
-      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+      `SELECT b.* 
        FROM "Business" b 
-       JOIN "User" u ON b."ownerId" = u.id 
        WHERE b.id = $1`,
       [id]
     );
@@ -81,70 +88,94 @@ export class BusinessService {
       [business.id]
     );
     
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE "businessId" = $1',
+      [business.id]
+    );
+    
     // Calculate balance for the business
     const balance = await this.calculateBusinessBalance(business.id);
     
-    return {
+    const result = {
       ...business,
       owner: {
         id: business.ownerId,
-        email: business.ownerEmail,
-        name: business.ownerName,
         role: 'business'
       },
       services,
       staff,
       reviews,
+      bookings,
       balance
     };
+    
+    console.log('Business profile data:', JSON.stringify(result, null, 2));
+    return result;
   }
 
   async findByOwner(userId: string) {
+    console.log('Finding business by owner ID:', userId);
+    
     const businesses = await this.databaseService.query(
-      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+      `SELECT b.* 
        FROM "Business" b 
-       JOIN "User" u ON b."ownerId" = u.id 
        WHERE b."ownerId" = $1`,
       [userId]
     );
+    
+    console.log('Businesses found:', businesses);
 
     if (businesses.length === 0) {
+      console.log('No businesses found for owner ID:', userId);
       return null;
     }
 
     const business = businesses[0];
+    console.log('Selected business:', business);
     
     const services = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE "businessId" = $1',
       [business.id]
     );
+    console.log('Services found:', services);
     
     const staff = await this.databaseService.query(
       'SELECT * FROM "Staff" WHERE "businessId" = $1',
       [business.id]
     );
+    console.log('Staff found:', staff);
     
     const reviews = await this.databaseService.query(
       'SELECT * FROM "Review" WHERE "businessId" = $1',
       [business.id]
     );
+    console.log('Reviews found:', reviews);
+    
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE "businessId" = $1',
+      [business.id]
+    );
+    console.log('Bookings found:', bookings);
     
     // Calculate balance for the business
     const balance = await this.calculateBusinessBalance(business.id);
+    console.log('Business balance:', balance);
     
-    return {
+    const result = {
       ...business,
       owner: {
         id: business.ownerId,
-        email: business.ownerEmail,
-        name: business.ownerName,
         role: 'business'
       },
       services,
       staff,
       reviews,
+      bookings,
       balance
     };
+    
+    console.log('Final business data to return:', JSON.stringify(result, null, 2));
+    return result;
   }
 
   async search(options: {
@@ -157,9 +188,8 @@ export class BusinessService {
   }) {
     const { query, category, location, minRating, limit = 20, offset = 0 } = options;
 
-    let sqlQuery = `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
-                    FROM "Business" b 
-                    JOIN "User" u ON b."ownerId" = u.id`;
+    let sqlQuery = `SELECT b.* 
+                    FROM "Business" b`;
     const conditions: string[] = [];
     const values: any[] = [];
     let valueIndex = 1;
@@ -210,24 +240,33 @@ export class BusinessService {
           [business.id]
         );
         
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
         
-        return {
+        const result = {
           ...business,
           owner: {
             id: business.ownerId,
-            email: business.ownerEmail,
-            name: business.ownerName,
             role: 'business'
           },
           services,
           staff,
           reviews,
+          bookings,
           balance
         };
+        
+        console.log('Business profile data:', JSON.stringify(result, null, 2));
+        
+        return result;
       })
     );
 
+    console.log('Search results count:', businessesWithDetails.length);
     return businessesWithDetails;
   }
 
@@ -241,9 +280,8 @@ export class BusinessService {
   }) {
     const { query, category, location, minRating, limit = 20, offset = 0 } = options;
 
-    let sqlQuery = `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
-                    FROM "Business" b 
-                    JOIN "User" u ON b."ownerId" = u.id`;
+    let sqlQuery = `SELECT b.* 
+                    FROM "Business" b`;
     const conditions: string[] = [];
     const values: any[] = [];
     let valueIndex = 1;
@@ -294,32 +332,41 @@ export class BusinessService {
           [business.id]
         );
         
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
         
-        return {
+        const result = {
           ...business,
           owner: {
             id: business.ownerId,
-            email: business.ownerEmail,
-            name: business.ownerName,
+            
             role: 'business'
           },
           services,
           staff,
           reviews,
+          bookings,
           balance
         };
+        
+        console.log('Business profile data:', JSON.stringify(result, null, 2));
+        
+        return result;
       })
     );
 
+    console.log('Filter and search results count:', businessesWithDetails.length);
     return businessesWithDetails;
   }
 
   async getTopRated(limit: number = 10) {
     const businesses = await this.databaseService.query(
-      `SELECT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+      `SELECT b.* 
        FROM "Business" b 
-       JOIN "User" u ON b."ownerId" = u.id 
        ORDER BY b.rating DESC 
        LIMIT $1`,
       [limit]
@@ -343,32 +390,41 @@ export class BusinessService {
           [business.id]
         );
         
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
         
-        return {
+        const result = {
           ...business,
           owner: {
             id: business.ownerId,
-            email: business.ownerEmail,
-            name: business.ownerName,
+            
             role: 'business'
           },
           services,
           staff,
           reviews,
+          bookings,
           balance
         };
+        
+        console.log('Business profile data:', JSON.stringify(result, null, 2));
+        
+        return result;
       })
     );
 
+    console.log('Top rated businesses count:', businessesWithDetails.length);
     return businessesWithDetails;
   }
 
   async getByCategory(category: string, limit: number = 20) {
     const businesses = await this.databaseService.query(
-      `SELECT DISTINCT b.*, u.email as "ownerEmail", u.name as "ownerName" 
+      `SELECT DISTINCT b.* 
        FROM "Business" b 
-       JOIN "User" u ON b."ownerId" = u.id 
        JOIN "Service" s ON b.id = s."businessId" 
        WHERE s.category ILIKE $1 
        LIMIT $2`,
@@ -393,24 +449,34 @@ export class BusinessService {
           [business.id]
         );
         
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "businessId" = $1',
+          [business.id]
+        );
+        
         const balance = await this.calculateBusinessBalance(business.id);
         
-        return {
+        const result = {
           ...business,
           owner: {
             id: business.ownerId,
-            email: business.ownerEmail,
-            name: business.ownerName,
+            
             role: 'business'
           },
           services,
           staff,
           reviews,
+          bookings,
           balance
         };
+        
+        console.log('Business profile data:', JSON.stringify(result, null, 2));
+        
+        return result;
       })
     );
 
+    console.log('Businesses by category count:', businessesWithDetails.length);
     return businessesWithDetails;
   }
 
