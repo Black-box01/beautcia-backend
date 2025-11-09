@@ -13,6 +13,7 @@ import { BusinessModule } from './business/business.module';
 import { StaffModule } from './staff/staff.module';
 import { ReviewsModule } from './reviews';
 import { ImagesModule } from './images/images.module';
+import { CloudinaryModule } from './cloudinary/cloudinary.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ImagesModule } from './images/images.module';
     MessagingModule,
     EmailModule,
     ImagesModule,
+    CloudinaryModule,
   ],
   controllers: [AppController],
   providers: [AppService],
