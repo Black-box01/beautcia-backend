@@ -275,6 +275,31 @@ export class UserService {
       values.push(data.profileImageUrl);
     }
     
+    if (data.workHours !== undefined) {
+      fields.push(`"workHours" = $${index++}`);
+      values.push(data.workHours);
+    }
+    
+    if (data.serviceLocation !== undefined) {
+      fields.push(`"serviceLocation" = $${index++}`);
+      values.push(data.serviceLocation);
+    }
+    
+    if (data.idType !== undefined) {
+      fields.push(`"idType" = $${index++}`);
+      values.push(data.idType);
+    }
+    
+    if (data.idFrontUrl !== undefined) {
+      fields.push(`"idFrontUrl" = $${index++}`);
+      values.push(data.idFrontUrl);
+    }
+    
+    if (data.idBackUrl !== undefined) {
+      fields.push(`"idBackUrl" = $${index++}`);
+      values.push(data.idBackUrl);
+    }
+    
     if (fields.length === 0) {
       return business;
     }
@@ -321,8 +346,8 @@ export class UserService {
 
     // Create business profile
     const newBusinesses = await this.databaseService.query(
-      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "profileImageUrl", "ownerId", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()) 
+      `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "profileImageUrl", "serviceLocation", "ownerId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW()) 
        RETURNING *`,
       [
         (await import('uuid')).v4(),
@@ -335,6 +360,7 @@ export class UserService {
         data.openingHours || null,
         data.location || null,
         data.profileImageUrl || null,
+        data.serviceLocation || null,
         userId
       ]
     );

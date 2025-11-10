@@ -37,4 +37,24 @@ export class UpdateBusinessProfileDto {
   @IsOptional()
   @IsUrl()
   profileImageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  workHours?: string;
+
+  @IsOptional()
+  @IsString()
+  serviceLocation?: string;
+
+  @IsOptional()
+  @IsString()
+  idType?: string;
+
+  @IsOptional()
+  @IsUrl()
+  idFrontUrl?: string;
+
+  @IsOptional()
+  @IsUrl()
+  idBackUrl?: string;
 }

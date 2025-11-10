@@ -1,13 +1,19 @@
 import {
   Controller,
   Get,
+  Post,
   Param,
   Query,
+  Body,
   UseGuards,
   Request,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
 import { BusinessService } from './business.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { Multer } from 'multer';
 
 @Controller('businesses')
 @UseGuards(JwtAuthGuard)
@@ -81,5 +87,45 @@ export class BusinessController {
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.businessService.findOne(id);
+  }
+
+  @Post('profile/:id')
+  async updateBusinessProfile(
+    @Param('id') id: string,
+    @Body() profileData: {
+      serviceLocation?: string;
+      idType?: string;
+      workDays?: string;
+      workHours?: any;
+    }
+  ) {
+    return this.businessService.updateBusinessProfile(id, profileData);
+  }
+
+  @Post('work-hours/:id')
+  async setWorkHours(
+    @Param('id') id: string,
+    @Body() workHours: { [day: string]: { open: string; close: string } }
+  ) {
+    return this.businessService.setWorkHours(id, workHours);
+  }
+
+  @Get('work-hours/:id')
+  async getWorkHours(@Param('id') id: string) {
+    return this.businessService.getWorkHours(id);
+  }
+
+  @Post('id-images/:id')
+  @UseInterceptors(FilesInterceptor('images', 2))
+  async uploadIdImages(
+    @Param('id') id: string,
+    @Body('idType') idType: string,
+    @UploadedFiles() images: Array<any>
+  ) {
+    if (!images || images.length < 2) {
+      throw new Error('Both front and back images are required');
+    }
+    
+    return this.businessService.uploadIdImages(id, idType, images[0], images[1]);
   }
 }

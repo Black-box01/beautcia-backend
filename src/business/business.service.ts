@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
 @Injectable()
 export class BusinessService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly cloudinaryService: CloudinaryService
+  ) {}
 
   async findAll() {
     const businesses = await this.databaseService.query(
@@ -522,6 +526,107 @@ export class BusinessService {
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
       [averageRating, reviews.length, businessId]
+    );
+    
+    return updatedBusinesses[0];
+  }
+
+  async updateBusinessProfile(businessId: string, profileData: {
+    serviceLocation?: string;
+    idType?: string;
+    workDays?: string;
+    workHours?: any;
+  }) {
+    const fields: string[] = [];
+    const values: any[] = [];
+    let valueIndex = 1;
+
+    // Build dynamic update query
+    if (profileData.serviceLocation !== undefined) {
+      fields.push(`"serviceLocation" = $${valueIndex}`);
+      values.push(profileData.serviceLocation);
+      valueIndex++;
+    }
+
+    if (profileData.idType !== undefined) {
+      fields.push(`"idType" = $${valueIndex}`);
+      values.push(profileData.idType);
+      valueIndex++;
+    }
+
+    if (profileData.workDays !== undefined) {
+      fields.push(`"workDays" = $${valueIndex}`);
+      values.push(profileData.workDays);
+      valueIndex++;
+    }
+
+    // Handle work hours as JSON string
+    if (profileData.workHours !== undefined) {
+      const workHoursString = typeof profileData.workHours === 'string' 
+        ? profileData.workHours 
+        : JSON.stringify(profileData.workHours);
+      fields.push(`"workHours" = $${valueIndex}`);
+      values.push(workHoursString);
+      valueIndex++;
+    }
+
+    if (fields.length === 0) {
+      throw new Error('No fields to update');
+    }
+
+    values.push(businessId);
+    const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${valueIndex} RETURNING *`;
+
+    const updatedBusinesses = await this.databaseService.query(query, values);
+    return updatedBusinesses[0];
+  }
+
+  async setWorkHours(businessId: string, workHours: { [day: string]: { open: string; close: string } }) {
+    const workHoursString = JSON.stringify(workHours);
+    
+    const updatedBusinesses = await this.databaseService.query(
+      'UPDATE "Business" SET "workHours" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
+      [workHoursString, businessId]
+    );
+    
+    return updatedBusinesses[0];
+  }
+
+  async getWorkHours(businessId: string) {
+    const businesses = await this.databaseService.query(
+      'SELECT "workHours" FROM "Business" WHERE id = $1',
+      [businessId]
+    );
+    
+    if (businesses.length === 0) {
+      throw new NotFoundException(`Business with ID ${businessId} not found`);
+    }
+    
+    const business = businesses[0];
+    
+    if (!business.workHours) {
+      return {};
+    }
+    
+    try {
+      return JSON.parse(business.workHours);
+    } catch (error) {
+      console.error('Error parsing work hours:', error);
+      return {};
+    }
+  }
+
+  async uploadIdImages(businessId: string, idType: string, frontImage: any, backImage: any) {
+    // Upload front image to Cloudinary
+    const frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
+    
+    // Upload back image to Cloudinary
+    const backUploadResult = await this.cloudinaryService.uploadImage(backImage);
+    
+    // Update business record with image URLs and ID type
+    const updatedBusinesses = await this.databaseService.query(
+      'UPDATE "Business" SET "idType" = $1, "idFrontUrl" = $2, "idBackUrl" = $3, "updatedAt" = NOW() WHERE id = $4 RETURNING *',
+      [idType, frontUploadResult.url, backUploadResult.url, businessId]
     );
     
     return updatedBusinesses[0];
