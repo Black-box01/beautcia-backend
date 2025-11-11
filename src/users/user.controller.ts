@@ -55,6 +55,10 @@ export class UserController {
   @Put('business')
   @UsePipes(new ValidationPipe())
   async updateBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
+    console.log('Received update business profile request');
+    console.log('User ID from request:', req.user.userId);
+    console.log('Update data from request body:', updateBusinessProfileDto);
+    
     return this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
   }
 

@@ -202,6 +202,9 @@ export class UserService {
   }
 
   async updateBusinessProfile(userId: string, data: UpdateBusinessProfileDto) {
+    console.log('Updating business profile for user:', userId);
+    console.log('Update data received:', data);
+    
     // First, check if user has a business
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
@@ -281,8 +284,16 @@ export class UserService {
     }
     
     if (data.serviceLocation !== undefined) {
-      fields.push(`"serviceLocation" = $${index++}`);
-      values.push(data.serviceLocation);
+      console.log('Adding serviceLocation to update query:', data.serviceLocation);
+      // Validate that serviceLocation is one of the allowed values
+      const allowedServiceLocations = ['Both', 'Home Service', 'In Store/Site'];
+      if (data.serviceLocation && !allowedServiceLocations.includes(data.serviceLocation)) {
+        console.warn('Invalid serviceLocation value:', data.serviceLocation);
+        // Don't add invalid values to the update
+      } else {
+        fields.push(`"serviceLocation" = $${index++}`);
+        values.push(data.serviceLocation);
+      }
     }
     
     if (data.idType !== undefined) {
@@ -307,16 +318,23 @@ export class UserService {
     values.push(business.id); // Add businessId for WHERE clause
     
     const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
+    console.log('Executing update query:', query);
+    console.log('With values:', values);
+    
     const updatedBusinesses = await this.databaseService.query(query, values);
     
     if (updatedBusinesses.length === 0) {
       throw new NotFoundException('Failed to update business profile');
     }
 
+    console.log('Business updated successfully:', updatedBusinesses[0]);
     return updatedBusinesses[0];
   }
 
   async createBusinessProfile(userId: string, data: UpdateBusinessProfileDto) {
+    console.log('Creating business profile for user:', userId);
+    console.log('Create data received:', data);
+    
     // Check if user already has a business
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
@@ -344,6 +362,16 @@ export class UserService {
       ['business', userId]
     );
 
+    // Validate serviceLocation if provided
+    let serviceLocation = data.serviceLocation;
+    if (serviceLocation) {
+      const allowedServiceLocations = ['Both', 'Home Service', 'In Store/Site'];
+      if (!allowedServiceLocations.includes(serviceLocation)) {
+        console.warn('Invalid serviceLocation value for create:', serviceLocation);
+        serviceLocation = undefined; // Set to undefined if invalid
+      }
+    }
+
     // Create business profile
     const newBusinesses = await this.databaseService.query(
       `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "profileImageUrl", "serviceLocation", "ownerId", "createdAt", "updatedAt") 
@@ -360,7 +388,7 @@ export class UserService {
         data.openingHours || null,
         data.location || null,
         data.profileImageUrl || null,
-        data.serviceLocation || null,
+        serviceLocation || null,
         userId
       ]
     );
