@@ -582,6 +582,17 @@ export class BusinessService {
   }
 
   async setWorkHours(businessId: string, workHours: { [day: string]: { open: string; close: string } }) {
+    // Validate that businessId is a valid UUID
+    if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(businessId)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
     const workHoursString = JSON.stringify(workHours);
     
     const updatedBusinesses = await this.databaseService.query(
@@ -593,6 +604,17 @@ export class BusinessService {
   }
 
   async getWorkHours(businessId: string) {
+    // Validate that businessId is a valid UUID
+    if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(businessId)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
     const businesses = await this.databaseService.query(
       'SELECT "workHours" FROM "Business" WHERE id = $1',
       [businessId]
@@ -617,6 +639,17 @@ export class BusinessService {
   }
 
   async uploadIdImages(businessId: string, idType: string, frontImage: any, backImage: any) {
+    // Validate that businessId is a valid UUID
+    if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(businessId)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
     // Upload front image to Cloudinary
     const frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
     

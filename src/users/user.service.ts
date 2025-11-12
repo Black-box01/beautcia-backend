@@ -39,6 +39,17 @@ export class UserService {
   }
 
   async findOneById(id: string) {
+    // Validate that id is a valid UUID
+    if (!id || typeof id !== 'string' || id.length === 0) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!userIdRegex.test(id)) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
       [id]
@@ -69,6 +80,17 @@ export class UserService {
   }
 
   async updateProfile(userId: string, data: UpdateProfileDto) {
+    // Validate that userId is a valid UUID
+    if (!userId || typeof userId !== 'string' || userId.length === 0) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!userIdRegex.test(userId)) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
     // Build the update query dynamically based on provided fields
     const fields: string[] = [];
     const values: any[] = [];
@@ -205,6 +227,17 @@ export class UserService {
     console.log('Updating business profile for user:', userId);
     console.log('Update data received:', data);
     
+    // Validate that userId is a valid UUID
+    if (!userId || typeof userId !== 'string' || userId.length === 0) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!userIdRegex.test(userId)) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
     // First, check if user has a business
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
@@ -227,6 +260,17 @@ export class UserService {
     }
 
     const business = businesses[0];
+    
+    // Validate that businessId is a valid UUID
+    if (!business.id || typeof business.id !== 'string' || business.id.length === 0) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(business.id)) {
+      throw new Error('businessId must be a valid UUID');
+    }
     
     // Build the update query dynamically based on provided fields
     const fields: string[] = [];
@@ -335,6 +379,17 @@ export class UserService {
     console.log('Creating business profile for user:', userId);
     console.log('Create data received:', data);
     
+    // Validate that userId is a valid UUID
+    if (!userId || typeof userId !== 'string' || userId.length === 0) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
+    // Additional UUID format validation
+    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!userIdRegex.test(userId)) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
     // Check if user already has a business
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
@@ -372,13 +427,22 @@ export class UserService {
       }
     }
 
+    // Generate a new UUID for the business
+    const uuid = (await import('uuid')).v4();
+    
+    // Validate that the generated UUID is valid
+    const businessIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!businessIdRegex.test(uuid)) {
+      throw new Error('Failed to generate a valid business ID');
+    }
+    
     // Create business profile
     const newBusinesses = await this.databaseService.query(
       `INSERT INTO "Business" (id, name, description, address, phone, email, website, "openingHours", location, "profileImageUrl", "serviceLocation", "ownerId", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW()) 
        RETURNING *`,
       [
-        (await import('uuid')).v4(),
+        uuid,
         data.businessName || user.name,
         data.description || null,
         data.address || null,
