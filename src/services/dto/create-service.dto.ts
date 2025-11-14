@@ -19,5 +19,6 @@ export class CreateServiceDto {
   duration?: number;
 
   @IsUUID()
-  businessId: string;
+  @IsOptional()
+  businessId?: string;
 }
