@@ -751,7 +751,21 @@ export class BusinessService {
     const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${valueIndex} RETURNING *`;
 
     const updatedBusinesses = await this.databaseService.query(query, values);
-    return updatedBusinesses[0];
+    
+    // Parse galleryImages from JSON string to array like other methods do
+    const updatedBusiness = updatedBusinesses[0];
+    if (updatedBusiness && updatedBusiness.galleryImages) {
+      try {
+        updatedBusiness.galleryImages = JSON.parse(updatedBusiness.galleryImages);
+      } catch (error) {
+        console.error('Error parsing galleryImages:', error);
+        updatedBusiness.galleryImages = [];
+      }
+    } else if (updatedBusiness) {
+      updatedBusiness.galleryImages = [];
+    }
+    
+    return updatedBusiness;
   }
 
   async setWorkHours(businessId: string, workHours: { [day: string]: { open: string; close: string } }) {
