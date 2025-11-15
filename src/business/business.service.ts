@@ -57,6 +57,7 @@ export class BusinessService {
           ownerId: business.ownerId,
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
+          serviceAreas: business.serviceAreas,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -65,6 +66,9 @@ export class BusinessService {
           accountName: business.accountName,
           accountNumber: business.accountNumber,
           bankName: business.bankName,
+          city: business.city,
+          state: business.state,
+          zipCode: business.zipCode,
           galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
           owner: {
             id: business.ownerId,
@@ -127,6 +131,10 @@ export class BusinessService {
     
     const result = {
       ...business,
+      city: business.city,
+      state: business.state,
+      zipCode: business.zipCode,
+      serviceAreas: business.serviceAreas,
       galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
       owner: {
         id: business.ownerId,
@@ -196,6 +204,9 @@ export class BusinessService {
       name: business.name,
       description: business.description,
       address: business.address,
+      city: business.city,
+      state: business.state,
+      zipCode: business.zipCode,
       phone: business.phone,
       email: business.email,
       website: business.website,
@@ -208,6 +219,7 @@ export class BusinessService {
       ownerId: business.ownerId,
       profileImageUrl: business.profileImageUrl,
       serviceLocation: business.serviceLocation,
+      serviceAreas: business.serviceAreas,
       idType: business.idType,
       idFrontUrl: business.idFrontUrl,
       idBackUrl: business.idBackUrl,
@@ -306,6 +318,9 @@ export class BusinessService {
           name: business.name,
           description: business.description,
           address: business.address,
+          city: business.city,
+          state: business.state,
+          zipCode: business.zipCode,
           phone: business.phone,
           email: business.email,
           website: business.website,
@@ -318,6 +333,7 @@ export class BusinessService {
           ownerId: business.ownerId,
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
+          serviceAreas: business.serviceAreas,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -675,6 +691,7 @@ export class BusinessService {
 
   async updateBusinessProfile(businessId: string, profileData: {
     serviceLocation?: string;
+    serviceAreas?: string;
     idType?: string;
     workDays?: string;
     workHours?: any;
@@ -682,6 +699,9 @@ export class BusinessService {
     accountNumber?: string;
     bankName?: string;
     galleryImages?: string[]; // Add gallery images field
+    city?: string;
+    state?: string;
+    zipCode?: string;
   }) {
     const fields: string[] = [];
     const values: any[] = [];
@@ -691,6 +711,30 @@ export class BusinessService {
     if (profileData.serviceLocation !== undefined) {
       fields.push(`"serviceLocation" = $${valueIndex}`);
       values.push(profileData.serviceLocation);
+      valueIndex++;
+    }
+
+    if (profileData.serviceAreas !== undefined) {
+      fields.push(`"serviceAreas" = $${valueIndex}`);
+      values.push(profileData.serviceAreas);
+      valueIndex++;
+    }
+
+    if (profileData.city !== undefined) {
+      fields.push(`"city" = $${valueIndex}`);
+      values.push(profileData.city);
+      valueIndex++;
+    }
+
+    if (profileData.state !== undefined) {
+      fields.push(`"state" = $${valueIndex}`);
+      values.push(profileData.state);
+      valueIndex++;
+    }
+
+    if (profileData.zipCode !== undefined) {
+      fields.push(`"zipCode" = $${valueIndex}`);
+      values.push(profileData.zipCode);
       valueIndex++;
     }
 
