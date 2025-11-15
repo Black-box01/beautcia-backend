@@ -216,6 +216,7 @@ export class BusinessService {
       accountName: business.accountName,
       accountNumber: business.accountNumber,
       bankName: business.bankName,
+      galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
       owner: {
         id: business.ownerId,
         role: 'business'
