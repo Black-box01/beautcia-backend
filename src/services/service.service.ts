@@ -12,8 +12,8 @@ export class ServiceService {
     const { businessId: dtoBusinessId, ...serviceData } = createServiceDto;
     
     const newServices = await this.databaseService.query(
-      `INSERT INTO "Service" (id, name, description, category, price, duration, "businessId", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW()) 
+      `INSERT INTO "Service" (id, name, description, category, price, duration, "imageUrl", "onSitePrice", "homeServicePrice", "businessId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()) 
        RETURNING *`,
       [
         (await import('uuid')).v4(),
@@ -22,6 +22,9 @@ export class ServiceService {
         serviceData.category,
         serviceData.price,
         serviceData.duration || null,
+        serviceData.imageUrl || null,
+        serviceData.onSitePrice || null,
+        serviceData.homeServicePrice || null,
         businessId
       ]
     );
@@ -168,6 +171,21 @@ export class ServiceService {
       if (updateServiceDto.duration !== undefined) {
         fields.push(`duration = $${index++}`);
         values.push(updateServiceDto.duration);
+      }
+      
+      if (updateServiceDto.imageUrl !== undefined) {
+        fields.push(`"imageUrl" = $${index++}`);
+        values.push(updateServiceDto.imageUrl);
+      }
+      
+      if (updateServiceDto.onSitePrice !== undefined) {
+        fields.push(`"onSitePrice" = $${index++}`);
+        values.push(updateServiceDto.onSitePrice);
+      }
+      
+      if (updateServiceDto.homeServicePrice !== undefined) {
+        fields.push(`"homeServicePrice" = $${index++}`);
+        values.push(updateServiceDto.homeServicePrice);
       }
       
       if (fields.length === 0) {

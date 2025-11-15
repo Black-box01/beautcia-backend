@@ -18,6 +18,18 @@ export class CreateServiceDto {
   @IsOptional()
   duration?: number;
 
+  @IsString()
+  @IsOptional()
+  imageUrl?: string;
+
+  @IsNumber()
+  @IsOptional()
+  onSitePrice?: number;
+
+  @IsNumber()
+  @IsOptional()
+  homeServicePrice?: number;
+
   @IsUUID()
   @IsOptional()
   businessId?: string;

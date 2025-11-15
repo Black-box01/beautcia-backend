@@ -81,18 +81,21 @@ model Staff {
 ### Service
 ```prisma
 model Service {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  category    String
-  price       Float
-  duration    Int?     // in minutes
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  business    Business @relation(fields: [businessId], references: [id])
-  businessId  String
-  bookings    Booking[]
-  reviews     Review[]
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  category        String
+  price           Float
+  duration        Int?     // in minutes
+  imageUrl        String?  // URL for service image
+  onSitePrice     Float?   // Price for in-store/on-site service
+  homeServicePrice Float?  // Price for home service
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  business        Business @relation(fields: [businessId], references: [id])
+  businessId      String
+  bookings        Booking[]
+  reviews         Review[]
 }
 ```
 
