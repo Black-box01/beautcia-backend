@@ -57,4 +57,17 @@ export class UpdateBusinessProfileDto {
   @IsOptional()
   @IsUrl()
   idBackUrl?: string;
+
+  // Bank details fields
+  @IsOptional()
+  @IsString()
+  accountName?: string;
+
+  @IsOptional()
+  @IsString()
+  accountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  bankName?: string;
 }

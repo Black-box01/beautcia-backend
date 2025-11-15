@@ -355,6 +355,22 @@ export class UserService {
       values.push(data.idBackUrl);
     }
     
+    // Handle bank details fields
+    if (data.accountName !== undefined) {
+      fields.push(`"accountName" = $${index++}`);
+      values.push(data.accountName);
+    }
+    
+    if (data.accountNumber !== undefined) {
+      fields.push(`"accountNumber" = $${index++}`);
+      values.push(data.accountNumber);
+    }
+    
+    if (data.bankName !== undefined) {
+      fields.push(`"bankName" = $${index++}`);
+      values.push(data.bankName);
+    }
+    
     if (fields.length === 0) {
       return business;
     }

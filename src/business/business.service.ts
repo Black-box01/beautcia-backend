@@ -41,7 +41,30 @@ export class BusinessService {
         const balance = await this.calculateBusinessBalance(business.id);
         
         const result = {
-          ...business,
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
           owner: {
             id: business.ownerId,
             role: 'business'
@@ -99,6 +122,7 @@ export class BusinessService {
     
     // Calculate balance for the business
     const balance = await this.calculateBusinessBalance(business.id);
+    console.log('Business balance:', balance);
     
     const result = {
       ...business,
@@ -113,7 +137,7 @@ export class BusinessService {
       balance
     };
     
-    console.log('Business profile data:', JSON.stringify(result, null, 2));
+    console.log('Final business data to return:', JSON.stringify(result, null, 2));
     return result;
   }
 
@@ -166,7 +190,30 @@ export class BusinessService {
     console.log('Business balance:', balance);
     
     const result = {
-      ...business,
+      id: business.id,
+      name: business.name,
+      description: business.description,
+      address: business.address,
+      phone: business.phone,
+      email: business.email,
+      website: business.website,
+      openingHours: business.openingHours,
+      location: business.location,
+      rating: business.rating,
+      reviewCount: business.reviewCount,
+      createdAt: business.createdAt,
+      updatedAt: business.updatedAt,
+      ownerId: business.ownerId,
+      profileImageUrl: business.profileImageUrl,
+      serviceLocation: business.serviceLocation,
+      idType: business.idType,
+      idFrontUrl: business.idFrontUrl,
+      idBackUrl: business.idBackUrl,
+      workDays: business.workDays,
+      workHours: business.workHours,
+      accountName: business.accountName,
+      accountNumber: business.accountNumber,
+      bankName: business.bankName,
       owner: {
         id: business.ownerId,
         role: 'business'
@@ -252,7 +299,30 @@ export class BusinessService {
         const balance = await this.calculateBusinessBalance(business.id);
         
         const result = {
-          ...business,
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
           owner: {
             id: business.ownerId,
             role: 'business'
@@ -344,7 +414,30 @@ export class BusinessService {
         const balance = await this.calculateBusinessBalance(business.id);
         
         const result = {
-          ...business,
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
           owner: {
             id: business.ownerId,
             
@@ -402,7 +495,30 @@ export class BusinessService {
         const balance = await this.calculateBusinessBalance(business.id);
         
         const result = {
-          ...business,
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
           owner: {
             id: business.ownerId,
             
@@ -461,7 +577,30 @@ export class BusinessService {
         const balance = await this.calculateBusinessBalance(business.id);
         
         const result = {
-          ...business,
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
           owner: {
             id: business.ownerId,
             
@@ -536,6 +675,9 @@ export class BusinessService {
     idType?: string;
     workDays?: string;
     workHours?: any;
+    accountName?: string;
+    accountNumber?: string;
+    bankName?: string;
   }) {
     const fields: string[] = [];
     const values: any[] = [];
@@ -567,6 +709,25 @@ export class BusinessService {
         : JSON.stringify(profileData.workHours);
       fields.push(`"workHours" = $${valueIndex}`);
       values.push(workHoursString);
+      valueIndex++;
+    }
+
+    // Handle bank details
+    if (profileData.accountName !== undefined) {
+      fields.push(`"accountName" = $${valueIndex}`);
+      values.push(profileData.accountName);
+      valueIndex++;
+    }
+
+    if (profileData.accountNumber !== undefined) {
+      fields.push(`"accountNumber" = $${valueIndex}`);
+      values.push(profileData.accountNumber);
+      valueIndex++;
+    }
+
+    if (profileData.bankName !== undefined) {
+      fields.push(`"bankName" = $${valueIndex}`);
+      values.push(profileData.bankName);
       valueIndex++;
     }
 

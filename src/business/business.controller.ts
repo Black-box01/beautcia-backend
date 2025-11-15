@@ -161,4 +161,27 @@ export class BusinessController {
     
     return this.businessService.uploadIdImages(id, idType, images[0], images[1]);
   }
+
+  @Post('bank-details/:id')
+  async updateBankDetails(
+    @Param('id') id: string,
+    @Body() bankDetails: {
+      accountName?: string;
+      accountNumber?: string;
+      bankName?: string;
+    }
+  ) {
+    // Validate that id is a valid UUID
+    if (!id || typeof id !== 'string' || id.length === 0) {
+      throw new Error('businessId must be a UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(id)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    return this.businessService.updateBusinessProfile(id, bankDetails);
+  }
 }
