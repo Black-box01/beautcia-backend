@@ -184,4 +184,98 @@ export class BusinessController {
     
     return this.businessService.updateBusinessProfile(id, bankDetails);
   }
+
+  @Post('gallery/:id')
+  async updateGallery(
+    @Param('id') id: string,
+    @Body() galleryData: {
+      galleryImages?: string[];
+    }
+  ) {
+    // Validate that id is a valid UUID
+    if (!id || typeof id !== 'string' || id.length === 0) {
+      throw new Error('businessId must be a UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(id)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    return this.businessService.updateBusinessProfile(id, galleryData);
+  }
+
+  @Post('gallery-upload/:id')
+  @UseInterceptors(FilesInterceptor('images', 10)) // Allow up to 10 images
+  async uploadGalleryImages(
+    @Param('id') id: string,
+    @UploadedFiles() images: Array<any>
+  ) {
+    // Validate that id is a valid UUID
+    if (!id || typeof id !== 'string' || id.length === 0) {
+      throw new Error('businessId must be a UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(id)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    if (!images || images.length === 0) {
+      throw new Error('At least one image is required');
+    }
+    
+    // Upload images to Cloudinary
+    const uploadResults = await Promise.all(
+      images.map(image => this.businessService.uploadGalleryImage(image))
+    );
+    
+    // Get current gallery images
+    const currentBusiness = await this.businessService.findOne(id);
+    const currentGallery = currentBusiness.galleryImages || [];
+    
+    // Combine current and new images
+    const updatedGallery = [...currentGallery, ...uploadResults.map(result => result.url)];
+    
+    // Update business with new gallery images
+    return this.businessService.updateBusinessProfile(id, { galleryImages: updatedGallery });
+  }
+
+  @Post('gallery-delete/:id')
+  async deleteGalleryImage(
+    @Param('id') id: string,
+    @Body() deleteData: {
+      imageUrl: string;
+    }
+  ) {
+    // Validate that id is a valid UUID
+    if (!id || typeof id !== 'string' || id.length === 0) {
+      throw new Error('businessId must be a UUID');
+    }
+    
+    // Additional UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(id)) {
+      throw new Error('businessId must be a valid UUID');
+    }
+    
+    if (!deleteData.imageUrl) {
+      throw new Error('Image URL is required');
+    }
+    
+    // Get current gallery images
+    const currentBusiness = await this.businessService.findOne(id);
+    const currentGallery = currentBusiness.galleryImages || [];
+    
+    // Filter out the image to be deleted
+    const updatedGallery = currentGallery.filter(url => url !== deleteData.imageUrl);
+    
+    // Delete image from Cloudinary
+    await this.businessService.deleteGalleryImage(deleteData.imageUrl);
+    
+    // Update business with new gallery images
+    return this.businessService.updateBusinessProfile(id, { galleryImages: updatedGallery });
+  }
 }

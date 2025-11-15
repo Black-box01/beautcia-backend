@@ -65,6 +65,7 @@ export class BusinessService {
           accountName: business.accountName,
           accountNumber: business.accountNumber,
           bankName: business.bankName,
+          galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
           owner: {
             id: business.ownerId,
             role: 'business'
@@ -126,6 +127,7 @@ export class BusinessService {
     
     const result = {
       ...business,
+      galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
       owner: {
         id: business.ownerId,
         role: 'business'
@@ -678,6 +680,7 @@ export class BusinessService {
     accountName?: string;
     accountNumber?: string;
     bankName?: string;
+    galleryImages?: string[]; // Add gallery images field
   }) {
     const fields: string[] = [];
     const values: any[] = [];
@@ -728,6 +731,14 @@ export class BusinessService {
     if (profileData.bankName !== undefined) {
       fields.push(`"bankName" = $${valueIndex}`);
       values.push(profileData.bankName);
+      valueIndex++;
+    }
+
+    // Handle gallery images as JSON string
+    if (profileData.galleryImages !== undefined) {
+      fields.push(`"galleryImages" = $${valueIndex}`);
+      // Convert array to JSON string for storage
+      values.push(JSON.stringify(profileData.galleryImages));
       valueIndex++;
     }
 
@@ -824,5 +835,24 @@ export class BusinessService {
     );
     
     return updatedBusinesses[0];
+  }
+
+  async uploadGalleryImage(image: any) {
+    return this.cloudinaryService.uploadImage(image);
+  }
+
+  async deleteGalleryImage(imageUrl: string) {
+    // Extract public ID from Cloudinary URL
+    // Cloudinary URL format: https://res.cloudinary.com/{cloud_name}/image/upload/{version}/{public_id}.{extension}
+    try {
+      const urlParts = imageUrl.split('/');
+      const publicIdWithExtension = urlParts[urlParts.length - 1];
+      const publicId = publicIdWithExtension.split('.')[0];
+      
+      await this.cloudinaryService.deleteImage(publicId);
+    } catch (error) {
+      console.error('Error deleting image from Cloudinary:', error);
+      // Don't throw error as we still want to remove the image from our database
+    }
   }
 }

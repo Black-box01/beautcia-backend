@@ -371,6 +371,13 @@ export class UserService {
       values.push(data.bankName);
     }
     
+    // Handle gallery images field
+    if (data.galleryImages !== undefined) {
+      fields.push(`"galleryImages" = $${index++}`);
+      // Convert array to JSON string for storage
+      values.push(JSON.stringify(data.galleryImages));
+    }
+    
     if (fields.length === 0) {
       return business;
     }

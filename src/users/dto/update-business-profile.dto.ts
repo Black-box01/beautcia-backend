@@ -70,4 +70,8 @@ export class UpdateBusinessProfileDto {
   @IsOptional()
   @IsString()
   bankName?: string;
+
+  // Gallery images field
+  @IsOptional()
+  galleryImages?: string[];
 }
