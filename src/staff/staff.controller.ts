@@ -10,7 +10,10 @@ import {
   Request,
   UsePipes,
   ValidationPipe,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { StaffService } from './staff.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -77,5 +80,36 @@ export class StaffController {
     }
 
     return this.staffService.assignToUser(id, userId);
+  }
+
+  @Post(':id/image')
+  @UseInterceptors(FileInterceptor('image'))
+  async uploadStaffImage(
+    @Param('id') id: string, 
+    @UploadedFile() image: any, 
+    @Request() req
+  ) {
+    // Check if user owns the business that the staff belongs to
+    const staff = await this.staffService.findStaffWithBusiness(id);
+
+    if (!staff || staff.business.ownerId !== req.user.userId) {
+      throw new Error('Unauthorized');
+    }
+
+    if (!image) {
+      throw new Error('No image provided');
+    }
+
+    // Upload image to Cloudinary
+    const uploadResult = await this.staffService.uploadStaffImage(image);
+    
+    // Update staff profile with image URL
+    const updatedStaff = await this.staffService.updateStaffProfileImage(id, uploadResult.url);
+    
+    return {
+      message: 'Staff image uploaded successfully',
+      profileImageUrl: uploadResult.url,
+      staff: updatedStaff,
+    };
   }
 }

@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
 @Injectable()
 export class StaffService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly cloudinaryService: CloudinaryService
+  ) {}
 
   async findAllByBusiness(businessId: string) {
     const staff = await this.databaseService.query(
@@ -122,8 +126,8 @@ export class StaffService {
 
   async create(businessId: string, data: any) {
     const newStaff = await this.databaseService.query(
-      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
+      `INSERT INTO "Staff" (id, name, title, specialization, experience, rating, "reviewCount", "isAvailable", "businessId", "profileImageUrl", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()) 
        RETURNING *`,
       [
         (await import('uuid')).v4(),
@@ -134,7 +138,8 @@ export class StaffService {
         0,
         0,
         true,
-        businessId
+        businessId,
+        data.profileImageUrl || null
       ]
     );
 
@@ -188,6 +193,11 @@ export class StaffService {
       if (data.isAvailable !== undefined) {
         fields.push(`"isAvailable" = $${index++}`);
         values.push(data.isAvailable);
+      }
+      
+      if (data.profileImageUrl !== undefined) {
+        fields.push(`"profileImageUrl" = $${index++}`);
+        values.push(data.profileImageUrl);
       }
       
       if (fields.length === 0) {
@@ -309,6 +319,23 @@ export class StaffService {
       'UPDATE "Staff" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
       [averageRating, bookings.length, staffId]
     );
+    
+    return updatedStaff[0];
+  }
+
+  async uploadStaffImage(image: any) {
+    return this.cloudinaryService.uploadImage(image);
+  }
+
+  async updateStaffProfileImage(staffId: string, profileImageUrl: string) {
+    const updatedStaff = await this.databaseService.query(
+      'UPDATE "Staff" SET "profileImageUrl" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
+      [profileImageUrl, staffId]
+    );
+    
+    if (updatedStaff.length === 0) {
+      throw new NotFoundException(`Staff with ID ${staffId} not found`);
+    }
     
     return updatedStaff[0];
   }
