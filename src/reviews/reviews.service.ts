@@ -6,6 +6,11 @@ export class ReviewsService {
   constructor(private readonly databaseService: DatabaseService) {}
 
   async createBusinessReview(clientId: string, businessId: string, rating: number, comment?: string) {
+    // Validate rating
+    if (rating < 1 || rating > 5) {
+      throw new Error('Rating must be between 1 and 5');
+    }
+    
     // Check if client has booked with this business
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "businessId" = $2 AND status = $3',
@@ -47,6 +52,11 @@ export class ReviewsService {
   }
 
   async createServiceReview(clientId: string, serviceId: string, rating: number, comment?: string) {
+    // Validate rating
+    if (rating < 1 || rating > 5) {
+      throw new Error('Rating must be between 1 and 5');
+    }
+    
     // Check if client has booked this service
     const services = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE id = $1',
