@@ -26,6 +26,11 @@ export class DatabaseService {
             return result;
         } catch (error) {
             console.error('Database query error:', error);
+            console.error('Error details:', {
+                message: error.message,
+                stack: error.stack,
+                name: error.name
+            });
             throw error;
         }
     }

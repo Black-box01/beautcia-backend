@@ -76,8 +76,10 @@ export class BookingController {
   }
 
   @Post()
-  @UsePipes(new ValidationPipe())
   async create(@Body() createBookingDto: CreateBookingDto, @Request() req) {
+    console.log('Received booking creation request:', createBookingDto);
+    console.log('User ID:', req.user.userId);
+    console.log('Full request user object:', req.user);
     return this.bookingService.create(req.user.userId, createBookingDto);
   }
 

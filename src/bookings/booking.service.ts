@@ -12,98 +12,121 @@ export class BookingService {
   ) {}
 
   async create(userId: string, createBookingDto: CreateBookingDto) {
-    // First, get the service to find the business
-    const services = await this.databaseService.query(
-      'SELECT * FROM "Service" WHERE id = $1',
-      [createBookingDto.serviceId]
-    );
-
-    if (services.length === 0) {
-      throw new NotFoundException('Service not found');
-    }
-
-    const service = services[0];
-    
-    // Get business details
-    const businesses = await this.databaseService.query(
-      'SELECT * FROM "Business" WHERE id = $1',
-      [service.businessId]
-    );
-    
-    if (businesses.length === 0) {
-      throw new NotFoundException('Business not found');
-    }
-    
-    const business = businesses[0];
-
-    // If staff is specified, verify they belong to the business
-    if (createBookingDto.staffId) {
-      const staff = await this.databaseService.query(
-        'SELECT * FROM "Staff" WHERE id = $1',
-        [createBookingDto.staffId]
+    try {
+      console.log('Creating booking for user:', userId);
+      console.log('Booking data:', createBookingDto);
+      
+      // First, get the service to find the business
+      const services = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [createBookingDto.serviceId]
       );
 
-      if (staff.length === 0 || staff[0].businessId !== business.id) {
-        throw new BadRequestException('Staff does not belong to the business');
+      if (services.length === 0) {
+        throw new NotFoundException('Service not found');
       }
-    }
 
-    const newBookings = await this.databaseService.query(
-      `INSERT INTO "Booking" (id, date, status, paymentStatus, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
-       RETURNING *`,
-      [
-        (await import('uuid')).v4(),
-        new Date(createBookingDto.date),
-        'pending',
-        'pending', // Payment status starts as pending
-        createBookingDto.notes || null,
-        userId,
-        createBookingDto.serviceId,
-        business.id,
-        createBookingDto.staffId || null
-      ]
-    );
-
-    const booking = newBookings[0];
-    
-    // Get related data
-    const clients = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE id = $1',
-      [booking.clientId]
-    );
-    
-    const servicesData = await this.databaseService.query(
-      'SELECT * FROM "Service" WHERE id = $1',
-      [booking.serviceId]
-    );
-    
-    const businessesData = await this.databaseService.query(
-      'SELECT * FROM "Business" WHERE id = $1',
-      [booking.businessId]
-    );
-    
-    let staffData = null;
-    if (booking.staffId) {
-      const staff = await this.databaseService.query(
-        'SELECT * FROM "Staff" WHERE id = $1',
-        [booking.staffId]
+      const service = services[0];
+      console.log('Found service:', service);
+      
+      // Get business details
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [service.businessId]
       );
-      staffData = staff.length > 0 ? staff[0] : null;
+      
+      if (businesses.length === 0) {
+        throw new NotFoundException('Business not found');
+      }
+      
+      const business = businesses[0];
+      console.log('Found business:', business);
+
+      // If staff is specified, verify they belong to the business
+      if (createBookingDto.staffId) {
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [createBookingDto.staffId]
+        );
+
+        if (staff.length === 0 || staff[0].businessId !== business.id) {
+          throw new BadRequestException('Staff does not belong to the business');
+        }
+      }
+
+      // Validate date format
+      const bookingDate = new Date(createBookingDto.date);
+      if (isNaN(bookingDate.getTime())) {
+        throw new BadRequestException('Invalid date format');
+      }
+      
+      console.log('Validated date:', bookingDate);
+      // Convert date to ISO string for database insertion
+      const bookingDateISO = bookingDate.toISOString();
+
+      const newBookings = await this.databaseService.query(
+        `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) 
+         RETURNING *`,
+        [
+          require('crypto').randomUUID(),
+          bookingDateISO,
+          'pending',
+          'pending', // Payment status starts as pending
+          createBookingDto.notes || null,
+          userId,
+          createBookingDto.serviceId,
+          business.id,
+          createBookingDto.staffId || null,
+          new Date().toISOString(),
+          new Date().toISOString()
+        ]
+      );
+
+      const booking = newBookings[0];
+      console.log('Created booking:', booking);
+      
+      // Get related data
+      const clients = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [booking.clientId]
+      );
+      
+      const servicesData = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [booking.serviceId]
+      );
+      
+      const businessesData = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [booking.businessId]
+      );
+      
+      let staffData = null;
+      if (booking.staffId) {
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [booking.staffId]
+        );
+        staffData = staff.length > 0 ? staff[0] : null;
+      }
+
+      const result = {
+        ...booking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: servicesData.length > 0 ? servicesData[0] : null,
+        business: businessesData.length > 0 ? businessesData[0] : null,
+        staff: staffData
+      };
+
+      // Send notification to business owner
+      await this.sendBookingNotificationToBusinessOwner(result, business, clients[0]);
+
+      return result;
+    } catch (error) {
+      console.error('Error creating booking:', error);
+      throw error;
     }
-
-    const result = {
-      ...booking,
-      client: clients.length > 0 ? clients[0] : null,
-      service: servicesData.length > 0 ? servicesData[0] : null,
-      business: businessesData.length > 0 ? businessesData[0] : null,
-      staff: staffData
-    };
-
-    // Send notification to business owner
-    await this.sendBookingNotificationToBusinessOwner(result, business, clients[0]);
-
-    return result;
   }
 
   async findAllForClient(userId: string) {
@@ -592,49 +615,49 @@ export class BookingService {
   }
 
   async cancelBooking(id: string, userId: string) {
-    // First, get the booking to check permissions and details
-    const bookings = await this.databaseService.query(
-      `SELECT b.*, 
-              bus."ownerId" as "businessOwnerId",
-              u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName", s.price as "servicePrice",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
-              bus.name as "businessName", bus."balance" as "businessBalance"
-       FROM "Booking" b
-       JOIN "Business" bus ON b."businessId" = bus.id
-       JOIN "User" u ON b."clientId" = u.id
-       JOIN "Service" s ON b."serviceId" = s.id
-       WHERE b.id = $1`,
-      [id]
-    );
-
-    if (bookings.length === 0) {
-      throw new NotFoundException(`Booking with ID ${id} not found`);
-    }
-
-    const booking = bookings[0];
-    
-    // Only client can cancel their own booking
-    if (booking.clientId !== userId) {
-      throw new BadRequestException('Unauthorized to cancel this booking');
-    }
-
-    // Check if booking can be cancelled (not already cancelled or completed)
-    if (booking.status === 'cancelled' || booking.status === 'completed') {
-      throw new BadRequestException('Booking cannot be cancelled');
-    }
-
-    // Check cancellation time restriction (e.g., not within 24 hours of appointment)
-    const bookingDate = new Date(booking.date);
-    const currentDate = new Date();
-    const timeDiff = bookingDate.getTime() - currentDate.getTime();
-    const hoursDiff = timeDiff / (1000 * 60 * 60);
-    
-    if (hoursDiff < 24) {
-      throw new BadRequestException('Bookings cannot be cancelled within 24 hours of the appointment');
-    }
-
     try {
+      // First, get the booking to check permissions and details
+      const bookings = await this.databaseService.query(
+        `SELECT b.*, 
+                bus."ownerId" as "businessOwnerId",
+                u.email as "clientEmail", u.name as "clientName",
+                s.name as "serviceName", s.price as "servicePrice",
+                s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+                bus.name as "businessName", bus."balance" as "businessBalance"
+         FROM "Booking" b
+         JOIN "Business" bus ON b."businessId" = bus.id
+         JOIN "User" u ON b."clientId" = u.id
+         JOIN "Service" s ON b."serviceId" = s.id
+         WHERE b.id = $1`,
+        [id]
+      );
+
+      if (bookings.length === 0) {
+        throw new NotFoundException(`Booking with ID ${id} not found`);
+      }
+
+      const booking = bookings[0];
+      
+      // Only client can cancel their own booking
+      if (booking.clientId !== userId) {
+        throw new BadRequestException('Unauthorized to cancel this booking');
+      }
+
+      // Check if booking can be cancelled (not already cancelled or completed)
+      if (booking.status === 'cancelled' || booking.status === 'completed') {
+        throw new BadRequestException('Booking cannot be cancelled');
+      }
+
+      // Check cancellation time restriction (e.g., not within 24 hours of appointment)
+      const bookingDate = new Date(booking.date);
+      const currentDate = new Date();
+      const timeDiff = bookingDate.getTime() - currentDate.getTime();
+      const hoursDiff = timeDiff / (1000 * 60 * 60);
+      
+      if (hoursDiff < 24) {
+        throw new BadRequestException('Bookings cannot be cancelled within 24 hours of the appointment');
+      }
+
       // Calculate refund amount (90% of service price, 10% commission retained)
       let servicePrice = booking.servicePrice;
       if (booking.notes && booking.notes.includes('home service') && booking.serviceHomeServicePrice) {
@@ -660,7 +683,7 @@ export class BookingService {
 
       // Update booking status to cancelled
       const updatedBookings = await this.databaseService.query(
-        'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
+        'UPDATE "Booking" SET "status" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
         ['cancelled', id]
       );
 
@@ -708,10 +731,14 @@ export class BookingService {
 
       return result;
     } catch (error) {
+      // Log the actual error for debugging
+      console.error('Error in cancelBooking:', error);
+      
       // Re-throw the original error if it's already an instance of our expected exceptions
       if (error instanceof NotFoundException || error instanceof BadRequestException) {
         throw error;
       }
+      
       // For unexpected errors, log them and throw a more generic error
       console.error('Unexpected error in cancelBooking:', error);
       throw new Error('Failed to cancel booking due to an unexpected error');
