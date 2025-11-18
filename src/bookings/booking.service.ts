@@ -664,6 +664,9 @@ export class BookingService {
         servicePrice = booking.serviceHomeServicePrice;
       } else if (booking.notes && booking.notes.includes('on-site service') && booking.serviceOnSitePrice) {
         servicePrice = booking.serviceOnSitePrice;
+      } else if (booking.notes && booking.notes.includes('home') && booking.serviceHomeServicePrice) {
+        // Handle the case where note just says "Location preference: home"
+        servicePrice = booking.serviceHomeServicePrice;
       }
       
       const refundAmount = servicePrice * 0.9; // 90% refund
@@ -676,10 +679,31 @@ export class BookingService {
       );
       
       // Update client balance (add 90% refund)
-      await this.databaseService.query(
-        'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
-        [refundAmount, booking.clientId]
-      );
+      // First check if the balance column exists in the User table
+      try {
+        await this.databaseService.query(
+          'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+          [refundAmount, booking.clientId]
+        );
+      } catch (balanceError) {
+        // Log more detailed error information
+        console.error('Error updating user balance:', {
+          message: balanceError.message,
+          code: balanceError.code,
+          detail: balanceError.detail,
+          hint: balanceError.hint,
+          position: balanceError.position
+        });
+        
+        // Check if it's specifically a "column does not exist" error
+        if (balanceError.message && balanceError.message.includes('column "balance" does not exist')) {
+          console.warn('User balance column does not exist, skipping balance update');
+          // You might want to implement an alternative way to track refunds here
+        } else {
+          // Re-throw the error if it's not related to the missing column
+          throw balanceError;
+        }
+      }
 
       // Update booking status to cancelled
       const updatedBookings = await this.databaseService.query(
@@ -804,11 +828,23 @@ export class BookingService {
 
         // Send in-app message notification to business owner
         const messageContent = `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}. Refund amount: ₦${bookingDetails.refundAmount}, Commission retained: ₦${bookingDetails.commission}`;
+        
+        // Generate UUID for message ID
+        let messageId: string;
+        try {
+          const { v4: uuidv4 } = await import('uuid');
+          messageId = uuidv4();
+        } catch (uuidError) {
+          // Fallback to timestamp-based ID if uuid import fails
+          messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+          console.warn('Failed to import uuid, using fallback ID generation:', uuidError);
+        }
+        
         await this.databaseService.query(
           `INSERT INTO "Message" (id, content, "senderId", "receiverId", "timestamp", "isRead") 
            VALUES ($1, $2, $3, $4, NOW(), $5) 
            RETURNING *`,
-          [(await import('uuid')).v4(), messageContent, originalBooking.clientId, owner.id, false]
+          [messageId, messageContent, originalBooking.clientId, owner.id, false]
         );
       }
     } catch (error) {
@@ -938,8 +974,11 @@ export class BookingService {
         servicePrice = booking.serviceHomeServicePrice;
       } else if (booking.notes && booking.notes.includes('on-site service') && booking.serviceOnSitePrice) {
         servicePrice = booking.serviceOnSitePrice;
+      } else if (booking.notes && booking.notes.includes('home') && booking.serviceHomeServicePrice) {
+        // Handle the case where note just says "Location preference: home"
+        servicePrice = booking.serviceHomeServicePrice;
       }
-      
+
       const businessPayment = servicePrice * 0.9; // 90% to business
       const commission = servicePrice * 0.1; // 10% commission
       
