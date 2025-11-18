@@ -91,6 +91,14 @@ export class BookingController {
     return this.bookingService.update(id, req.user.userId, updateBookingDto);
   }
 
+  @Put(':id/cancel')
+  async cancelBooking(
+    @Param('id') id: string,
+    @Request() req,
+  ) {
+    return this.bookingService.cancelBooking(id, req.user.userId);
+  }
+
   @Put(':id/status')
   async updateStatus(
     @Param('id') id: string,
@@ -98,6 +106,14 @@ export class BookingController {
     @Request() req,
   ) {
     return this.bookingService.updateStatus(id, req.user.userId, status);
+  }
+
+  @Put(':id/complete')
+  async markAsCompleted(
+    @Param('id') id: string,
+    @Request() req,
+  ) {
+    return this.bookingService.markAsCompleted(id, req.user.userId);
   }
 
   @Delete(':id')

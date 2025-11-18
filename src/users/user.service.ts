@@ -73,7 +73,12 @@ export class UserService {
     );
     
     return {
-      ...user,
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      balance: user.balance, // Add balance field
+      profileImageUrl: user.profileImageUrl,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };

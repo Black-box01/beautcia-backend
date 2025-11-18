@@ -11,6 +11,9 @@ CREATE TABLE "User" (
     isEmailVerified BOOLEAN DEFAULT false,
     role TEXT DEFAULT 'client', -- 'client' or 'business'
     name TEXT NOT NULL,
+    balance FLOAT DEFAULT 0, -- Add balance field for client refunds
+    pushToken TEXT, -- Add push token field for push notifications
+    "profileImageUrl" TEXT, -- Add profile image URL field
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -28,15 +31,30 @@ CREATE TABLE "Business" (
     phone TEXT,
     email TEXT,
     website TEXT,
-    openingHours TEXT,
+    "openingHours" TEXT,
     location TEXT,
     rating FLOAT DEFAULT 0,
-    reviewCount INTEGER DEFAULT 0,
+    "reviewCount" INTEGER DEFAULT 0,
     balance FLOAT DEFAULT 0,
-    ownerId TEXT UNIQUE NOT NULL,
+    "ownerId" TEXT UNIQUE NOT NULL,
+    "profileImageUrl" TEXT, -- Add profile image URL field
+    "serviceLocation" TEXT, -- Add service location field
+    "serviceAreas" TEXT, -- Add service areas field
+    "idType" TEXT, -- Add ID type field
+    "idFrontUrl" TEXT, -- Add ID front URL field
+    "idBackUrl" TEXT, -- Add ID back URL field
+    "workDays" TEXT, -- Add work days field
+    "workHours" TEXT, -- Add work hours field
+    "accountName" TEXT, -- Add account name field
+    "accountNumber" TEXT, -- Add account number field
+    "bankName" TEXT, -- Add bank name field
+    "city" TEXT, -- Add city field
+    "state" TEXT, -- Add state field
+    "zipCode" TEXT, -- Add zip code field
+    "galleryImages" TEXT, -- Add gallery images field (JSON string)
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (ownerId) REFERENCES "User"(id) ON DELETE CASCADE
+    FOREIGN KEY ("ownerId") REFERENCES "User"(id) ON DELETE CASCADE
 );
 
 -- Staff table
@@ -47,14 +65,15 @@ CREATE TABLE "Staff" (
     specialization TEXT,
     experience TEXT,
     rating FLOAT DEFAULT 0,
-    reviewCount INTEGER DEFAULT 0,
-    isAvailable BOOLEAN DEFAULT true,
-    businessId TEXT NOT NULL,
-    userId TEXT UNIQUE,
+    "reviewCount" INTEGER DEFAULT 0,
+    "isAvailable" BOOLEAN DEFAULT true,
+    "businessId" TEXT NOT NULL,
+    "userId" TEXT UNIQUE,
+    "profileImageUrl" TEXT, -- Add profile image URL field
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (businessId) REFERENCES "Business"(id) ON DELETE CASCADE,
-    FOREIGN KEY (userId) REFERENCES "User"(id) ON DELETE SET NULL
+    FOREIGN KEY ("businessId") REFERENCES "Business"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE SET NULL
 );
 
 -- Services table
@@ -65,10 +84,13 @@ CREATE TABLE "Service" (
     category TEXT NOT NULL,
     price FLOAT NOT NULL,
     duration INTEGER, -- in minutes
-    businessId TEXT NOT NULL,
+    "imageUrl" TEXT, -- Add image URL field
+    "onSitePrice" FLOAT, -- Add on-site price field
+    "homeServicePrice" FLOAT, -- Add home service price field
+    "businessId" TEXT NOT NULL,
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (businessId) REFERENCES "Business"(id) ON DELETE CASCADE
+    FOREIGN KEY ("businessId") REFERENCES "Business"(id) ON DELETE CASCADE
 );
 
 -- Bookings table
@@ -76,29 +98,30 @@ CREATE TABLE "Booking" (
     id TEXT PRIMARY KEY DEFAULT 'booking_' || uuid_generate_v4(),
     date TIMESTAMP WITH TIME ZONE NOT NULL,
     status TEXT DEFAULT 'pending', -- 'pending', 'confirmed', 'completed', 'cancelled'
+    "paymentStatus" TEXT DEFAULT 'pending', -- 'pending', 'paid_to_client', 'paid_to_business'
     notes TEXT,
-    clientId TEXT NOT NULL,
-    serviceId TEXT NOT NULL,
-    businessId TEXT NOT NULL,
-    staffId TEXT,
+    "clientId" TEXT NOT NULL,
+    "serviceId" TEXT NOT NULL,
+    "businessId" TEXT NOT NULL,
+    "staffId" TEXT,
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (clientId) REFERENCES "User"(id) ON DELETE CASCADE,
-    FOREIGN KEY (serviceId) REFERENCES "Service"(id) ON DELETE CASCADE,
-    FOREIGN KEY (businessId) REFERENCES "Business"(id) ON DELETE CASCADE,
-    FOREIGN KEY (staffId) REFERENCES "Staff"(id) ON DELETE SET NULL
+    FOREIGN KEY ("clientId") REFERENCES "User"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("serviceId") REFERENCES "Service"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("businessId") REFERENCES "Business"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("staffId") REFERENCES "Staff"(id) ON DELETE SET NULL
 );
 
 -- Verification Tokens table (for email verification and password reset)
 CREATE TABLE "VerificationToken" (
     id TEXT PRIMARY KEY DEFAULT 'token_' || uuid_generate_v4(),
-    userId TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
     token TEXT UNIQUE NOT NULL,
     type TEXT NOT NULL, -- 'email_verification' or 'password_reset'
-    expiresAt TIMESTAMP WITH TIME ZONE NOT NULL,
+    "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL,
     used BOOLEAN DEFAULT false,
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (userId) REFERENCES "User"(id) ON DELETE CASCADE
+    FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE CASCADE
 );
 
 -- Messages table
@@ -106,11 +129,11 @@ CREATE TABLE "Message" (
     id TEXT PRIMARY KEY DEFAULT 'message_' || uuid_generate_v4(),
     content TEXT NOT NULL,
     timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    isRead BOOLEAN DEFAULT false,
-    senderId TEXT NOT NULL,
-    receiverId TEXT NOT NULL,
-    FOREIGN KEY (senderId) REFERENCES "User"(id) ON DELETE CASCADE,
-    FOREIGN KEY (receiverId) REFERENCES "User"(id) ON DELETE CASCADE
+    "isRead" BOOLEAN DEFAULT false,
+    "senderId" TEXT NOT NULL,
+    "receiverId" TEXT NOT NULL,
+    FOREIGN KEY ("senderId") REFERENCES "User"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("receiverId") REFERENCES "User"(id) ON DELETE CASCADE
 );
 
 -- Reviews table
@@ -119,56 +142,56 @@ CREATE TABLE "Review" (
     rating INTEGER NOT NULL, -- 1-5
     comment TEXT,
     timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    clientId TEXT NOT NULL,
-    businessId TEXT NOT NULL,
-    serviceId TEXT,
-    FOREIGN KEY (clientId) REFERENCES "User"(id) ON DELETE CASCADE,
-    FOREIGN KEY (businessId) REFERENCES "Business"(id) ON DELETE CASCADE,
-    FOREIGN KEY (serviceId) REFERENCES "Service"(id) ON DELETE SET NULL
+    "clientId" TEXT NOT NULL,
+    "businessId" TEXT NOT NULL,
+    "serviceId" TEXT,
+    FOREIGN KEY ("clientId") REFERENCES "User"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("businessId") REFERENCES "Business"(id) ON DELETE CASCADE,
+    FOREIGN KEY ("serviceId") REFERENCES "Service"(id) ON DELETE SET NULL
 );
 
 -- OAuth Providers table (for Google and Apple authentication)
 CREATE TABLE "OAuthProvider" (
     id TEXT PRIMARY KEY DEFAULT 'oauth_' || uuid_generate_v4(),
-    userId TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
     provider TEXT NOT NULL, -- 'google' or 'apple'
-    providerId TEXT NOT NULL,
-    accessToken TEXT,
-    refreshToken TEXT,
-    expiresAt TIMESTAMP WITH TIME ZONE,
+    "providerId" TEXT NOT NULL,
+    "accessToken" TEXT,
+    "refreshToken" TEXT,
+    "expiresAt" TIMESTAMP WITH TIME ZONE,
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (userId) REFERENCES "User"(id) ON DELETE CASCADE,
-    UNIQUE(userId, provider)
+    FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE CASCADE,
+    UNIQUE("userId", provider)
 );
 
 -- Sessions table (for session management)
 CREATE TABLE "Session" (
     id TEXT PRIMARY KEY DEFAULT 'session_' || uuid_generate_v4(),
-    userId TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
     token TEXT UNIQUE NOT NULL,
-    userAgent TEXT,
-    ipAddress TEXT,
-    expiresAt TIMESTAMP WITH TIME ZONE NOT NULL,
+    "userAgent" TEXT,
+    "ipAddress" TEXT,
+    "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL,
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (userId) REFERENCES "User"(id) ON DELETE CASCADE
+    FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE CASCADE
 );
 
 -- Indexes for better performance
-CREATE INDEX idx_booking_client ON "Booking"(clientId);
-CREATE INDEX idx_booking_service ON "Booking"(serviceId);
-CREATE INDEX idx_booking_business ON "Booking"(businessId);
-CREATE INDEX idx_booking_staff ON "Booking"(staffId);
-CREATE INDEX idx_message_sender ON "Message"(senderId);
-CREATE INDEX idx_message_receiver ON "Message"(receiverId);
-CREATE INDEX idx_review_client ON "Review"(clientId);
-CREATE INDEX idx_review_business ON "Review"(businessId);
-CREATE INDEX idx_review_service ON "Review"(serviceId);
+CREATE INDEX idx_booking_client ON "Booking"("clientId");
+CREATE INDEX idx_booking_service ON "Booking"("serviceId");
+CREATE INDEX idx_booking_business ON "Booking"("businessId");
+CREATE INDEX idx_booking_staff ON "Booking"("staffId");
+CREATE INDEX idx_message_sender ON "Message"("senderId");
+CREATE INDEX idx_message_receiver ON "Message"("receiverId");
+CREATE INDEX idx_review_client ON "Review"("clientId");
+CREATE INDEX idx_review_business ON "Review"("businessId");
+CREATE INDEX idx_review_service ON "Review"("serviceId");
 CREATE INDEX idx_verification_token ON "VerificationToken"(token);
 CREATE INDEX idx_session_token ON "Session"(token);
-CREATE INDEX idx_session_user ON "Session"(userId);
-CREATE INDEX idx_oauth_provider ON "OAuthProvider"(providerId);
-CREATE INDEX idx_oauth_user ON "OAuthProvider"(userId);
+CREATE INDEX idx_session_user ON "Session"("userId");
+CREATE INDEX idx_oauth_provider ON "OAuthProvider"("providerId");
+CREATE INDEX idx_oauth_user ON "OAuthProvider"("userId");
 
 -- Function to update the updatedAt timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()

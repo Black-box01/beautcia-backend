@@ -49,13 +49,14 @@ export class BookingService {
     }
 
     const newBookings = await this.databaseService.query(
-      `INSERT INTO "Booking" (id, date, status, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) 
+      `INSERT INTO "Booking" (id, date, status, paymentStatus, notes, "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()) 
        RETURNING *`,
       [
         (await import('uuid')).v4(),
         new Date(createBookingDto.date),
         'pending',
+        'pending', // Payment status starts as pending
         createBookingDto.notes || null,
         userId,
         createBookingDto.serviceId,
@@ -450,7 +451,13 @@ export class BookingService {
         staff: staffData
       };
     } catch (error) {
-      throw new NotFoundException(`Booking with ID ${id} not found`);
+      // Re-throw the original error if it's already an instance of our expected exceptions
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error;
+      }
+      // For unexpected errors, log them and throw a more generic error
+      console.error('Unexpected error in update:', error);
+      throw new Error('Failed to update booking due to an unexpected error');
     }
   }
 
@@ -531,7 +538,13 @@ export class BookingService {
         staff: staffData
       };
     } catch (error) {
-      throw new NotFoundException(`Booking with ID ${id} not found`);
+      // Re-throw the original error if it's already an instance of our expected exceptions
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error;
+      }
+      // For unexpected errors, log them and throw a more generic error
+      console.error('Unexpected error in updateStatus:', error);
+      throw new Error('Failed to update booking status due to an unexpected error');
     }
   }
 
@@ -568,7 +581,239 @@ export class BookingService {
 
       return deletedBookings[0];
     } catch (error) {
+      // Re-throw the original error if it's already an instance of our expected exceptions
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error;
+      }
+      // For unexpected errors, log them and throw a more generic error
+      console.error('Unexpected error in remove:', error);
+      throw new Error('Failed to remove booking due to an unexpected error');
+    }
+  }
+
+  async cancelBooking(id: string, userId: string) {
+    // First, get the booking to check permissions and details
+    const bookings = await this.databaseService.query(
+      `SELECT b.*, 
+              bus."ownerId" as "businessOwnerId",
+              u.email as "clientEmail", u.name as "clientName",
+              s.name as "serviceName", s.price as "servicePrice",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              bus.name as "businessName", bus."balance" as "businessBalance"
+       FROM "Booking" b
+       JOIN "Business" bus ON b."businessId" = bus.id
+       JOIN "User" u ON b."clientId" = u.id
+       JOIN "Service" s ON b."serviceId" = s.id
+       WHERE b.id = $1`,
+      [id]
+    );
+
+    if (bookings.length === 0) {
       throw new NotFoundException(`Booking with ID ${id} not found`);
+    }
+
+    const booking = bookings[0];
+    
+    // Only client can cancel their own booking
+    if (booking.clientId !== userId) {
+      throw new BadRequestException('Unauthorized to cancel this booking');
+    }
+
+    // Check if booking can be cancelled (not already cancelled or completed)
+    if (booking.status === 'cancelled' || booking.status === 'completed') {
+      throw new BadRequestException('Booking cannot be cancelled');
+    }
+
+    // Check cancellation time restriction (e.g., not within 24 hours of appointment)
+    const bookingDate = new Date(booking.date);
+    const currentDate = new Date();
+    const timeDiff = bookingDate.getTime() - currentDate.getTime();
+    const hoursDiff = timeDiff / (1000 * 60 * 60);
+    
+    if (hoursDiff < 24) {
+      throw new BadRequestException('Bookings cannot be cancelled within 24 hours of the appointment');
+    }
+
+    try {
+      // Calculate refund amount (90% of service price, 10% commission retained)
+      let servicePrice = booking.servicePrice;
+      if (booking.notes && booking.notes.includes('home service') && booking.serviceHomeServicePrice) {
+        servicePrice = booking.serviceHomeServicePrice;
+      } else if (booking.notes && booking.notes.includes('on-site service') && booking.serviceOnSitePrice) {
+        servicePrice = booking.serviceOnSitePrice;
+      }
+      
+      const refundAmount = servicePrice * 0.9; // 90% refund
+      const commission = servicePrice * 0.1; // 10% commission
+      
+      // Update business balance (deduct the full service price)
+      await this.databaseService.query(
+        'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
+        [servicePrice, booking.businessId]
+      );
+      
+      // Update client balance (add 90% refund)
+      await this.databaseService.query(
+        'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+        [refundAmount, booking.clientId]
+      );
+
+      // Update booking status to cancelled
+      const updatedBookings = await this.databaseService.query(
+        'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
+        ['cancelled', id]
+      );
+
+      if (updatedBookings.length === 0) {
+        throw new NotFoundException(`Booking with ID ${id} not found`);
+      }
+
+      const updatedBooking = updatedBookings[0];
+      
+      // Get related data for response
+      const clients = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [updatedBooking.clientId]
+      );
+      
+      const services = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [updatedBooking.serviceId]
+      );
+      
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [updatedBooking.businessId]
+      );
+      
+      let staffData = null;
+      if (updatedBooking.staffId) {
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [updatedBooking.staffId]
+        );
+        staffData = staff.length > 0 ? staff[0] : null;
+      }
+
+      const result = {
+        ...updatedBooking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: services.length > 0 ? services[0] : null,
+        business: businesses.length > 0 ? businesses[0] : null,
+        staff: staffData
+      };
+
+      // Send cancellation notifications
+      await this.sendCancellationNotification(result, booking, refundAmount, commission);
+
+      return result;
+    } catch (error) {
+      // Re-throw the original error if it's already an instance of our expected exceptions
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error;
+      }
+      // For unexpected errors, log them and throw a more generic error
+      console.error('Unexpected error in cancelBooking:', error);
+      throw new Error('Failed to cancel booking due to an unexpected error');
+    }
+  }
+
+  private async sendCancellationNotification(booking: any, originalBooking: any, refundAmount: number, commission: number) {
+    try {
+      // Get business owner details
+      const owners = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [originalBooking.businessOwnerId]
+      );
+
+      if (owners.length > 0) {
+        const owner = owners[0];
+        
+        // Send email notification to business owner
+        const bookingDate = new Date(booking.date);
+        const formattedDate = bookingDate.toLocaleDateString();
+        const formattedTime = bookingDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        
+        const bookingDetails = {
+          serviceName: originalBooking.serviceName,
+          date: formattedDate,
+          time: formattedTime,
+          clientName: originalBooking.clientName,
+          refundAmount: refundAmount.toFixed(2),
+          commission: commission.toFixed(2)
+        };
+
+        await this.emailService.sendEmail(
+          owner.email,
+          'Booking Cancelled',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1>Booking Cancelled</h1>
+            <p>Hello ${owner.name},</p>
+            <p>A booking has been cancelled by the client:</p>
+            <ul>
+              <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
+              <li><strong>Client:</strong> ${bookingDetails.clientName}</li>
+              <li><strong>Date:</strong> ${bookingDetails.date}</li>
+              <li><strong>Time:</strong> ${bookingDetails.time}</li>
+              <li><strong>Refund Amount:</strong> ₦${bookingDetails.refundAmount}</li>
+              <li><strong>Commission Retained:</strong> ₦${bookingDetails.commission}</li>
+            </ul>
+            <p>The amount has been refunded to the client's dashboard.</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `
+        );
+
+        // Send push notification to business owner if they have a push token
+        if (owner.pushToken) {
+          await this.sendPushNotification(
+            owner.pushToken,
+            'Booking Cancelled',
+            `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}`
+          );
+        }
+
+        // Send in-app message notification to business owner
+        const messageContent = `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}. Refund amount: ₦${bookingDetails.refundAmount}, Commission retained: ₦${bookingDetails.commission}`;
+        await this.databaseService.query(
+          `INSERT INTO "Message" (id, content, "senderId", "receiverId", "timestamp", "isRead") 
+           VALUES ($1, $2, $3, $4, NOW(), $5) 
+           RETURNING *`,
+          [(await import('uuid')).v4(), messageContent, originalBooking.clientId, owner.id, false]
+        );
+      }
+    } catch (error) {
+      console.error('Failed to send cancellation notification to business owner:', error);
+    }
+  }
+
+  /**
+   * Send push notification using Expo
+   */
+  private async sendPushNotification(pushToken: string, title: string, body: string) {
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: pushToken,
+          title,
+          body,
+          sound: 'default',
+          badge: 1,
+        }),
+      });
+
+      const result = await response.json();
+      if (result.errors) {
+        console.error('Failed to send push notification:', result.errors);
+      }
+    } catch (error) {
+      console.error('Error sending push notification:', error);
     }
   }
 
@@ -620,4 +865,182 @@ export class BookingService {
       console.error('Failed to send notification to business owner:', error);
     }
   }
+
+  async markAsCompleted(id: string, userId: string) {
+    // First, get the booking to check permissions and details
+    const bookings = await this.databaseService.query(
+      `SELECT b.*, 
+              bus."ownerId" as "businessOwnerId",
+              u.email as "clientEmail", u.name as "clientName",
+              s.name as "serviceName", s.price as "servicePrice",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              bus.name as "businessName", bus."balance" as "businessBalance"
+       FROM "Booking" b
+       JOIN "Business" bus ON b."businessId" = bus.id
+       JOIN "User" u ON b."clientId" = u.id
+       JOIN "Service" s ON b."serviceId" = s.id
+       WHERE b.id = $1`,
+      [id]
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException(`Booking with ID ${id} not found`);
+    }
+
+    const booking = bookings[0];
+    
+    // Only business owner can mark booking as completed
+    if (booking.businessOwnerId !== userId) {
+      throw new BadRequestException('Unauthorized to mark this booking as completed');
+    }
+
+    // Check if booking can be marked as completed (must be confirmed status)
+    if (booking.status !== 'confirmed') {
+      throw new BadRequestException('Booking must be confirmed before marking as completed');
+    }
+
+    // Check if payment has already been processed
+    if (booking.paymentStatus === 'paid_to_business') {
+      throw new BadRequestException('Payment has already been processed for this booking');
+    }
+
+    try {
+      // Calculate payment amount (90% to business, 10% commission retained by platform)
+      let servicePrice = booking.servicePrice;
+      if (booking.notes && booking.notes.includes('home service') && booking.serviceHomeServicePrice) {
+        servicePrice = booking.serviceHomeServicePrice;
+      } else if (booking.notes && booking.notes.includes('on-site service') && booking.serviceOnSitePrice) {
+        servicePrice = booking.serviceOnSitePrice;
+      }
+      
+      const businessPayment = servicePrice * 0.9; // 90% to business
+      const commission = servicePrice * 0.1; // 10% commission
+      
+      // Update business balance (add 90% of service price)
+      await this.databaseService.query(
+        'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
+        [businessPayment, booking.businessId]
+      );
+
+      // Update booking status to completed and payment status to paid_to_business
+      const updatedBookings = await this.databaseService.query(
+        'UPDATE "Booking" SET status = $1, "paymentStatus" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
+        ['completed', 'paid_to_business', id]
+      );
+
+      if (updatedBookings.length === 0) {
+        throw new NotFoundException(`Booking with ID ${id} not found`);
+      }
+
+      const updatedBooking = updatedBookings[0];
+      
+      // Get related data for response
+      const clients = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [updatedBooking.clientId]
+      );
+      
+      const services = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [updatedBooking.serviceId]
+      );
+      
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [updatedBooking.businessId]
+      );
+      
+      let staffData = null;
+      if (updatedBooking.staffId) {
+        const staff = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [updatedBooking.staffId]
+        );
+        staffData = staff.length > 0 ? staff[0] : null;
+      }
+
+      const result = {
+        ...updatedBooking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: services.length > 0 ? services[0] : null,
+        business: businesses.length > 0 ? businesses[0] : null,
+        staff: staffData
+      };
+
+      // Send completion notification to client
+      await this.sendCompletionNotification(result, booking, businessPayment, commission);
+
+      return result;
+    } catch (error) {
+      // Re-throw the original error if it's already an instance of our expected exceptions
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error;
+      }
+      // For unexpected errors, log them and throw a more generic error
+      console.error('Unexpected error in markAsCompleted:', error);
+      throw new Error('Failed to mark booking as completed due to an unexpected error');
+    }
+  }
+
+  private async sendCompletionNotification(booking: any, originalBooking: any, businessPayment: number, commission: number) {
+    try {
+      // Get client details
+      const clients = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [originalBooking.clientId]
+      );
+
+      if (clients.length > 0) {
+        const client = clients[0];
+        
+        // Send email notification to client
+        const bookingDate = new Date(booking.date);
+        const formattedDate = bookingDate.toLocaleDateString();
+        const formattedTime = bookingDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        
+        const bookingDetails = {
+          serviceName: originalBooking.serviceName,
+          date: formattedDate,
+          time: formattedTime,
+          businessName: originalBooking.businessName,
+          businessPayment: businessPayment.toFixed(2),
+          commission: commission.toFixed(2)
+        };
+
+        await this.emailService.sendEmail(
+          client.email,
+          'Service Completed',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1>Service Completed</h1>
+            <p>Hello ${client.name},</p>
+            <p>Your service has been completed:</p>
+            <ul>
+              <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
+              <li><strong>Business:</strong> ${bookingDetails.businessName}</li>
+              <li><strong>Date:</strong> ${bookingDetails.date}</li>
+              <li><strong>Time:</strong> ${bookingDetails.time}</li>
+            </ul>
+            <p>The business owner has been paid ₦${bookingDetails.businessPayment} for this service.</p>
+            <p>Platform commission: ₦${bookingDetails.commission}</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `
+        );
+
+        // Send push notification to client if they have a push token
+        if (client.pushToken) {
+          await this.sendPushNotification(
+            client.pushToken,
+            'Service Completed',
+            `Your service for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been completed`
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Failed to send completion notification to client:', error);
+    }
+  }
+
 }
