@@ -121,4 +121,18 @@ export class UserController {
       );
     }
   }
+
+  // New endpoint for handling push tokens
+  @Post(':userId/push-token')
+  async savePushToken(
+    @Request() req,
+    @Body('pushToken') pushToken: string
+  ) {
+    // Validate that the user ID in the request matches the authenticated user
+    if (req.user.userId !== req.params.userId) {
+      throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
+    }
+    
+    return this.userService.savePushToken(req.user.userId, pushToken);
+  }
 }

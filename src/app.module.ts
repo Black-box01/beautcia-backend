@@ -14,6 +14,8 @@ import { StaffModule } from './staff/staff.module';
 import { ReviewsModule } from './reviews';
 import { ImagesModule } from './images/images.module';
 import { CloudinaryModule } from './cloudinary/cloudinary.module';
+// Changed from './notifications/notifications.module' to use index-based import
+import { NotificationsModule } from './notifications';
 
 @Module({
   imports: [
@@ -32,6 +34,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
     EmailModule,
     ImagesModule,
     CloudinaryModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

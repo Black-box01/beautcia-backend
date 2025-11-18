@@ -9,6 +9,9 @@ async function bootstrap() {
     credentials: true,
   });
 
+  // Enable shutdown hooks for scheduled tasks
+  app.enableShutdownHooks();
+
   const port = process.env.PORT ?? 3001;
   // Bind to 0.0.0.0 so devices on the same LAN can reach the server (required for Expo Go on a physical device)
   const host = process.env.HOST ?? '0.0.0.0';

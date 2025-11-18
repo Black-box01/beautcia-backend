@@ -2,10 +2,14 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { DatabaseService } from '../database/database.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
+import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class BookingService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly emailService: EmailService
+  ) {}
 
   async create(userId: string, createBookingDto: CreateBookingDto) {
     // First, get the service to find the business
@@ -87,25 +91,42 @@ export class BookingService {
       staffData = staff.length > 0 ? staff[0] : null;
     }
 
-    return {
+    const result = {
       ...booking,
       client: clients.length > 0 ? clients[0] : null,
       service: servicesData.length > 0 ? servicesData[0] : null,
       business: businessesData.length > 0 ? businessesData[0] : null,
       staff: staffData
     };
+
+    // Send notification to business owner
+    await this.sendBookingNotificationToBusinessOwner(result, business, clients[0]);
+
+    return result;
   }
 
   async findAllForClient(userId: string) {
     const bookings = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName",
-              bus.name as "businessName"
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              bus.name as "businessName", bus.description as "businessDescription",
+              bus.address as "businessAddress", bus.phone as "businessPhone",
+              bus.email as "businessEmail", bus.website as "businessWebsite",
+              bus."openingHours" as "businessOpeningHours", bus.location as "businessLocation",
+              bus.rating as "businessRating", bus."reviewCount" as "businessReviewCount",
+              bus."profileImageUrl" as "businessProfileImageUrl",
+              st.name as "staffName", st.title as "staffTitle",
+              st.specialization as "staffSpecialization", st.rating as "staffRating",
+              st."reviewCount" as "staffReviewCount", st."profileImageUrl" as "staffProfileImageUrl"
        FROM "Booking" b
        JOIN "User" u ON b."clientId" = u.id
        JOIN "Service" s ON b."serviceId" = s.id
        JOIN "Business" bus ON b."businessId" = bus.id
+       LEFT JOIN "Staff" st ON b."staffId" = st.id
        WHERE b."clientId" = $1
        ORDER BY b.date ASC`,
       [userId]
@@ -114,15 +135,6 @@ export class BookingService {
     // Add related data
     const bookingsWithDetails = await Promise.all(
       bookings.map(async (booking) => {
-        let staffData = null;
-        if (booking.staffId) {
-          const staff = await this.databaseService.query(
-            'SELECT * FROM "Staff" WHERE id = $1',
-            [booking.staffId]
-          );
-          staffData = staff.length > 0 ? staff[0] : null;
-        }
-        
         return {
           ...booking,
           client: {
@@ -133,13 +145,38 @@ export class BookingService {
           },
           service: {
             id: booking.serviceId,
-            name: booking.serviceName
+            name: booking.serviceName,
+            description: booking.serviceDescription,
+            category: booking.serviceCategory,
+            price: booking.servicePrice,
+            duration: booking.serviceDuration,
+            imageUrl: booking.serviceImageUrl,
+            onSitePrice: booking.serviceOnSitePrice,
+            homeServicePrice: booking.serviceHomeServicePrice
           },
           business: {
             id: booking.businessId,
-            name: booking.businessName
+            name: booking.businessName,
+            description: booking.businessDescription,
+            address: booking.businessAddress,
+            phone: booking.businessPhone,
+            email: booking.businessEmail,
+            website: booking.businessWebsite,
+            openingHours: booking.businessOpeningHours,
+            location: booking.businessLocation,
+            rating: booking.businessRating,
+            reviewCount: booking.businessReviewCount,
+            profileImageUrl: booking.businessProfileImageUrl
           },
-          staff: staffData
+          staff: booking.staffId ? {
+            id: booking.staffId,
+            name: booking.staffName,
+            title: booking.staffTitle,
+            specialization: booking.staffSpecialization,
+            rating: booking.staffRating,
+            reviewCount: booking.staffReviewCount,
+            profileImageUrl: booking.staffProfileImageUrl
+          } : null
         };
       })
     );
@@ -532,6 +569,55 @@ export class BookingService {
       return deletedBookings[0];
     } catch (error) {
       throw new NotFoundException(`Booking with ID ${id} not found`);
+    }
+  }
+
+  private async sendBookingNotificationToBusinessOwner(booking: any, business: any, client: any) {
+    try {
+      // Get business owner details
+      const owners = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [business.ownerId]
+      );
+
+      if (owners.length > 0) {
+        const owner = owners[0];
+        
+        // Send email notification to business owner
+        const bookingDate = new Date(booking.date);
+        const formattedDate = bookingDate.toLocaleDateString();
+        const formattedTime = bookingDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        
+        const bookingDetails = {
+          serviceName: booking.service?.name || 'Service',
+          date: formattedDate,
+          time: formattedTime,
+          clientName: client?.name || 'Client'
+        };
+
+        await this.emailService.sendEmail(
+          owner.email,
+          'New Booking Request',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1>New Booking Request</h1>
+            <p>Hello ${owner.name},</p>
+            <p>You have received a new booking request with the following details:</p>
+            <ul>
+              <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
+              <li><strong>Client:</strong> ${bookingDetails.clientName}</li>
+              <li><strong>Date:</strong> ${bookingDetails.date}</li>
+              <li><strong>Time:</strong> ${bookingDetails.time}</li>
+            </ul>
+            <p>Please log in to your dashboard to review and confirm this booking.</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `
+        );
+      }
+    } catch (error) {
+      console.error('Failed to send notification to business owner:', error);
     }
   }
 }
