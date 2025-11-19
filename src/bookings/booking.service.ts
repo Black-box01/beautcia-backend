@@ -303,7 +303,7 @@ export class BookingService {
   }
 
   async findOne(id: string, userId: string) {
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName",
@@ -333,24 +333,24 @@ export class BookingService {
     }
     
     // Get related data
-    const clients = await this.databaseService.query(
+    const clients: any[] = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
       [booking.clientId]
     );
     
-    const services = await this.databaseService.query(
+    const services: any[] = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE id = $1',
       [booking.serviceId]
     );
     
-    const businesses = await this.databaseService.query(
+    const businesses: any[] = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
       [booking.businessId]
     );
     
     let staffData = null;
     if (booking.staffId) {
-      const staff = await this.databaseService.query(
+      const staff: any[] = await this.databaseService.query(
         'SELECT * FROM "Staff" WHERE id = $1',
         [booking.staffId]
       );
