@@ -64,7 +64,7 @@ export class BookingService {
       // Convert date to ISO string for database insertion
       const bookingDateISO = bookingDate.toISOString();
 
-      const newBookings = await this.databaseService.query(
+      const newBookings: any[] = await this.databaseService.query(
         `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) 
          RETURNING *`,
@@ -87,24 +87,24 @@ export class BookingService {
       console.log('Created booking:', booking);
       
       // Get related data
-      const clients = await this.databaseService.query(
+      const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [booking.clientId]
       );
       
-      const servicesData = await this.databaseService.query(
+      const servicesData: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
         [booking.serviceId]
       );
       
-      const businessesData = await this.databaseService.query(
+      const businessesData: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [booking.businessId]
       );
       
       let staffData = null;
       if (booking.staffId) {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [booking.staffId]
         );
@@ -130,7 +130,7 @@ export class BookingService {
   }
 
   async findAllForClient(userId: string) {
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
@@ -486,7 +486,7 @@ export class BookingService {
 
   async updateStatus(id: string, userId: string, status: string) {
     // First, get the booking to check permissions
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
@@ -517,7 +517,7 @@ export class BookingService {
     }
 
     try {
-      const updatedBookings = await this.databaseService.query(
+      const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
         [status, id]
       );
@@ -529,24 +529,24 @@ export class BookingService {
       const updatedBooking = updatedBookings[0];
       
       // Get related data
-      const clients = await this.databaseService.query(
+      const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [updatedBooking.clientId]
       );
       
-      const services = await this.databaseService.query(
+      const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
         [updatedBooking.serviceId]
       );
       
-      const businesses = await this.databaseService.query(
+      const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [updatedBooking.businessId]
       );
       
       let staffData = null;
       if (updatedBooking.staffId) {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [updatedBooking.staffId]
         );
@@ -573,7 +573,7 @@ export class BookingService {
 
   async remove(id: string, userId: string) {
     // First, get the booking to check permissions
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, bus."ownerId" as "businessOwnerId"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
@@ -593,7 +593,7 @@ export class BookingService {
     }
 
     try {
-      const deletedBookings = await this.databaseService.query(
+      const deletedBookings: any[] = await this.databaseService.query(
         'DELETE FROM "Booking" WHERE id = $1 RETURNING *',
         [id]
       );
@@ -617,7 +617,7 @@ export class BookingService {
   async cancelBooking(id: string, userId: string) {
     try {
       // First, get the booking to check permissions and details
-      const bookings = await this.databaseService.query(
+      const bookings: any[] = await this.databaseService.query(
         `SELECT b.*, 
                 bus."ownerId" as "businessOwnerId",
                 u.email as "clientEmail", u.name as "clientName",
@@ -706,7 +706,7 @@ export class BookingService {
       }
 
       // Update booking status to cancelled
-      const updatedBookings = await this.databaseService.query(
+      const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET "status" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
         ['cancelled', id]
       );
@@ -718,24 +718,24 @@ export class BookingService {
       const updatedBooking = updatedBookings[0];
       
       // Get related data for response
-      const clients = await this.databaseService.query(
+      const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [updatedBooking.clientId]
       );
       
-      const services = await this.databaseService.query(
+      const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
         [updatedBooking.serviceId]
       );
       
-      const businesses = await this.databaseService.query(
+      const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [updatedBooking.businessId]
       );
       
       let staffData = null;
       if (updatedBooking.staffId) {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [updatedBooking.staffId]
         );
@@ -772,7 +772,7 @@ export class BookingService {
   private async sendCancellationNotification(booking: any, originalBooking: any, refundAmount: number, commission: number) {
     try {
       // Get business owner details
-      const owners = await this.databaseService.query(
+      const owners: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [originalBooking.businessOwnerId]
       );
@@ -883,7 +883,7 @@ export class BookingService {
   private async sendBookingNotificationToBusinessOwner(booking: any, business: any, client: any) {
     try {
       // Get business owner details
-      const owners = await this.databaseService.query(
+      const owners: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [business.ownerId]
       );
@@ -931,7 +931,7 @@ export class BookingService {
 
   async markAsCompleted(id: string, userId: string) {
     // First, get the booking to check permissions and details
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
@@ -989,7 +989,7 @@ export class BookingService {
       );
 
       // Update booking status to completed and payment status to paid_to_business
-      const updatedBookings = await this.databaseService.query(
+      const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET status = $1, "paymentStatus" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
         ['completed', 'paid_to_business', id]
       );
@@ -1001,24 +1001,24 @@ export class BookingService {
       const updatedBooking = updatedBookings[0];
       
       // Get related data for response
-      const clients = await this.databaseService.query(
+      const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [updatedBooking.clientId]
       );
       
-      const services = await this.databaseService.query(
+      const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
         [updatedBooking.serviceId]
       );
       
-      const businesses = await this.databaseService.query(
+      const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [updatedBooking.businessId]
       );
       
       let staffData = null;
       if (updatedBooking.staffId) {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [updatedBooking.staffId]
         );
@@ -1051,7 +1051,7 @@ export class BookingService {
   private async sendCompletionNotification(booking: any, originalBooking: any, businessPayment: number, commission: number) {
     try {
       // Get client details
-      const clients = await this.databaseService.query(
+      const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [originalBooking.clientId]
       );
