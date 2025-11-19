@@ -1,23 +1,43 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import express from 'express';
+
+// Create a cached instance of the NestJS app for Vercel
+let cachedApp: any = null;
+
+async function getOrCreateApp() {
+  if (!cachedApp) {
+    const expressApp = express();
+    const app = await NestFactory.create(
+      AppModule,
+      new ExpressAdapter(expressApp),
+    );
+    
+    // Enable CORS so the Expo app (running on a different origin/device) can reach this API
+    app.enableCors({
+      origin: true,
+      credentials: true,
+    });
+
+    // Enable shutdown hooks for scheduled tasks
+    app.enableShutdownHooks();
+    
+    await app.init();
+    cachedApp = expressApp;
+  }
+  return cachedApp;
+}
 
 // Vercel serverless function handler
 export default async function handler(req: any, res: any) {
-  const app = await NestFactory.create(AppModule);
-  // Enable CORS so the Expo app (running on a different origin/device) can reach this API
-  app.enableCors({
-    origin: true,
-    credentials: true,
-  });
-
-  // Enable shutdown hooks for scheduled tasks
-  app.enableShutdownHooks();
-
-  // Get the NestJS application instance
-  const nestApp = app.getHttpAdapter().getInstance();
-  
-  // Handle the request
-  nestApp(req, res);
+  try {
+    const app = await getOrCreateApp();
+    app(req, res);
+  } catch (error) {
+    console.error('Error in Vercel handler:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 }
 
 // Traditional server bootstrap for local development
