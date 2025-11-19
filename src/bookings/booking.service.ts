@@ -209,7 +209,7 @@ export class BookingService {
   }
 
   async findAllForBusiness(businessId: string) {
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName",
@@ -226,7 +226,7 @@ export class BookingService {
     // Add related data
     const bookingsWithDetails = await Promise.all(
       bookings.map(async (booking) => {
-        const businesses = await this.databaseService.query(
+        const businesses: any[] = await this.databaseService.query(
           'SELECT * FROM "Business" WHERE id = $1',
           [booking.businessId]
         );
@@ -256,7 +256,7 @@ export class BookingService {
   }
 
   async findAllForStaff(staffId: string) {
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName",
@@ -273,7 +273,7 @@ export class BookingService {
     // Add related data
     const bookingsWithDetails = await Promise.all(
       bookings.map(async (booking) => {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [booking.staffId]
         );
