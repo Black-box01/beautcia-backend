@@ -17,7 +17,7 @@ export class BookingService {
       console.log('Booking data:', createBookingDto);
       
       // First, get the service to find the business
-      const services = await this.databaseService.query(
+      const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
         [createBookingDto.serviceId]
       );
@@ -30,7 +30,7 @@ export class BookingService {
       console.log('Found service:', service);
       
       // Get business details
-      const businesses = await this.databaseService.query(
+      const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [service.businessId]
       );
@@ -44,7 +44,7 @@ export class BookingService {
 
       // If staff is specified, verify they belong to the business
       if (createBookingDto.staffId) {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [createBookingDto.staffId]
         );
@@ -871,7 +871,7 @@ export class BookingService {
         }),
       });
 
-      const result = await response.json();
+      const result: any = await response.json();
       if (result.errors) {
         console.error('Failed to send push notification:', result.errors);
       }

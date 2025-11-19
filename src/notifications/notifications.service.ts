@@ -290,7 +290,13 @@ export class NotificationsService {
         }),
       });
 
-      const result = await response.json();
+      // Define interface for Expo push notification response
+      interface ExpoPushResponse {
+        data?: Array<{ status: string; id?: string; message?: string }>;
+        errors?: Array<{ code: string; message: string }>;
+      }
+
+      const result = await response.json() as ExpoPushResponse;
       if (result.errors) {
         this.logger.error('Failed to send push notification:', result.errors);
       } else {

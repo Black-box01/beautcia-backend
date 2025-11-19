@@ -17,7 +17,7 @@ export class DatabaseService {
     }
     
     // Generic query method
-    async query(query: string, params: any[] = []) {
+    async query(query: string, params: any[] = []): Promise<any[]> {
         console.log('Executing database query:', query);
         console.log('With parameters:', params);
         try {
