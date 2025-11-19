@@ -368,7 +368,7 @@ export class BookingService {
 
   async update(id: string, userId: string, updateBookingDto: UpdateBookingDto) {
     // First, get the booking to check permissions
-    const bookings = await this.databaseService.query(
+    const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, bus."ownerId" as "businessOwnerId"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
@@ -389,7 +389,7 @@ export class BookingService {
 
     // If staff is being updated, verify they belong to the business
     if (updateBookingDto.staffId) {
-      const staff = await this.databaseService.query(
+      const staff: any[] = await this.databaseService.query(
         'SELECT * FROM "Staff" WHERE id = $1',
         [updateBookingDto.staffId]
       );
@@ -433,7 +433,7 @@ export class BookingService {
       values.push(id); // Add id for WHERE clause
       
       const query = `UPDATE "Booking" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
-      const updatedBookings = await this.databaseService.query(query, values);
+      const updatedBookings: any[] = await this.databaseService.query(query, values);
 
       if (updatedBookings.length === 0) {
         throw new NotFoundException(`Booking with ID ${id} not found`);
@@ -442,24 +442,24 @@ export class BookingService {
       const updatedBooking = updatedBookings[0];
       
       // Get related data
-      const clients = await this.databaseService.query(
+      const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
         [updatedBooking.clientId]
       );
       
-      const services = await this.databaseService.query(
+      const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
         [updatedBooking.serviceId]
       );
       
-      const businesses = await this.databaseService.query(
+      const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [updatedBooking.businessId]
       );
       
       let staffData = null;
       if (updatedBooking.staffId) {
-        const staff = await this.databaseService.query(
+        const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
           [updatedBooking.staffId]
         );
