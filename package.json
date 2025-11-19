@@ -26,7 +26,8 @@
     "setup-neon": "node scripts/setup-neon.js",
     "deploy-neon": "node scripts/setup-neon.js",
     "test-otp": "node scripts/test-otp.js",
-    "add-user-balance": "node scripts/add-user-balance-column.js"
+    "add-user-balance": "node scripts/add-user-balance-column.js",
+    "vercel-build": "nest build"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.9.0",
