@@ -178,58 +178,122 @@ export class AuthService {
   }
 
   async forgotPassword(email: string) {
-    const users = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE email = $1',
-      [email]
-    );
-    
-    if (users.length === 0) throw new NotFoundException('User not found');
-    
-    const user = users[0];
-
-    const token = (await import('uuid')).v4();
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
-
-    await this.databaseService.query(
-      `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-      [(await import('uuid')).v4(), user.id, token, 'password_reset', expiresAt, false]
-    );
-
     try {
-      await this.emailService.sendPasswordReset(user.email, user.name, token);
-    } catch (err) {
-      console.error('Failed to send password reset email', err);
-    }
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [email]
+      );
+      
+      if (users.length === 0) {
+        // Return success even if user doesn't exist to avoid email enumeration attacks
+        return { success: true };
+      }
+      
+      const user = users[0];
 
-    return { success: true };
+      // 6-digit numeric OTP
+      const token = String(Math.floor(100000 + Math.random() * 900000));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      await this.databaseService.query(
+        `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        [(await import('uuid')).v4(), user.id, token, 'password_reset', expiresAt, false]
+      );
+
+      try {
+        // Send OTP via email
+        await this.emailService.sendPasswordResetOtp(user.email, user.name, token);
+      } catch (err) {
+        console.error('Failed to send password reset OTP email', err);
+        // Even if email fails, we still return success to avoid revealing if the email exists
+        // But we should log the error for monitoring purposes
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Forgot password error:', error);
+      // Return success even if there's an internal error to avoid revealing system information
+      return { success: true };
+    }
   }
 
-  async resetPassword(token: string, newPassword: string) {
-    const records = await this.databaseService.query(
-      `SELECT * FROM "VerificationToken" 
-       WHERE token = $1 AND type = $2 AND used = $3 AND "expiresAt" > NOW()`,
-      [token, 'password_reset', false]
-    );
+  async verifyPasswordResetOtp(email: string, token: string) {
+    try {
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [email]
+      );
+      
+      if (users.length === 0) throw new NotFoundException('User not found');
+      
+      const user = users[0];
 
-    if (records.length === 0) {
-      throw new BadRequestException('Invalid or used password reset token');
+      // Ensure token is treated as string for comparison
+      const tokenStr = String(token);
+
+      const records = await this.databaseService.query(
+        `SELECT * FROM "VerificationToken" 
+         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
+        [user.id, tokenStr, 'password_reset', false]
+      );
+
+      if (records.length === 0) {
+        throw new BadRequestException('Invalid or expired OTP');
+      }
+
+      // Don't mark as used yet, just verify it's valid
+      return { success: true };
+    } catch (error) {
+      console.error('Verify password reset OTP error:', error);
+      // Re-throw the error so the controller can handle it properly
+      throw error;
     }
+  }
 
-    const record = records[0];
-    const hashed = await bcrypt.hash(newPassword, 10);
-    
-    await this.databaseService.query(
-      'UPDATE "User" SET password = $1 WHERE id = $2',
-      [hashed, record.userId]
-    );
-    
-    await this.databaseService.query(
-      'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
-      [true, record.id]
-    );
+  async resetPassword(email: string, token: string, newPassword: string) {
+    try {
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [email]
+      );
+      
+      if (users.length === 0) throw new NotFoundException('User not found');
+      
+      const user = users[0];
 
-    return { success: true };
+      // Ensure token is treated as string for comparison
+      const tokenStr = String(token);
+
+      const records = await this.databaseService.query(
+        `SELECT * FROM "VerificationToken" 
+         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
+        [user.id, tokenStr, 'password_reset', false]
+      );
+
+      if (records.length === 0) {
+        throw new BadRequestException('Invalid or expired OTP');
+      }
+
+      const record = records[0];
+      const hashed = await bcrypt.hash(newPassword, 10);
+      
+      await this.databaseService.query(
+        'UPDATE "User" SET password = $1 WHERE id = $2',
+        [hashed, record.userId]
+      );
+      
+      await this.databaseService.query(
+        'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
+        [true, record.id]
+      );
+
+      return { success: true };
+    } catch (error) {
+      console.error('Reset password error:', error);
+      // Re-throw the error so the controller can handle it properly
+      throw error;
+    }
   }
 
   async login(loginDto: LoginDto) {

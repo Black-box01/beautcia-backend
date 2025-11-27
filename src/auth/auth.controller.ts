@@ -19,6 +19,7 @@ import { ForgotPasswordDto } from './dtos/forgot-password.dto';
 import { ResetPasswordDto } from './dtos/reset-password.dto';
 import { SendOtpDto } from './dtos/send-otp.dto';
 import { ConfirmOtpDto } from './dtos/confirm-otp.dto';
+import { VerifyResetOtpDto } from './dtos/verify-reset-otp.dto';
 import { AuthGuard } from '@nestjs/passport';
 
 @Controller('auth')
@@ -61,10 +62,16 @@ export class AuthController {
     return this.authService.forgotPassword(dto.email);
   }
 
+  @Post('verify-reset-otp')
+  @UsePipes(new ValidationPipe())
+  async verifyResetOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.verifyPasswordResetOtp(dto.email, dto.token);
+  }
+
   @Post('reset-password')
   @UsePipes(new ValidationPipe())
   async resetPassword(@Body() dto: ResetPasswordDto) {
-    return this.authService.resetPassword(dto.token, dto.newPassword);
+    return this.authService.resetPassword(dto.email, dto.token, dto.newPassword);
   }
 
   // Google OAuth endpoints

@@ -7,32 +7,62 @@ export class EmailService {
   private transporter: nodemailer.Transporter;
 
   constructor(private readonly configService: ConfigService) {
-    this.transporter = nodemailer.createTransport({
-      host: this.configService.get('EMAIL_HOST'),
-      port: parseInt(this.configService.get('EMAIL_PORT') || '465'),
-      secure: this.configService.get('EMAIL_SECURE') === 'true', // true for 465, false for other ports
-      auth: {
-        user: this.configService.get('EMAIL_USER'),
-        pass: this.configService.get('EMAIL_PASS'),
-      },
-      tls: {
-        rejectUnauthorized: false
-      }
-    });
+    // Get email configuration from environment variables
+    const emailHost = this.configService.get('EMAIL_HOST');
+    const emailPort = parseInt(this.configService.get('EMAIL_PORT') || '465');
+    const emailSecure = this.configService.get('EMAIL_SECURE') === 'true';
+    const emailUser = this.configService.get('EMAIL_USER');
+    const emailPass = this.configService.get('EMAIL_PASS');
     
-    // Verify the connection configuration
-    this.transporter.verify((error, success) => {
-      if (error) {
-        console.error('Email transporter verification failed:', error);
-      } else {
-        console.log('Email transporter is ready to send emails');
-      }
+    console.log('Email configuration:', {
+      host: emailHost,
+      port: emailPort,
+      secure: emailSecure,
+      user: emailUser ? '***' : 'NOT_SET',
+      pass: emailPass ? '***' : 'NOT_SET'
     });
+
+    // Only create transporter if all required config is present
+    if (emailHost && emailUser && emailPass) {
+      this.transporter = nodemailer.createTransport({
+        host: emailHost,
+        port: emailPort,
+        secure: emailSecure,
+        auth: {
+          user: emailUser,
+          pass: emailPass,
+        },
+        tls: {
+          rejectUnauthorized: false
+        }
+      });
+      
+      // Verify the connection configuration
+      this.transporter.verify((error, success) => {
+        if (error) {
+          console.error('Email transporter verification failed:', error);
+        } else {
+          console.log('Email transporter is ready to send emails');
+        }
+      });
+    } else {
+      console.warn('Email configuration incomplete - email sending will be disabled');
+    }
   }
 
   async sendEmail(to: string, subject: string, html: string) {
+    // Check if transporter is initialized
+    if (!this.transporter) {
+      console.warn('Email transporter not initialized - skipping email send');
+      // Instead of throwing an error, we'll just log and return success
+      // This prevents the entire request from failing if email is not configured
+      return { messageId: 'email_not_configured' };
+    }
+    
+    const emailFrom = this.configService.get('EMAIL_FROM');
+    
     const mailOptions = {
-      from: this.configService.get('EMAIL_FROM'),
+      from: emailFrom,
       to,
       subject,
       html,
@@ -44,7 +74,8 @@ export class EmailService {
       return info;
     } catch (error) {
       console.error('Failed to send email:', error);
-      throw new Error(`Failed to send email: ${error.message}`);
+      // Log the error but don't throw it to prevent breaking the user flow
+      return { messageId: 'email_send_failed' };
     }
   }
 
@@ -104,5 +135,24 @@ export class EmailService {
     `;
 
     return this.sendEmail(to, 'Password Reset Request', html);
+  }
+
+  async sendPasswordResetOtp(to: string, name: string, otp: string) {
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h1>Password Reset</h1>
+        <p>Hello ${name},</p>
+        <p>You have requested to reset your password. Please use the following verification code to reset your password:</p>
+        <div style="background-color: #f5f5f5; padding: 15px; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; margin: 20px 0;">
+          ${otp}
+        </div>
+        <p>This code will expire in 10 minutes.</p>
+        <p>If you did not request this, please ignore this email.</p>
+        <br>
+        <p>Best regards,<br>The Beautcia Team</p>
+      </div>
+    `;
+
+    return this.sendEmail(to, 'Password Reset Verification Code', html);
   }
 }
