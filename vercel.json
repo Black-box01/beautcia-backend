@@ -2,7 +2,7 @@
   "version": 2,
   "builds": [
     {
-      "src": "src/test-vercel.ts",
+      "src": "dist/main.js",
       "use": "@vercel/node",
       "config": {
         "includeFiles": [
@@ -15,7 +15,7 @@
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "src/test-vercel.ts"
+      "dest": "dist/main.js"
     }
   ],
   "env": {
