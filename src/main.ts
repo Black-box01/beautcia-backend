@@ -12,9 +12,19 @@ async function getOrCreateApp() {
     console.log('Environment variables:', {
       VERCEL: process.env.VERCEL,
       DATABASE_URL: process.env.DATABASE_URL ? 'SET' : 'NOT SET',
+      JWT_SECRET: process.env.JWT_SECRET ? 'SET' : 'NOT SET',
       PORT: process.env.PORT,
       HOST: process.env.HOST,
     });
+    
+    // Check if required environment variables are set
+    if (!process.env.DATABASE_URL) {
+      console.error('ERROR: DATABASE_URL environment variable is not set!');
+    }
+    
+    if (!process.env.JWT_SECRET) {
+      console.warn('WARNING: JWT_SECRET environment variable is not set! Using fallback value.');
+    }
     
     const expressApp = express();
     const app = await NestFactory.create(
@@ -59,9 +69,19 @@ async function bootstrap() {
   console.log('Environment variables:', {
     VERCEL: process.env.VERCEL,
     DATABASE_URL: process.env.DATABASE_URL ? 'SET' : 'NOT SET',
+    JWT_SECRET: process.env.JWT_SECRET ? 'SET' : 'NOT SET',
     PORT: process.env.PORT,
     HOST: process.env.HOST,
   });
+  
+  // Check if required environment variables are set
+  if (!process.env.DATABASE_URL) {
+    console.error('ERROR: DATABASE_URL environment variable is not set!');
+  }
+  
+  if (!process.env.JWT_SECRET) {
+    console.warn('WARNING: JWT_SECRET environment variable is not set! Using fallback value.');
+  }
   
   const app = await NestFactory.create(AppModule);
   // Enable CORS so the Expo app (running on a different origin/device) can reach this API
