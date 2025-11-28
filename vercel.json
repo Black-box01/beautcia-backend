@@ -2,11 +2,8 @@
   "version": 2,
   "builds": [
     {
-<<<<<<< HEAD
       "src": "dist/src/main.js",
-=======
       "src": "dist/main.js",
->>>>>>> 5aab550697ed78fdd0daed284140f72b5c30cd3d
       "use": "@vercel/node",
       "config": {
         "includeFiles": [
@@ -19,11 +16,7 @@
   "routes": [
     {
       "src": "/(.*)",
-<<<<<<< HEAD
       "dest": "dist/src/main.js"
-=======
-      "dest": "dist/main.js"
->>>>>>> 5aab550697ed78fdd0daed284140f72b5c30cd3d
     }
   ],
   "env": {

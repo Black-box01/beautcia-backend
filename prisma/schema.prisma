@@ -11,10 +11,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-<<<<<<< HEAD
-=======
-  // url is configured in prisma.config.ts
->>>>>>> 5aab550697ed78fdd0daed284140f72b5c30cd3d
 }
 
 model User {
