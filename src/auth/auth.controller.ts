@@ -127,10 +127,9 @@ export class AuthController {
     const user = req.user;
     const token = await this.authService.generateJwtToken(user);
     
-    // Redirect to frontend with token
-    return res.redirect(
-      `${process.env.FRONTEND_URL}/oauth/callback?token=${token}&provider=google`,
-    );
+    // Redirect to frontend with token - ensure proper URL encoding
+    const redirectUrl = `${process.env.FRONTEND_URL}/oauth/callback?token=${encodeURIComponent(token)}&provider=google`;
+    return res.redirect(redirectUrl);
   }
 
   // Apple OAuth endpoints
@@ -146,9 +145,8 @@ export class AuthController {
     const user = req.user;
     const token = await this.authService.generateJwtToken(user);
     
-    // Redirect to frontend with token
-    return res.redirect(
-      `${process.env.FRONTEND_URL}/oauth/callback?token=${token}&provider=apple`,
-    );
+    // Redirect to frontend with token - ensure proper URL encoding
+    const redirectUrl = `${process.env.FRONTEND_URL}/oauth/callback?token=${encodeURIComponent(token)}&provider=apple`;
+    return res.redirect(redirectUrl);
   }
 }
