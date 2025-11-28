@@ -30,7 +30,7 @@ async function getOrCreateApp() {
 }
 
 // Vercel serverless function handler
-export default async function handler(req: any, res: any) {
+async function handler(req: any, res: any) {
   try {
     const app = await getOrCreateApp();
     app(req, res);
@@ -39,6 +39,9 @@ export default async function handler(req: any, res: any) {
     res.status(500).json({ error: 'Internal server error' });
   }
 }
+
+// Export the handler as default for Vercel
+export default handler;
 
 // Traditional server bootstrap for local development
 async function bootstrap() {
