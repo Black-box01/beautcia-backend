@@ -3,7 +3,6 @@
   "builds": [
     {
       "src": "dist/src/main.js",
-      "src": "dist/main.js",
       "use": "@vercel/node",
       "config": {
         "includeFiles": [
