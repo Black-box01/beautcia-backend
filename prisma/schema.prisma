@@ -5,8 +5,9 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/prisma"
+  provider   = "prisma-client"
+  output     = "../generated/prisma"
+  engineType = "client"
 }
 
 datasource db {
@@ -21,6 +22,7 @@ model User {
   name      String
   createdAt DateTime  @default(now())
   bookings  Booking[]
+  oauthProviders OAuthProvider[]
 }
 
 model Booking {
@@ -41,4 +43,21 @@ model Service {
   price      Float
   businessId String
   bookings   Booking[]
+}
+
+model OAuthProvider {
+  id          String    @id @default(cuid())
+  userId      String
+  provider    String   // 'google' or 'apple'
+  providerId  String   // ID from the provider
+  accessToken String?
+  refreshToken String?
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, provider])
+  @@index([providerId])
 }

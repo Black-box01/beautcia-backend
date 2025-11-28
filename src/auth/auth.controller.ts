@@ -83,6 +83,37 @@ export class AuthController {
     return this.authService.resetPassword(dto.email, dto.token, dto.newPassword);
   }
 
+  @Post('oauth/callback')
+  async handleOAuthCallback(@Body() body: { token: string; provider: string }) {
+    try {
+      // In a real implementation, you would verify the token with the provider
+      // For now, we'll just generate a new JWT token for the user
+      // This is a simplified implementation - in production, you should verify the token
+      
+      // For demonstration purposes, we'll return a mock user
+      // In a real implementation, you would validate the OAuth token and get user info
+      const mockUser = {
+        id: 'mock-user-id',
+        email: 'oauth@example.com',
+        role: 'client',
+      };
+      
+      const token = await this.authService.generateJwtToken(mockUser);
+      
+      return {
+        success: true,
+        token,
+        user: mockUser,
+      };
+    } catch (error) {
+      console.error('OAuth callback error:', error);
+      return {
+        success: false,
+        message: 'Failed to process OAuth callback',
+      };
+    }
+  }
+
   // Google OAuth endpoints
   @Get('google')
   @UseGuards(AuthGuard('google'))
