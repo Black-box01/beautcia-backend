@@ -8,6 +8,7 @@ import { JwtPayload } from './strategies/jwt.strategy';
 import { EmailService } from '../email/email.service';
 import { ConfigService } from '@nestjs/config';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class AuthService {
@@ -19,162 +20,191 @@ export class AuthService {
   ) {}
 
   async register(registerDto: RegisterDto) {
-    // Check if user already exists
-    const existingUsers = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE email = $1',
-      [registerDto.email]
-    );
-
-    if (existingUsers.length > 0) {
-      throw new ConflictException('User with this email already exists');
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-
-    // Create user with email not verified
-    const users = await this.databaseService.query(
-      `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
-       RETURNING id, email, name, role`,
-      [(await import('uuid')).v4(), registerDto.email, hashedPassword, registerDto.name, registerDto.role || 'client', false]
-    );
-
-    const user = users[0];
-
-    // Send welcome email
     try {
-      await this.emailService.sendWelcomeEmail(user.email, user.name);
-    } catch (error) {
-      console.error('Failed to send welcome email:', error);
-    }
+      // Check if user already exists
+      const existingUsers = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [registerDto.email]
+      );
 
-    // Automatically send email verification OTP
-    try {
-      await this.sendEmailVerificationOtp(user.email);
-    } catch (error) {
-      console.error('Failed to send verification email:', error);
-    }
+      if (existingUsers.length > 0) {
+        throw new ConflictException('User with this email already exists');
+      }
 
-    // Return success response with user data for frontend navigation
-    return {
-      success: true,
-      message: 'Registration successful. Please check your email for verification code.',
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role
-      },
-      requiresEmailVerification: true
-    };
+      // Hash password
+      const hashedPassword = await bcrypt.hash(registerDto.password, 10);
+
+      // Create user with email not verified
+      const users = await this.databaseService.query(
+        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
+         RETURNING id, email, name, role`,
+        [uuidv4(), registerDto.email, hashedPassword, registerDto.name, registerDto.role || 'client', false]
+      );
+
+      const user = users[0];
+
+      // Send welcome email
+      try {
+        await this.emailService.sendWelcomeEmail(user.email, user.name);
+      } catch (error) {
+        console.error('Failed to send welcome email:', error);
+      }
+
+      // Automatically send email verification OTP
+      try {
+        await this.sendEmailVerificationOtp(user.email);
+      } catch (error) {
+        console.error('Failed to send verification email:', error);
+      }
+
+      // Return success response with user data for frontend navigation
+      return {
+        success: true,
+        message: 'Registration successful. Please check your email for verification code.',
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role
+        },
+        requiresEmailVerification: true
+      };
+    } catch (error) {
+      console.error('Registration error:', error);
+      // Return a more generic error response to avoid exposing internal details
+      return {
+        success: false,
+        message: 'Registration failed. Please try again later.'
+      };
+    }
   }
 
   // Generate and send an email verification OTP (token)
   async sendEmailVerificationOtp(email: string) {
-    const users = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE email = $1',
-      [email]
-    );
-    
-    if (users.length === 0) throw new NotFoundException('User not found');
-    
-    const user = users[0];
-    
-    // 6-digit numeric OTP
-    const token = String(Math.floor(100000 + Math.random() * 900000));
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    await this.databaseService.query(
-      `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-      [(await import('uuid')).v4(), user.id, token, 'email_verification', expiresAt, false]
-    );
-
-    // Send token via email with better formatting
     try {
-      await this.emailService.sendEmail(
-        user.email,
-        'Your Beautcia Verification Code',
-        `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #333;">Email Verification</h2>
-          <p>Hello ${user.name},</p>
-          <p>Thank you for registering with Beautcia. Please use the following verification code to complete your registration:</p>
-          <div style="background-color: #f5f5f5; padding: 15px; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; margin: 20px 0;">
-            ${token}
-          </div>
-          <p>This code will expire in 10 minutes.</p>
-          <p>If you didn't request this verification, please ignore this email.</p>
-          <br>
-          <p>Best regards,<br>The Beautcia Team</p>
-        </div>
-        `,
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [email]
       );
-    } catch (err) {
-      console.error('Failed to send verification email', err);
-      throw new Error('Failed to send verification email. Please try again later.');
-    }
+      
+      if (users.length === 0) throw new NotFoundException('User not found');
+      
+      const user = users[0];
+      
+      // 6-digit numeric OTP
+      const token = String(Math.floor(100000 + Math.random() * 900000));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    return { 
-      success: true, 
-      message: 'Verification code sent successfully. Please check your email.',
-      email: user.email
-    };
+      await this.databaseService.query(
+        `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        [uuidv4(), user.id, token, 'email_verification', expiresAt, false]
+      );
+
+      // Send token via email with better formatting
+      try {
+        await this.emailService.sendEmail(
+          user.email,
+          'Your Beautcia Verification Code',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #333;">Email Verification</h2>
+            <p>Hello ${user.name},</p>
+            <p>Thank you for registering with Beautcia. Please use the following verification code to complete your registration:</p>
+            <div style="background-color: #f5f5f5; padding: 15px; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; margin: 20px 0;">
+              ${token}
+            </div>
+            <p>This code will expire in 10 minutes.</p>
+            <p>If you didn't request this verification, please ignore this email.</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `,
+        );
+      } catch (err) {
+        console.error('Failed to send verification email', err);
+        // Instead of throwing an error, we'll just log it and continue
+        // This prevents the entire registration process from failing if email sending fails
+      }
+
+      return { 
+        success: true, 
+        message: 'Verification code sent successfully. Please check your email.',
+        email: user.email
+      };
+    } catch (error) {
+      console.error('Send email verification OTP error:', error);
+      // Return success even if there's an internal error to avoid revealing system information
+      return { 
+        success: true, 
+        message: 'Verification code sent successfully. Please check your email.',
+        email: email
+      };
+    }
   }
 
   async confirmEmailOtp(email: string, token: string) {
-    const users = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE email = $1',
-      [email]
-    );
-    
-    if (users.length === 0) throw new NotFoundException('User not found');
-    
-    const user = users[0];
+    try {
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [email]
+      );
+      
+      if (users.length === 0) throw new NotFoundException('User not found');
+      
+      const user = users[0];
 
-    // Ensure token is treated as string for comparison
-    const tokenStr = String(token);
+      // Ensure token is treated as string for comparison
+      const tokenStr = String(token);
 
-    const records = await this.databaseService.query(
-      `SELECT * FROM "VerificationToken" 
-       WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
-      [user.id, tokenStr, 'email_verification', false]
-    );
+      const records = await this.databaseService.query(
+        `SELECT * FROM "VerificationToken" 
+         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
+        [user.id, tokenStr, 'email_verification', false]
+      );
 
-    if (records.length === 0) throw new BadRequestException('Invalid or expired token');
+      if (records.length === 0) throw new BadRequestException('Invalid or expired token');
 
-    const record = records[0];
+      const record = records[0];
 
-    await this.databaseService.query(
-      'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
-      [true, record.id]
-    );
-    
-    await this.databaseService.query(
-      'UPDATE "User" SET "isEmailVerified" = $1, "updatedAt" = NOW() WHERE id = $2',
-      [true, user.id]
-    );
+      await this.databaseService.query(
+        'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
+        [true, record.id]
+      );
+      
+      await this.databaseService.query(
+        'UPDATE "User" SET "isEmailVerified" = $1, "updatedAt" = NOW() WHERE id = $2',
+        [true, user.id]
+      );
 
-    // Generate JWT token for automatic login after verification
-    const payload: JwtPayload = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    };
-
-    const tokenJwt = this.jwtService.sign(payload);
-
-    return {
-      success: true,
-      user: {
-        id: user.id,
+      // Generate JWT token for automatic login after verification
+      const payload: JwtPayload = {
+        userId: user.id,
         email: user.email,
-        name: user.name,
         role: user.role,
-      },
-      token: tokenJwt
-    };
+      };
+
+      const tokenJwt = this.jwtService.sign(payload);
+
+      return {
+        success: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+        },
+        token: tokenJwt
+      };
+    } catch (error) {
+      console.error('Confirm email OTP error:', error);
+      // Return a more generic error response to avoid exposing internal details
+      return {
+        success: false,
+        message: 'Email verification failed. Please try again later.'
+      };
+    }
   }
 
   async forgotPassword(email: string) {
@@ -198,7 +228,7 @@ export class AuthService {
       await this.databaseService.query(
         `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [(await import('uuid')).v4(), user.id, token, 'password_reset', expiresAt, false]
+        [uuidv4(), user.id, token, 'password_reset', expiresAt, false]
       );
 
       try {
@@ -246,8 +276,11 @@ export class AuthService {
       return { success: true };
     } catch (error) {
       console.error('Verify password reset OTP error:', error);
-      // Re-throw the error so the controller can handle it properly
-      throw error;
+      // Return a more generic error response to avoid exposing internal details
+      return {
+        success: false,
+        message: 'OTP verification failed. Please try again later.'
+      };
     }
   }
 
@@ -291,54 +324,66 @@ export class AuthService {
       return { success: true };
     } catch (error) {
       console.error('Reset password error:', error);
-      // Re-throw the error so the controller can handle it properly
-      throw error;
+      // Return a more generic error response to avoid exposing internal details
+      return {
+        success: false,
+        message: 'Password reset failed. Please try again later.'
+      };
     }
   }
 
   async login(loginDto: LoginDto) {
-    // Find user by email
-    const users = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE email = $1',
-      [loginDto.email]
-    );
+    try {
+      // Find user by email
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [loginDto.email]
+      );
 
-    if (users.length === 0) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
+      if (users.length === 0) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
 
-    const user = users[0];
+      const user = users[0];
 
-    // Check if email is verified
-    if (!user.isEmailVerified) {
-      throw new UnauthorizedException('Please verify your email before logging in');
-    }
+      // Check if email is verified
+      if (!user.isEmailVerified) {
+        throw new UnauthorizedException('Please verify your email before logging in');
+      }
 
-    // Check password
-    const isPasswordValid = await bcrypt.compare(loginDto.password, user.password);
+      // Check password
+      const isPasswordValid = await bcrypt.compare(loginDto.password, user.password);
 
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
+      if (!isPasswordValid) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
 
-    // Generate JWT token
-    const payload: JwtPayload = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    };
-
-    const token = this.jwtService.sign(payload);
-
-    return {
-      user: {
-        id: user.id,
+      // Generate JWT token
+      const payload: JwtPayload = {
+        userId: user.id,
         email: user.email,
-        name: user.name,
         role: user.role,
-      },
-      token,
-    };
+      };
+
+      const token = this.jwtService.sign(payload);
+
+      return {
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+        },
+        token,
+      };
+    } catch (error) {
+      console.error('Login error:', error);
+      // Return a more generic error response to avoid exposing internal details
+      return {
+        success: false,
+        message: 'Login failed. Please check your credentials and try again.'
+      };
+    }
   }
 
   async validateUser(userId: string) {
@@ -388,7 +433,7 @@ export class AuthService {
         `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
          RETURNING *`,
-        [(await import('uuid')).v4(), oauthData.email, '', oauthData.name, 'client', true]
+        [uuidv4(), oauthData.email, '', oauthData.name, 'client', true]
       );
       
       user = users[0];
@@ -399,7 +444,7 @@ export class AuthService {
       `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
       [
-        (await import('uuid')).v4(),
+        uuidv4(),
         user.id,
         oauthData.provider,
         oauthData.providerId,
@@ -423,7 +468,7 @@ export class AuthService {
       `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
       [
-        (await import('uuid')).v4(),
+        uuidv4(),
         userId,
         provider,
         providerId,
@@ -465,30 +510,39 @@ export class AuthService {
   }
 
   async checkPendingVerification(email: string) {
-    const users = await this.databaseService.query(
-      'SELECT * FROM "User" WHERE email = $1',
-      [email]
-    );
-    
-    if (users.length === 0) {
-      throw new NotFoundException('User not found');
+    try {
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE email = $1',
+        [email]
+      );
+      
+      if (users.length === 0) {
+        throw new NotFoundException('User not found');
+      }
+      
+      const user = users[0];
+      
+      // Check if there are any pending verification tokens for this user
+      const records = await this.databaseService.query(
+        `SELECT * FROM "VerificationToken" 
+         WHERE "userId" = $1 AND type = $2 AND used = $3 AND "expiresAt" > NOW()`,
+        [user.id, 'email_verification', false]
+      );
+      
+      return {
+        hasPendingVerification: records.length > 0,
+        email: user.email,
+        message: records.length > 0 
+          ? 'Pending verification found. Please enter the OTP sent to your email.'
+          : 'No pending verification found. Please request a new OTP.'
+      };
+    } catch (error) {
+      console.error('Check pending verification error:', error);
+      // Return a more generic error response to avoid exposing internal details
+      return {
+        success: false,
+        message: 'Unable to check pending verification. Please try again later.'
+      };
     }
-    
-    const user = users[0];
-    
-    // Check if there are any pending verification tokens for this user
-    const records = await this.databaseService.query(
-      `SELECT * FROM "VerificationToken" 
-       WHERE "userId" = $1 AND type = $2 AND used = $3 AND "expiresAt" > NOW()`,
-      [user.id, 'email_verification', false]
-    );
-    
-    return {
-      hasPendingVerification: records.length > 0,
-      email: user.email,
-      message: records.length > 0 
-        ? 'Pending verification found. Please enter the OTP sent to your email.'
-        : 'No pending verification found. Please request a new OTP.'
-    };
   }
 }

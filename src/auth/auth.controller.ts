@@ -29,7 +29,16 @@ export class AuthController {
   @Post('register')
   @UsePipes(new ValidationPipe())
   async register(@Body() registerDto: RegisterDto) {
-    return this.authService.register(registerDto);
+    try {
+      return await this.authService.register(registerDto);
+    } catch (error) {
+      console.error('Register controller error:', error);
+      // Return a consistent error response
+      return {
+        success: false,
+        message: 'Registration failed. Please try again later.'
+      };
+    }
   }
 
   @Post('login')
