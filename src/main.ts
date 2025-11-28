@@ -8,6 +8,14 @@ let cachedApp: any = null;
 
 async function getOrCreateApp() {
   if (!cachedApp) {
+    console.log('Creating new NestJS app instance');
+    console.log('Environment variables:', {
+      VERCEL: process.env.VERCEL,
+      DATABASE_URL: process.env.DATABASE_URL ? 'SET' : 'NOT SET',
+      PORT: process.env.PORT,
+      HOST: process.env.HOST,
+    });
+    
     const expressApp = express();
     const app = await NestFactory.create(
       AppModule,
@@ -25,6 +33,7 @@ async function getOrCreateApp() {
     
     await app.init();
     cachedApp = expressApp;
+    console.log('NestJS app initialized successfully');
   }
   return cachedApp;
 }
@@ -32,6 +41,7 @@ async function getOrCreateApp() {
 // Vercel serverless function handler
 async function handler(req: any, res: any) {
   try {
+    console.log('Vercel handler called:', req.method, req.url);
     const app = await getOrCreateApp();
     app(req, res);
   } catch (error) {
@@ -45,6 +55,14 @@ export default handler;
 
 // Traditional server bootstrap for local development
 async function bootstrap() {
+  console.log('Starting local development server');
+  console.log('Environment variables:', {
+    VERCEL: process.env.VERCEL,
+    DATABASE_URL: process.env.DATABASE_URL ? 'SET' : 'NOT SET',
+    PORT: process.env.PORT,
+    HOST: process.env.HOST,
+  });
+  
   const app = await NestFactory.create(AppModule);
   // Enable CORS so the Expo app (running on a different origin/device) can reach this API
   app.enableCors({

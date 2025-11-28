@@ -2,20 +2,28 @@
   "version": 2,
   "builds": [
     {
-      "src": "dist/src/main.js",
+      "src": "src/main.ts",
       "use": "@vercel/node",
       "config": {
         "includeFiles": [
-          "dist/**",
           "prisma/**"
-        ]
+        ],
+        "tsconfigPath": "tsconfig.json"
       }
     }
   ],
   "routes": [
     {
+      "src": "/health",
+      "dest": "src/main.ts"
+    },
+    {
+      "src": "/",
+      "dest": "src/main.ts"
+    },
+    {
       "src": "/(.*)",
-      "dest": "dist/src/main.js"
+      "dest": "src/main.ts"
     }
   ],
   "env": {
