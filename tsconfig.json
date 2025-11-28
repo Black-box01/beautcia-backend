@@ -22,6 +22,7 @@
     "esModuleInterop": true,
     "allowJs": true,
     "types": ["node", "jest"],
-    "lib": ["ES2023"]
+    "lib": ["ES2023"],
+    "resolveJsonModule": true
   }
 }

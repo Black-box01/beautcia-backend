@@ -8,7 +8,6 @@ import { JwtPayload } from './strategies/jwt.strategy';
 import { EmailService } from '../email/email.service';
 import { ConfigService } from '@nestjs/config';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class AuthService {
@@ -31,6 +30,9 @@ export class AuthService {
         throw new ConflictException('User with this email already exists');
       }
 
+      // Generate UUID
+      const { v4: uuidv4 } = await import('uuid');
+      
       // Hash password
       const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
@@ -95,6 +97,9 @@ export class AuthService {
       // 6-digit numeric OTP
       const token = String(Math.floor(100000 + Math.random() * 900000));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      // Generate UUID
+      const { v4: uuidv4 } = await import('uuid');
 
       await this.databaseService.query(
         `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
@@ -224,6 +229,9 @@ export class AuthService {
       // 6-digit numeric OTP
       const token = String(Math.floor(100000 + Math.random() * 900000));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      // Generate UUID
+      const { v4: uuidv4 } = await import('uuid');
 
       await this.databaseService.query(
         `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
@@ -428,6 +436,9 @@ export class AuthService {
     let user = await this.findUserByEmail(oauthData.email);
     
     if (!user) {
+      // Generate UUID
+      const { v4: uuidv4 } = await import('uuid');
+      
       // Create new user
       const users = await this.databaseService.query(
         `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
@@ -438,6 +449,9 @@ export class AuthService {
       
       user = users[0];
     }
+
+    // Generate UUID
+    const { v4: uuidv4 } = await import('uuid');
 
     // Create OAuth provider record
     await this.databaseService.query(
@@ -464,6 +478,9 @@ export class AuthService {
     accessToken: string,
     refreshToken: string,
   ) {
+    // Generate UUID
+    const { v4: uuidv4 } = await import('uuid');
+
     await this.databaseService.query(
       `INSERT INTO "OAuthProvider" (id, "userId", provider, "providerId", "accessToken", "refreshToken", "expiresAt", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
