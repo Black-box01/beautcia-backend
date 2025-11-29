@@ -122,7 +122,7 @@ export class UserService {
     
     values.push(userId); // Add userId for WHERE clause
     
-    const query = `UPDATE "User" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+    const query = `UPDATE "User" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
     const users = await this.databaseService.query(query, values);
 
     if (users.length === 0) {
@@ -197,7 +197,7 @@ export class UserService {
     
     values.push(userId); // Add userId for WHERE clause
     
-    const query = `UPDATE "User" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+    const query = `UPDATE "User" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
     const users = await this.databaseService.query(query, values);
 
     if (users.length === 0) {
@@ -384,7 +384,7 @@ export class UserService {
     
     values.push(businessId); // Add businessId for WHERE clause
     
-    const query = `UPDATE "Business" SET ${fields.join(', ')}, updatedAt = NOW() WHERE id = $${index} RETURNING *`;
+    const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
     const businesses = await this.databaseService.query(query, values);
 
     if (businesses.length === 0) {
@@ -407,7 +407,7 @@ export class UserService {
     }
     
     // Update the user's push token
-    const query = `UPDATE "User" SET "pushToken" = $1, updatedAt = NOW() WHERE id = $2 RETURNING *`;
+    const query = `UPDATE "User" SET "pushToken" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *`;
     const users = await this.databaseService.query(query, [pushToken, userId]);
 
     if (users.length === 0) {
