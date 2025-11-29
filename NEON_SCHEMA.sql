@@ -40,6 +40,7 @@ CREATE TABLE "Business" (
     "profileImageUrl" TEXT, -- Add profile image URL field
     "serviceLocation" TEXT, -- Add service location field
     "serviceAreas" TEXT, -- Add service areas field
+    "serviceArea" INTEGER DEFAULT 15, -- Add service area field
     "idType" TEXT, -- Add ID type field
     "idFrontUrl" TEXT, -- Add ID front URL field
     "idBackUrl" TEXT, -- Add ID back URL field

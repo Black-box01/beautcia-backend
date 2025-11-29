@@ -57,7 +57,7 @@ export class BusinessService {
           ownerId: business.ownerId,
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
-          serviceAreas: business.serviceAreas,
+          serviceArea: business.serviceArea,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -66,12 +66,9 @@ export class BusinessService {
           accountName: business.accountName,
           accountNumber: business.accountNumber,
           bankName: business.bankName,
-          city: business.city,
-          state: business.state,
-          zipCode: business.zipCode,
-          galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
           owner: {
             id: business.ownerId,
+            
             role: 'business'
           },
           services,
@@ -135,6 +132,7 @@ export class BusinessService {
       state: business.state,
       zipCode: business.zipCode,
       serviceAreas: business.serviceAreas,
+      serviceArea: business.serviceArea,
       galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
       owner: {
         id: business.ownerId,
@@ -220,6 +218,7 @@ export class BusinessService {
       profileImageUrl: business.profileImageUrl,
       serviceLocation: business.serviceLocation,
       serviceAreas: business.serviceAreas,
+      serviceArea: business.serviceArea,
       idType: business.idType,
       idFrontUrl: business.idFrontUrl,
       idBackUrl: business.idBackUrl,
@@ -334,6 +333,7 @@ export class BusinessService {
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
           serviceAreas: business.serviceAreas,
+          serviceArea: business.serviceArea,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -449,6 +449,7 @@ export class BusinessService {
           ownerId: business.ownerId,
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
+          serviceArea: business.serviceArea,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -530,6 +531,7 @@ export class BusinessService {
           ownerId: business.ownerId,
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
+          serviceArea: business.serviceArea,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -612,6 +614,7 @@ export class BusinessService {
           ownerId: business.ownerId,
           profileImageUrl: business.profileImageUrl,
           serviceLocation: business.serviceLocation,
+          serviceArea: business.serviceArea,
           idType: business.idType,
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
@@ -692,6 +695,7 @@ export class BusinessService {
   async updateBusinessProfile(businessId: string, profileData: {
     serviceLocation?: string;
     serviceAreas?: string;
+    serviceArea?: number;
     idType?: string;
     workDays?: string;
     workHours?: any;
@@ -717,6 +721,12 @@ export class BusinessService {
     if (profileData.serviceAreas !== undefined) {
       fields.push(`"serviceAreas" = $${valueIndex}`);
       values.push(profileData.serviceAreas);
+      valueIndex++;
+    }
+
+    if (profileData.serviceArea !== undefined) {
+      fields.push(`"serviceArea" = $${valueIndex}`);
+      values.push(profileData.serviceArea);
       valueIndex++;
     }
 
