@@ -178,6 +178,20 @@ CREATE TABLE "Session" (
     FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE CASCADE
 );
 
+-- Withdrawals table (for business withdrawal requests)
+CREATE TABLE "Withdrawal" (
+    id TEXT PRIMARY KEY DEFAULT 'withdrawal_' || uuid_generate_v4(),
+    "businessId" TEXT NOT NULL,
+    amount FLOAT NOT NULL,
+    status TEXT DEFAULT 'pending', -- 'pending', 'approved', 'declined'
+    "accountName" TEXT NOT NULL,
+    "accountNumber" TEXT NOT NULL,
+    "bankName" TEXT NOT NULL,
+    "createdAt" TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    "updatedAt" TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    FOREIGN KEY ("businessId") REFERENCES "Business"(id) ON DELETE CASCADE
+);
+
 -- Indexes for better performance
 CREATE INDEX idx_booking_client ON "Booking"("clientId");
 CREATE INDEX idx_booking_service ON "Booking"("serviceId");
@@ -193,6 +207,11 @@ CREATE INDEX idx_session_token ON "Session"(token);
 CREATE INDEX idx_session_user ON "Session"("userId");
 CREATE INDEX idx_oauth_provider ON "OAuthProvider"("providerId");
 CREATE INDEX idx_oauth_user ON "OAuthProvider"("userId");
+
+-- Indexes for Withdrawal table
+CREATE INDEX idx_withdrawal_business ON "Withdrawal"("businessId");
+CREATE INDEX idx_withdrawal_status ON "Withdrawal"(status);
+CREATE INDEX idx_withdrawal_created_at ON "Withdrawal"("createdAt");
 
 -- Function to update the updatedAt timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -211,6 +230,8 @@ BEGIN
         NEW."updatedAt" = NOW();
     ELSIF TG_TABLE_NAME = 'OAuthProvider' THEN
         NEW."updatedAt" = NOW();
+    ELSIF TG_TABLE_NAME = 'Withdrawal' THEN
+        NEW."updatedAt" = NOW();
     END IF;
     RETURN NEW;
 END;
@@ -223,3 +244,4 @@ CREATE TRIGGER update_staff_updated_at BEFORE UPDATE ON "Staff" FOR EACH ROW EXE
 CREATE TRIGGER update_service_updated_at BEFORE UPDATE ON "Service" FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_booking_updated_at BEFORE UPDATE ON "Booking" FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_oauth_provider_updated_at BEFORE UPDATE ON "OAuthProvider" FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_withdrawal_updated_at BEFORE UPDATE ON "Withdrawal" FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

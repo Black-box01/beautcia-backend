@@ -1,63 +1,157 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
-generator client {
-  provider   = "prisma-client"
-  output     = "../generated/prisma"
-  engineType = "client"
-}
-
-datasource db {
-  provider = "postgresql"
-}
-
 model User {
-  id        String    @id @default(cuid())
-  email     String    @unique
-  password  String
-  role      String    @default("client") // "client" or "business"
-  name      String
-  createdAt DateTime  @default(now())
-  bookings  Booking[]
+  id             String          @id @default(cuid())
+  email          String          @unique
+  password       String
+  role           String          @default("client") // "client" or "business"
+  name           String
+  createdAt      DateTime        @default(now())
+  bookings       Booking[]
   oauthProviders OAuthProvider[]
+  staff          Staff? // Reverse relation for Staff.user
+  ownedBusiness  Business? // Reverse relation for Business.owner
+  reviews        Review[] // Reverse relation for Review.client
 }
 
 model Booking {
-  id        String   @id @default(cuid())
-  userId    String
-  serviceId String
-  date      DateTime
-  status    String   @default("pending")
+  id         String   @id @default(cuid())
+  date       DateTime
+  status     String   @default("pending")
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  clientId   String
+  serviceId  String
+  businessId String
+  staffId    String?
 
-  user    User    @relation(fields: [userId], references: [id])
-  service Service @relation(fields: [serviceId], references: [id])
+  user     User     @relation(fields: [clientId], references: [id])
+  service  Service  @relation(fields: [serviceId], references: [id])
+  business Business @relation(fields: [businessId], references: [id])
+  staff    Staff?   @relation(fields: [staffId], references: [id])
 }
 
 model Service {
-  id         String    @id @default(cuid())
-  name       String
-  category   String
-  price      Float
-  businessId String
-  bookings   Booking[]
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  category    String
+  price       Float
+  duration    Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  businessId  String
+  bookings    Booking[]
+  reviews     Review[]
+
+  business Business @relation(fields: [businessId], references: [id])
 }
 
 model OAuthProvider {
-  id          String    @id @default(cuid())
-  userId      String
-  provider    String   // 'google' or 'apple'
-  providerId  String   // ID from the provider
-  accessToken String?
+  id           String    @id @default(cuid())
+  userId       String
+  provider     String // 'google' or 'apple'
+  providerId   String // ID from the provider
+  accessToken  String?
   refreshToken String?
-  expiresAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  user        User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id])
 
   @@unique([userId, provider])
   @@index([providerId])
+}
+
+model Withdrawal {
+  id            String   @id @default(cuid())
+  businessId    String
+  amount        Float
+  status        String   @default("pending") // "pending", "approved", "declined"
+  accountName   String
+  accountNumber String
+  bankName      String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id])
+}
+
+model Staff {
+  id              String   @id @default(cuid())
+  name            String
+  title           String?
+  specialization  String?
+  experience      String?
+  rating          Float    @default(0)
+  reviewCount     Int      @default(0)
+  isAvailable     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  businessId      String
+  userId          String?
+  profileImageUrl String?
+
+  business     Business  @relation(fields: [businessId], references: [id])
+  user         User?     @relation(fields: [userId], references: [id])
+  staffReviews Review[] // Changed from reviews to staffReviews to avoid conflict
+  bookings     Booking[]
+
+  @@unique([userId])
+}
+
+model Business {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  address         String?
+  city            String?
+  state           String?
+  zipCode         String?
+  phone           String?
+  email           String?
+  website         String?
+  openingHours    String?
+  location        String?
+  rating          Float    @default(0)
+  reviewCount     Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  ownerId         String   @unique // Added @unique for one-to-one relation
+  profileImageUrl String?
+  serviceLocation String?
+  serviceAreas    String?
+  idType          String?
+  idFrontUrl      String?
+  idBackUrl       String?
+  workDays        String?
+  workHours       String?
+  accountName     String?
+  accountNumber   String?
+  bankName        String?
+  galleryImages   String?
+
+  owner           User         @relation(fields: [ownerId], references: [id])
+  services        Service[]
+  staff           Staff[]
+  businessReviews Review[] // Changed from reviews to businessReviews to avoid conflict
+  bookings        Booking[]
+  withdrawals     Withdrawal[]
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  rating     Int
+  comment    String?
+  timestamp  DateTime @default(now())
+  clientId   String
+  businessId String
+  serviceId  String?
+
+  client        User     @relation(fields: [clientId], references: [id])
+  business      Business @relation(fields: [businessId], references: [id])
+  service       Service? @relation(fields: [serviceId], references: [id])
+  reviewedStaff Staff?   @relation(fields: [staffId], references: [id]) // New relation for staff reviews
+
+  staffId String? // Foreign key for staff reviews
 }

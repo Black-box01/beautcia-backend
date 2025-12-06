@@ -17,6 +17,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
 // Changed from './notifications/notifications.module' to use index-based import
 import { NotificationsModule } from './notifications';
 import { HealthController } from './health.controller';
+import { WithdrawalModule } from './withdrawals/withdrawal.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { HealthController } from './health.controller';
     ImagesModule,
     CloudinaryModule,
     NotificationsModule,
+    WithdrawalModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

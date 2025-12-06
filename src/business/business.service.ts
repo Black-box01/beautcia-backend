@@ -924,4 +924,16 @@ export class BusinessService {
       // Don't throw error as we still want to remove the image from our database
     }
   }
+
+  /**
+   * Get all withdrawals for a business
+   */
+  async getBusinessWithdrawals(businessId: string) {
+    const withdrawals = await this.databaseService.query(
+      'SELECT * FROM "Withdrawal" WHERE "businessId" = $1 ORDER BY "createdAt" DESC',
+      [businessId]
+    );
+
+    return withdrawals;
+  }
 }
