@@ -693,6 +693,16 @@ export class BusinessService {
   }
 
   async updateBusinessProfile(businessId: string, profileData: {
+    name?: string;
+    description?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+    phone?: string;
+    email?: string;
+    website?: string;
+    location?: string;
     serviceLocation?: string;
     serviceAreas?: string;
     serviceArea?: number;
@@ -703,15 +713,73 @@ export class BusinessService {
     accountNumber?: string;
     bankName?: string;
     galleryImages?: string[]; // Add gallery images field
-    city?: string;
-    state?: string;
-    zipCode?: string;
+    profileImageUrl?: string;
   }) {
     const fields: string[] = [];
     const values: any[] = [];
     let valueIndex = 1;
 
     // Build dynamic update query
+    if (profileData.name !== undefined) {
+      fields.push(`"name" = $${valueIndex}`);
+      values.push(profileData.name);
+      valueIndex++;
+    }
+    
+    if (profileData.description !== undefined) {
+      fields.push(`"description" = $${valueIndex}`);
+      values.push(profileData.description);
+      valueIndex++;
+    }
+    
+    if (profileData.address !== undefined) {
+      fields.push(`"address" = $${valueIndex}`);
+      values.push(profileData.address);
+      valueIndex++;
+    }
+    
+    if (profileData.city !== undefined) {
+      fields.push(`"city" = $${valueIndex}`);
+      values.push(profileData.city);
+      valueIndex++;
+    }
+    
+    if (profileData.state !== undefined) {
+      fields.push(`"state" = $${valueIndex}`);
+      values.push(profileData.state);
+      valueIndex++;
+    }
+    
+    if (profileData.zipCode !== undefined) {
+      fields.push(`"zipCode" = $${valueIndex}`);
+      values.push(profileData.zipCode);
+      valueIndex++;
+    }
+    
+    if (profileData.phone !== undefined) {
+      fields.push(`"phone" = $${valueIndex}`);
+      values.push(profileData.phone);
+      valueIndex++;
+    }
+    
+    if (profileData.email !== undefined) {
+      fields.push(`"email" = $${valueIndex}`);
+      values.push(profileData.email);
+      valueIndex++;
+    }
+    
+    if (profileData.website !== undefined) {
+      fields.push(`"website" = $${valueIndex}`);
+      values.push(profileData.website);
+      valueIndex++;
+    }
+    
+    if (profileData.location !== undefined) {
+      fields.push(`"location" = $${valueIndex}`);
+      values.push(profileData.location);
+      valueIndex++;
+    }
+    
     if (profileData.serviceLocation !== undefined) {
       fields.push(`"serviceLocation" = $${valueIndex}`);
       values.push(profileData.serviceLocation);
@@ -727,12 +795,6 @@ export class BusinessService {
     if (profileData.serviceArea !== undefined) {
       fields.push(`"serviceArea" = $${valueIndex}`);
       values.push(profileData.serviceArea);
-      valueIndex++;
-    }
-
-    if (profileData.city !== undefined) {
-      fields.push(`"city" = $${valueIndex}`);
-      values.push(profileData.city);
       valueIndex++;
     }
 
@@ -757,6 +819,12 @@ export class BusinessService {
     if (profileData.workDays !== undefined) {
       fields.push(`"workDays" = $${valueIndex}`);
       values.push(profileData.workDays);
+      valueIndex++;
+    }
+    
+    if (profileData.profileImageUrl !== undefined) {
+      fields.push(`"profileImageUrl" = $${valueIndex}`);
+      values.push(profileData.profileImageUrl);
       valueIndex++;
     }
 

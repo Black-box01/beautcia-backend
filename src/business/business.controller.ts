@@ -93,10 +93,27 @@ export class BusinessController {
   async updateBusinessProfile(
     @Param('id') id: string,
     @Body() profileData: {
+      name?: string;
+      description?: string;
+      address?: string;
+      city?: string;
+      state?: string;
+      zipCode?: string;
+      phone?: string;
+      email?: string;
+      website?: string;
+      location?: string;
       serviceLocation?: string;
+      serviceAreas?: string;
+      serviceArea?: number;
       idType?: string;
       workDays?: string;
       workHours?: any;
+      accountName?: string;
+      accountNumber?: string;
+      bankName?: string;
+      galleryImages?: string[];
+      profileImageUrl?: string;
     }
   ) {
     return this.businessService.updateBusinessProfile(id, profileData);
