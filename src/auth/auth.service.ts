@@ -562,4 +562,13 @@ export class AuthService {
       };
     }
   }
+
+  async decodeToken(token: string) {
+    try {
+      return this.jwtService.verify(token);
+    } catch (error) {
+      console.error('Error decoding token:', error);
+      throw error;
+    }
+  }
 }

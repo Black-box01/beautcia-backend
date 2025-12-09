@@ -83,6 +83,47 @@ export class AuthController {
     return this.authService.resetPassword(dto.email, dto.token, dto.newPassword);
   }
 
+  @Get('oauth/callback')
+  async handleOAuthCallbackGet(@Req() req, @Res() res) {
+    try {
+      // This endpoint handles OAuth callbacks from providers
+      // It receives token and provider as query parameters and redirects to the frontend
+      const { token, provider } = req.query;
+
+      if (!token || !provider) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing token or provider',
+        });
+      }
+      
+      // Decode the JWT token to get user role
+      let userRole = 'client';
+      try {
+        // Use the AuthService to decode the token
+        const decodedToken = await this.authService.decodeToken(token as string);
+        userRole = decodedToken?.role || 'client';
+      } catch (error) {
+        console.error('Error decoding JWT token:', error);
+        // If we can't decode the token, default to client role
+        userRole = 'client';
+      }
+      
+      // Redirect to appropriate home screen based on user role
+      const frontendUrl = process.env.FRONTEND_URL || 'beautcia://';
+      const redirectParam = userRole === 'business' ? '/business' : '/client';
+      const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token as string)}&provider=${encodeURIComponent(provider as string)}&redirect=${redirectParam}`;
+      
+      return res.redirect(redirectUrl);
+    } catch (error) {
+      console.error('OAuth callback GET error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to process OAuth callback',
+      });
+    }
+  }
+
   @Post('oauth/callback')
   async handleOAuthCallback(@Body() body: { token: string; provider: string }) {
     try {
@@ -127,8 +168,11 @@ export class AuthController {
     const user = req.user;
     const token = await this.authService.generateJwtToken(user);
     
-    // Redirect to frontend with token - ensure proper URL encoding
-    const redirectUrl = `${process.env.FRONTEND_URL}/oauth/callback?token=${encodeURIComponent(token)}&provider=google`;
+    // Redirect to frontend with token and include user role for proper redirection
+    const frontendUrl = process.env.FRONTEND_URL || 'beautcia://';
+    const redirectParam = user.role === 'business' ? '/business' : '/client';
+    const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token)}&provider=google&redirect=${redirectParam}`;
+    
     return res.redirect(redirectUrl);
   }
 
@@ -145,8 +189,11 @@ export class AuthController {
     const user = req.user;
     const token = await this.authService.generateJwtToken(user);
     
-    // Redirect to frontend with token - ensure proper URL encoding
-    const redirectUrl = `${process.env.FRONTEND_URL}/oauth/callback?token=${encodeURIComponent(token)}&provider=apple`;
+    // Redirect to frontend with token and include user role for proper redirection
+    const frontendUrl = process.env.FRONTEND_URL || 'beautcia://';
+    const redirectParam = user.role === 'business' ? '/business' : '/client';
+    const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token)}&provider=apple&redirect=${redirectParam}`;
+    
     return res.redirect(redirectUrl);
   }
 }
