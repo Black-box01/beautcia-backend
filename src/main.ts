@@ -1,7 +1,8 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ExpressAdapter } from '@nestjs/platform-express';
+import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
+import { join } from 'path';
 
 // Create a cached instance of the NestJS app for Vercel
 let cachedApp: any = null;
@@ -27,7 +28,11 @@ async function getOrCreateApp() {
     }
     
     const expressApp = express();
-    const app = await NestFactory.create(
+    
+    // Serve static files from the public directory
+    expressApp.use(express.static(join(__dirname, 'public')));
+    
+    const app = await NestFactory.create<NestExpressApplication>(
       AppModule,
       new ExpressAdapter(expressApp),
     );
@@ -83,7 +88,7 @@ async function bootstrap() {
     console.warn('WARNING: JWT_SECRET environment variable is not set! Using fallback value.');
   }
   
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Enable CORS so the Expo app (running on a different origin/device) can reach this API
   app.enableCors({
     origin: true,
@@ -92,6 +97,9 @@ async function bootstrap() {
 
   // Enable shutdown hooks for scheduled tasks
   app.enableShutdownHooks();
+
+  // Serve static files from the public directory
+  app.useStaticAssets(join(__dirname, 'public'));
 
   const port = process.env.PORT ?? 3001;
   // Bind to 0.0.0.0 so devices on the same LAN can reach the server (required for Expo Go on a physical device)

@@ -18,6 +18,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { NotificationsModule } from './notifications';
 import { HealthController } from './health.controller';
 import { WithdrawalModule } from './withdrawals/withdrawal.module';
+import { RedirectModule } from './redirect/redirect.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { WithdrawalModule } from './withdrawals/withdrawal.module';
     CloudinaryModule,
     NotificationsModule,
     WithdrawalModule,
+    RedirectModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
