@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { WithdrawalService } from './withdrawal.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { BusinessOwnerGuard } from '../auth/guards/business-owner.guard';
 
 @Controller('withdrawals')
 @UseGuards(JwtAuthGuard)
@@ -20,6 +21,7 @@ export class WithdrawalController {
   constructor(private readonly withdrawalService: WithdrawalService) {}
 
   @Post('request/:businessId')
+  @UseGuards(BusinessOwnerGuard)
   async createWithdrawal(
     @Param('businessId') businessId: string,
     @Body() withdrawalData: {
@@ -32,29 +34,19 @@ export class WithdrawalController {
   ) {
     this.logger.log(`Creating withdrawal request for business ${businessId}`);
     this.logger.log(`User data: ${JSON.stringify(req.user)}`);
+    this.logger.log(`Withdrawal data: ${JSON.stringify(withdrawalData)}`);
     
-    // Validate that the business belongs to the authenticated user
-    if (req.user.businessId !== businessId) {
-      this.logger.warn(`Unauthorized withdrawal request. User businessId: ${req.user.businessId}, Requested businessId: ${businessId}`);
-      throw new UnauthorizedException('You are not authorized to create a withdrawal for this business');
-    }
-
     this.logger.log(`Authorized withdrawal request for business ${businessId}`);
     return this.withdrawalService.createWithdrawal(businessId, withdrawalData);
   }
 
   @Get('business/:businessId')
+  @UseGuards(BusinessOwnerGuard)
   async getBusinessWithdrawals(
     @Param('businessId') businessId: string,
     @Request() req,
   ) {
     this.logger.log(`Getting withdrawals for business ${businessId}`);
-    
-    // Validate that the business belongs to the authenticated user
-    if (req.user.businessId !== businessId && !req.user.isAdmin) {
-      this.logger.warn(`Unauthorized access to withdrawals. User businessId: ${req.user.businessId}, isAdmin: ${req.user.isAdmin}`);
-      throw new UnauthorizedException('You are not authorized to view withdrawals for this business');
-    }
     
     this.logger.log(`Authorized access to withdrawals for business ${businessId}`);
     return this.withdrawalService.getBusinessWithdrawals(businessId);
