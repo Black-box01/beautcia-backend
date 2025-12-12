@@ -3,6 +3,7 @@ import {
   Get,
   Put,
   Post,
+  Delete,
   Body,
   UseGuards,
   Request,
@@ -134,5 +135,19 @@ export class UserController {
     }
     
     return this.userService.savePushToken(req.user.userId, pushToken);
+  }
+
+  // New endpoint for deleting user account
+  @Delete('profile')
+  async deleteAccount(@Request() req) {
+    try {
+      const result = await this.userService.deleteAccount(req.user.userId);
+      return result;
+    } catch (error) {
+      throw new HttpException(
+        error.message || 'Failed to delete account',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 }

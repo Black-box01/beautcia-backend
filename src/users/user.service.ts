@@ -430,4 +430,61 @@ export class UserService {
       user: users[0]
     };
   }
+
+  // New method to delete a user account
+  async deleteAccount(userId: string) {
+    // Validate that userId is a valid UUID
+    if (!userId || typeof userId !== 'string' || userId.length === 0) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
+    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!userIdRegex.test(userId)) {
+      throw new Error('userId must be a valid UUID');
+    }
+    
+    try {
+      // First, delete related business data if exists
+      await this.databaseService.query(
+        'DELETE FROM "Business" WHERE "ownerId" = $1',
+        [userId]
+      );
+      
+      // Delete related staff data if exists
+      await this.databaseService.query(
+        'DELETE FROM "Staff" WHERE "userId" = $1',
+        [userId]
+      );
+      
+      // Delete related verification tokens
+      await this.databaseService.query(
+        'DELETE FROM "VerificationToken" WHERE "userId" = $1',
+        [userId]
+      );
+      
+      // Delete related appointments
+      await this.databaseService.query(
+        'DELETE FROM "Appointment" WHERE "clientId" = $1 OR "businessId" IN (SELECT id FROM "Business" WHERE "ownerId" = $1)',
+        [userId]
+      );
+      
+      // Finally, delete the user account
+      const users = await this.databaseService.query(
+        'DELETE FROM "User" WHERE id = $1 RETURNING *',
+        [userId]
+      );
+
+      if (users.length === 0) {
+        throw new NotFoundException('User not found');
+      }
+
+      return {
+        success: true,
+        message: 'Account deleted successfully'
+      };
+    } catch (error) {
+      console.error('Error deleting user account:', error);
+      throw new Error('Failed to delete account. Please try again later.');
+    }
+  }
 }
