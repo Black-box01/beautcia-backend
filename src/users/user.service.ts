@@ -234,53 +234,63 @@ export class UserService {
     let index = 2; // Start from 2 since ownerId is already $1
     
     if (data.businessName !== undefined) {
-      fields.push(`name = $${index++}`);
+      fields.push(`name`);
       values.push(data.businessName);
+      index++;
     }
     
     if (data.description !== undefined) {
-      fields.push(`description = $${index++}`);
+      fields.push(`description`);
       values.push(data.description);
+      index++;
     }
     
     if (data.address !== undefined) {
-      fields.push(`address = $${index++}`);
+      fields.push(`address`);
       values.push(data.address);
+      index++;
     }
     
     if (data.phone !== undefined) {
-      fields.push(`"phoneNumber" = $${index++}`);
+      fields.push(`"phoneNumber"`);
       values.push(data.phone);
+      index++;
     }
     
     if (data.businessEmail !== undefined) {
-      fields.push(`email = $${index++}`);
+      fields.push(`email`);
       values.push(data.businessEmail);
+      index++;
     }
     
     if (data.website !== undefined) {
-      fields.push(`website = $${index++}`);
+      fields.push(`website`);
       values.push(data.website);
+      index++;
     }
     
     if (data.profileImageUrl !== undefined) {
-      fields.push(`"profileImageUrl" = $${index++}`);
+      fields.push(`"profileImageUrl"`);
       values.push(data.profileImageUrl);
+      index++;
     }
     
     if (data.bankName !== undefined) {
-      fields.push(`"bankName" = $${index++}`);
+      fields.push(`"bankName"`);
       values.push(data.bankName);
+      index++;
     }
     
     if (data.accountNumber !== undefined) {
-      fields.push(`"accountNumber" = $${index++}`);
+      fields.push(`"accountNumber"`);
       values.push(data.accountNumber);
+      index++;
     }
     
     if (data.accountName !== undefined) {
-      fields.push(`"accountName" = $${index++}`);
+      fields.push(`"accountName"`);
       values.push(data.accountName);
+      index++;
     }
     
     // Add latitude and longitude if provided (assuming these are in location field)

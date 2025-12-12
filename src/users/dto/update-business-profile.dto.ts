@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsEmail, MinLength, IsUrl, IsPhoneNumber } from 'class-validator';
+import { IsOptional, IsString, IsEmail, MinLength, IsUrl } from 'class-validator';
 
 export class UpdateBusinessProfileDto {
   @IsOptional()
@@ -15,7 +15,7 @@ export class UpdateBusinessProfileDto {
   address?: string;
 
   @IsOptional()
-  @IsPhoneNumber()
+  @IsString()
   phone?: string;
 
   @IsOptional()
