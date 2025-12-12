@@ -356,7 +356,7 @@ export class AuthService {
 
       // Check if email is verified
       if (!user.isEmailVerified) {
-        throw new UnauthorizedException('Please verify your email before logging in');
+        throw new UnauthorizedException('Please verify your email before logging in. Check your email for the verification code.');
       }
 
       // Check password
@@ -386,11 +386,12 @@ export class AuthService {
       };
     } catch (error) {
       console.error('Login error:', error);
+      if (error instanceof UnauthorizedException) {
+        // Re-throw UnauthorizedException as-is to preserve the specific message
+        throw error;
+      }
       // Return a more generic error response to avoid exposing internal details
-      return {
-        success: false,
-        message: 'Login failed. Please check your credentials and try again.'
-      };
+      throw new UnauthorizedException('Login failed. Please check your credentials and try again.');
     }
   }
 
