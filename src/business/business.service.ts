@@ -2,6 +2,11 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
+// Define the type for Cloudinary upload result
+type CloudinaryUploadResult = {
+  url: string;
+  public_id: string;
+};
 @Injectable()
 export class BusinessService {
   constructor(
@@ -947,7 +952,7 @@ export class BusinessService {
     }
   }
 
-  async uploadIdImages(businessId: string, idType: string, frontImage: any, backImage: any) {
+  async uploadIdImages(businessId: string, idType: string, frontImage: any, backImage: any, facialImage?: any) {
     // Validate that businessId is a valid UUID
     if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
       throw new Error('businessId must be a valid UUID');
@@ -960,18 +965,27 @@ export class BusinessService {
     }
     
     // Upload front image to Cloudinary
-    const frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
+    const frontUploadResult: CloudinaryUploadResult = await this.cloudinaryService.uploadImage(frontImage);
     
     // Upload back image to Cloudinary
-    const backUploadResult = await this.cloudinaryService.uploadImage(backImage);
+    const backUploadResult: CloudinaryUploadResult = await this.cloudinaryService.uploadImage(backImage);
     
+    // Upload facial verification image to Cloudinary if provided
+    let facialUploadResult: CloudinaryUploadResult | null = null;    if (facialImage) {
+      facialUploadResult = await this.cloudinaryService.uploadImage(facialImage);
+    }    
     // Update business record with image URLs and ID type
     const updatedBusinesses = await this.databaseService.query(
-      'UPDATE "Business" SET "idType" = $1, "idFrontUrl" = $2, "idBackUrl" = $3, "updatedAt" = NOW() WHERE id = $4 RETURNING *',
-      [idType, frontUploadResult.url, backUploadResult.url, businessId]
+      'UPDATE "Business" SET "idType" = $1, "idFrontUrl" = $2, "idBackUrl" = $3, "facialVerificationUrl" = $4, "updatedAt" = NOW() WHERE id = $5 RETURNING *',
+      [idType, frontUploadResult.url, backUploadResult.url, facialUploadResult ? facialUploadResult.url : null, businessId]
     );
     
-    return updatedBusinesses[0];
+    return {
+      ...updatedBusinesses[0],
+      idFrontUrl: frontUploadResult.url,
+      idBackUrl: backUploadResult.url,
+      facialVerificationUrl: facialUploadResult ? facialUploadResult.url : null
+    };
   }
 
   async uploadGalleryImage(image: any) {

@@ -97,12 +97,14 @@ export class AuthController {
         });
       }
       
-      // Decode the JWT token to get user role
+      // Decode the JWT token to get user role and email
       let userRole = 'client';
+      let userEmail = '';
       try {
         // Use the AuthService to decode the token
         const decodedToken = await this.authService.decodeToken(token as string);
         userRole = decodedToken?.role || 'client';
+        userEmail = decodedToken?.email || '';
       } catch (error) {
         console.error('Error decoding JWT token:', error);
         // If we can't decode the token, default to client role
@@ -112,7 +114,7 @@ export class AuthController {
       // Redirect to appropriate home screen based on user role
       const frontendUrl = process.env.FRONTEND_URL || 'beautcia://';
       const redirectParam = userRole === 'business' ? '/business' : '/client';
-      const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token as string)}&provider=${encodeURIComponent(provider as string)}&redirect=${redirectParam}`;
+      const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token as string)}&provider=${encodeURIComponent(provider as string)}&redirect=${redirectParam}&email=${encodeURIComponent(userEmail)}`;
       
       return res.redirect(redirectUrl);
     } catch (error) {
@@ -171,7 +173,7 @@ export class AuthController {
     // Redirect to frontend with token and include user role for proper redirection
     const frontendUrl = process.env.FRONTEND_URL || 'beautcia://';
     const redirectParam = user.role === 'business' ? '/business' : '/client';
-    const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token)}&provider=google&redirect=${redirectParam}`;
+    const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token)}&provider=google&redirect=${redirectParam}&email=${encodeURIComponent(user.email)}`;
     
     return res.redirect(redirectUrl);
   }
@@ -192,7 +194,7 @@ export class AuthController {
     // Redirect to frontend with token and include user role for proper redirection
     const frontendUrl = process.env.FRONTEND_URL || 'beautcia://';
     const redirectParam = user.role === 'business' ? '/business' : '/client';
-    const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token)}&provider=apple&redirect=${redirectParam}`;
+    const redirectUrl = `${frontendUrl}/oauth/callback?token=${encodeURIComponent(token)}&provider=apple&redirect=${redirectParam}&email=${encodeURIComponent(user.email)}`;
     
     return res.redirect(redirectUrl);
   }

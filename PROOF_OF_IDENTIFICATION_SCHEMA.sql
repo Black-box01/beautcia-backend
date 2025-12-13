@@ -1,36 +1,17 @@
--- SQL script to verify proof of identification schema
--- Check if the required columns exist in the Business table
+-- SQL Migration Script for Adding Facial Photo Verification to Business Profile
+-- This script adds a new column to store the facial verification photo URL for business owners
 
--- 1. Check if idType column exists
-SELECT column_name, data_type, is_nullable
-FROM information_schema.columns 
-WHERE table_name = 'Business' AND column_name = 'idType';
+-- Add the facial verification photo URL column to the Business table
+ALTER TABLE "Business" 
+ADD COLUMN IF NOT EXISTS "facialVerificationUrl" TEXT;
 
--- 2. Check if idFrontUrl column exists
-SELECT column_name, data_type, is_nullable
-FROM information_schema.columns 
-WHERE table_name = 'Business' AND column_name = 'idFrontUrl';
+-- Add a comment to document the purpose of the new column
+COMMENT ON COLUMN "Business"."facialVerificationUrl" IS 'URL for the facial verification photo of the business owner for identity confirmation';
 
--- 3. Check if idBackUrl column exists
-SELECT column_name, data_type, is_nullable
-FROM information_schema.columns 
-WHERE table_name = 'Business' AND column_name = 'idBackUrl';
+-- Optional: Create an index on the new column for faster lookups if needed
+-- CREATE INDEX IF NOT EXISTS idx_business_facial_verification ON "Business"("facialVerificationUrl");
 
--- 4. Check current values of proof of identification fields for all businesses
-SELECT id, name, "idType", "idFrontUrl", "idBackUrl" FROM "Business" LIMIT 5;
-
--- 5. Example of how to update a business with proof of identification
--- UPDATE "Business" 
--- SET "idType" = 'Passport', 
---     "idFrontUrl" = 'https://res.cloudinary.com/your-cloud-name/image/upload/front_id.jpg',
---     "idBackUrl" = 'https://res.cloudinary.com/your-cloud-name/image/upload/back_id.jpg',
---     "updatedAt" = NOW()
--- WHERE id = 'business-id'
--- RETURNING *;
-
--- 6. Verify the changes
-SELECT column_name, data_type, is_nullable 
-FROM information_schema.columns 
-WHERE table_name = 'Business' 
-AND column_name IN ('idType', 'idFrontUrl', 'idBackUrl')
-ORDER BY ordinal_position;
+-- Sample query to verify the column was added successfully
+-- SELECT column_name, data_type 
+-- FROM information_schema.columns 
+-- WHERE table_name = 'Business' AND column_name = 'facialVerificationUrl';

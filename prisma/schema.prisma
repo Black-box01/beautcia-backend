@@ -124,6 +124,7 @@ model Business {
   idType          String?
   idFrontUrl      String?
   idBackUrl       String?
+  facialVerificationUrl String? // New field for facial verification photo
   workDays        String?
   workHours       String?
   accountName     String?

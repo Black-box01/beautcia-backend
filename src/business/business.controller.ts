@@ -155,7 +155,7 @@ export class BusinessController {
   }
 
   @Post('id-images/:id')
-  @UseInterceptors(FilesInterceptor('images', 2))
+  @UseInterceptors(FilesInterceptor('images', 3)) // Increased from 2 to 3 to accommodate facial image
   async uploadIdImages(
     @Param('id') id: string,
     @Body('idType') idType: string,
@@ -176,7 +176,12 @@ export class BusinessController {
       throw new Error('Both front and back images are required');
     }
     
-    return this.businessService.uploadIdImages(id, idType, images[0], images[1]);
+    // Extract images: front, back, and optionally facial verification
+    const frontImage = images[0];
+    const backImage = images[1];
+    const facialImage = images.length > 2 ? images[2] : null;
+    
+    return this.businessService.uploadIdImages(id, idType, frontImage, backImage, facialImage);
   }
 
   @Post('bank-details/:id')
