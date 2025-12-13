@@ -190,11 +190,21 @@ export class BusinessController {
       const validImages = images.filter(img => img !== null && img !== undefined);
       console.log('Valid images after filtering:', validImages);
       
-      // Use uploaded images where available, fall back to existing URLs
-      frontImage = validImages[0] || existingFrontUrl;
-      backImage = validImages[1] || existingBackUrl;
-      facialImage = validImages[2] || existingFacialUrl;
-      console.log('Using uploaded images with fallbacks');
+      // Map the uploaded images to the correct positions
+      // We need to determine which images are which based on what we already have
+      if (existingFrontUrl && existingBackUrl) {
+        // We already have front and back images, so any uploaded image is likely the facial verification
+        frontImage = existingFrontUrl;
+        backImage = existingBackUrl;
+        facialImage = validImages[0] || existingFacialUrl;
+        console.log('Mapping: Using existing front/back, uploaded image as facial');
+      } else {
+        // We're uploading new front/back images
+        frontImage = validImages[0] || existingFrontUrl;
+        backImage = validImages[1] || existingBackUrl;
+        facialImage = validImages[2] || existingFacialUrl;
+        console.log('Mapping: Using uploaded images with fallbacks');
+      }
     } else {
       // We only have existing URLs
       frontImage = existingFrontUrl;
