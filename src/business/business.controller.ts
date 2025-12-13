@@ -181,18 +181,19 @@ export class BusinessController {
     // Process images based on what we received
     if (images && images.length > 0) {
       // We have new images being uploaded
-      frontImage = images[0];
-      backImage = images.length > 1 ? images[1] : null;
-      facialImage = images.length > 2 ? images[2] : null;
-    } else if (existingFrontUrl && existingBackUrl) {
-      // We only have existing URLs, no new images
-      // In this case, we'll use the existing URLs
-      // The service needs to handle this case appropriately
+      // Use uploaded images where available, fall back to existing URLs
+      frontImage = images[0] || existingFrontUrl;
+      backImage = images[1] || existingBackUrl;
+      facialImage = images[2] || existingFacialUrl;
+    } else {
+      // We only have existing URLs
       frontImage = existingFrontUrl;
       backImage = existingBackUrl;
-      facialImage = existingFacialUrl || null;
-    } else {
-      // Neither new images nor sufficient existing URLs provided
+      facialImage = existingFacialUrl;
+    }
+    
+    // Validate that we have the required images
+    if (!frontImage || !backImage) {
       throw new Error('Both front and back images are required');
     }
     

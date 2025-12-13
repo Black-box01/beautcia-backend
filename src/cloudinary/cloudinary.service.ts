@@ -18,6 +18,12 @@ export class CloudinaryService {
   async uploadImage(file: any): Promise<{ url: string; public_id: string }> {
     return new Promise((resolve, reject) => {
       try {
+        // Check if file is null or undefined
+        if (!file) {
+          reject(new Error('No file provided for upload'));
+          return;
+        }
+        
         // Check if file is a string URL (existing image)
         if (typeof file === 'string' && file.startsWith('http')) {
           // Return the existing URL directly

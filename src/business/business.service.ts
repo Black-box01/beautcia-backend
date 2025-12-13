@@ -975,18 +975,22 @@ export class BusinessService {
     if (typeof frontImage === 'string' && frontImage.startsWith('http')) {
       // Existing image URL, use it directly
       frontUploadResult = { url: frontImage, public_id: '' };
-    } else {
+    } else if (frontImage) {
       // New file upload
       frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
+    } else {
+      throw new Error('Front ID image is required');
     }
     
     // Check if backImage is a URL (existing image) or a file object (new upload)
     if (typeof backImage === 'string' && backImage.startsWith('http')) {
       // Existing image URL, use it directly
       backUploadResult = { url: backImage, public_id: '' };
-    } else {
+    } else if (backImage) {
       // New file upload
       backUploadResult = await this.cloudinaryService.uploadImage(backImage);
+    } else {
+      throw new Error('Back ID image is required');
     }
     
     // Check if facialImage is provided and whether it's a URL or file object
