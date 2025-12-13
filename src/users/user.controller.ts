@@ -21,6 +21,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateBusinessProfileDto } from './dto/update-business-profile.dto';
 import { UpdateColumnDto } from './dto/update-column.dto';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
+import { DatabaseService } from '../database/database.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -28,6 +29,7 @@ export class UserController {
   constructor(
     private readonly userService: UserService,
     private readonly cloudinaryService: CloudinaryService,
+    private readonly databaseService: DatabaseService,
   ) {}
 
   @Get('profile')
@@ -103,6 +105,21 @@ export class UserController {
     try {
       // Upload image to Cloudinary
       const uploadResult = await this.cloudinaryService.uploadImage(file);
+      
+      // Check if user already has a business by querying the database directly
+      const existingBusinesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE "ownerId" = $1',
+        [req.user.userId]
+      );
+      
+      // If user doesn't have a business yet, create a minimal business profile first
+      if (existingBusinesses.length === 0) {
+        // Create a minimal business profile with a default name
+        const minimalBusinessData = new UpdateBusinessProfileDto();
+        minimalBusinessData.businessName = 'New Business'; // Default name that will be updated later
+        
+        await this.userService.createBusinessProfile(req.user.userId, minimalBusinessData);
+      }
       
       // Update business profile with image URL
       const updateBusinessProfileDto = new UpdateBusinessProfileDto();
