@@ -964,6 +964,9 @@ export class BusinessService {
       throw new Error('businessId must be a valid UUID');
     }
     
+    // Handle URI-based images (from mobile app) by passing them directly to Cloudinary service
+    // The Cloudinary service will need to be updated to handle URI uploads
+    
     // Upload front image to Cloudinary
     const frontUploadResult: CloudinaryUploadResult = await this.cloudinaryService.uploadImage(frontImage);
     
@@ -971,9 +974,11 @@ export class BusinessService {
     const backUploadResult: CloudinaryUploadResult = await this.cloudinaryService.uploadImage(backImage);
     
     // Upload facial verification image to Cloudinary if provided
-    let facialUploadResult: CloudinaryUploadResult | null = null;    if (facialImage) {
+    let facialUploadResult: CloudinaryUploadResult | null = null;
+    if (facialImage) {
       facialUploadResult = await this.cloudinaryService.uploadImage(facialImage);
-    }    
+    }
+    
     // Update business record with image URLs and ID type
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET "idType" = $1, "idFrontUrl" = $2, "idBackUrl" = $3, "facialVerificationUrl" = $4, "updatedAt" = NOW() WHERE id = $5 RETURNING *',
