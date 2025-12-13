@@ -964,6 +964,11 @@ export class BusinessService {
       throw new Error('businessId must be a valid UUID');
     }
     
+    // Debug logging to understand what we're receiving
+    console.log('Received frontImage:', frontImage);
+    console.log('Received backImage:', backImage);
+    console.log('Received facialImage:', facialImage);
+    
     // Handle URI-based images (from mobile app) by passing them directly to Cloudinary service
     // The Cloudinary service will need to be updated to handle URI uploads
     
@@ -974,9 +979,14 @@ export class BusinessService {
     // Check if frontImage is a URL (existing image) or a file object (new upload)
     if (typeof frontImage === 'string' && frontImage.startsWith('http')) {
       // Existing image URL, use it directly
+      console.log('Using existing front image URL:', frontImage);
       frontUploadResult = { url: frontImage, public_id: '' };
     } else if (frontImage) {
-      // New file upload
+      // New file upload - validate it has the required properties
+      console.log('Processing new front image upload:', frontImage);
+      if (!frontImage.buffer && !frontImage.path && !frontImage.uri) {
+        throw new Error('Front image file format not supported. Must have buffer, path, or uri property.');
+      }
       frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
     } else {
       throw new Error('Front ID image is required');
@@ -985,9 +995,14 @@ export class BusinessService {
     // Check if backImage is a URL (existing image) or a file object (new upload)
     if (typeof backImage === 'string' && backImage.startsWith('http')) {
       // Existing image URL, use it directly
+      console.log('Using existing back image URL:', backImage);
       backUploadResult = { url: backImage, public_id: '' };
     } else if (backImage) {
-      // New file upload
+      // New file upload - validate it has the required properties
+      console.log('Processing new back image upload:', backImage);
+      if (!backImage.buffer && !backImage.path && !backImage.uri) {
+        throw new Error('Back image file format not supported. Must have buffer, path, or uri property.');
+      }
       backUploadResult = await this.cloudinaryService.uploadImage(backImage);
     } else {
       throw new Error('Back ID image is required');
@@ -997,9 +1012,14 @@ export class BusinessService {
     if (facialImage) {
       if (typeof facialImage === 'string' && facialImage.startsWith('http')) {
         // Existing image URL, use it directly
+        console.log('Using existing facial image URL:', facialImage);
         facialUploadResult = { url: facialImage, public_id: '' };
       } else {
-        // New file upload
+        // New file upload - validate it has the required properties
+        console.log('Processing new facial image upload:', facialImage);
+        if (!facialImage.buffer && !facialImage.path && !facialImage.uri) {
+          throw new Error('Facial image file format not supported. Must have buffer, path, or uri property.');
+        }
         facialUploadResult = await this.cloudinaryService.uploadImage(facialImage);
       }
     }

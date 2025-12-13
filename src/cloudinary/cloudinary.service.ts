@@ -24,9 +24,15 @@ export class CloudinaryService {
           return;
         }
         
+        // Debug logging to understand what we're receiving
+        console.log('Cloudinary service received file:', file);
+        console.log('File type:', typeof file);
+        console.log('File keys:', Object.keys(file));
+        
         // Check if file is a string URL (existing image)
         if (typeof file === 'string' && file.startsWith('http')) {
           // Return the existing URL directly
+          console.log('Using existing URL directly:', file);
           resolve({
             url: file,
             public_id: '',
@@ -34,6 +40,7 @@ export class CloudinaryService {
         }
         // Check if file has buffer property (multipart upload)
         else if (file.buffer) {
+          console.log('Uploading file with buffer');
           cloudinary.uploader.upload_stream(
             { folder: 'beautcia' },
             (error, result) => {
@@ -52,6 +59,7 @@ export class CloudinaryService {
         } 
         // Check if file has path property (local file upload)
         else if (file.path) {
+          console.log('Uploading file with path:', file.path);
           cloudinary.uploader.upload(
             file.path,
             { folder: 'beautcia' },
@@ -71,6 +79,7 @@ export class CloudinaryService {
         }
         // Check if file has uri property (mobile app URI upload)
         else if (file.uri) {
+          console.log('Uploading file with URI:', file.uri);
           // For URI uploads, we need to download the file first and then upload it
           this.downloadAndUploadFromUri(file.uri)
             .then(resolve)
@@ -78,9 +87,11 @@ export class CloudinaryService {
         }
         // Unsupported file format
         else {
+          console.log('Unsupported file format. File must be a URL string, have buffer, path, or uri property.');
           reject(new Error('Unsupported file format. File must be a URL string, have buffer, path, or uri property.'));
         }
       } catch (error) {
+        console.log('Error in uploadImage:', error);
         reject(error);
       }
     });

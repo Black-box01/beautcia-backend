@@ -175,22 +175,38 @@ export class BusinessController {
       throw new Error('businessId must be a valid UUID');
     }
     
+    // Debug logging to understand what we're receiving
+    console.log('Controller received images:', images);
+    console.log('Controller received existingFrontUrl:', existingFrontUrl);
+    console.log('Controller received existingBackUrl:', existingBackUrl);
+    console.log('Controller received existingFacialUrl:', existingFacialUrl);
+    
     // Handle the case where we might have existing images
     let frontImage, backImage, facialImage;
     
     // Process images based on what we received
     if (images && images.length > 0) {
-      // We have new images being uploaded
+      // Filter out any null/undefined values from the images array
+      const validImages = images.filter(img => img !== null && img !== undefined);
+      console.log('Valid images after filtering:', validImages);
+      
       // Use uploaded images where available, fall back to existing URLs
-      frontImage = images[0] || existingFrontUrl;
-      backImage = images[1] || existingBackUrl;
-      facialImage = images[2] || existingFacialUrl;
+      frontImage = validImages[0] || existingFrontUrl;
+      backImage = validImages[1] || existingBackUrl;
+      facialImage = validImages[2] || existingFacialUrl;
+      console.log('Using uploaded images with fallbacks');
     } else {
       // We only have existing URLs
       frontImage = existingFrontUrl;
       backImage = existingBackUrl;
       facialImage = existingFacialUrl;
+      console.log('Using only existing URLs');
     }
+    
+    // Debug logging to understand what we're sending to the service
+    console.log('Sending to service - frontImage:', frontImage);
+    console.log('Sending to service - backImage:', backImage);
+    console.log('Sending to service - facialImage:', facialImage);
     
     // Validate that we have the required images
     if (!frontImage || !backImage) {
