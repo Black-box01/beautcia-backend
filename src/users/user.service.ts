@@ -228,16 +228,15 @@ export class UserService {
       throw new Error('User already has a business profile');
     }
     
-    // Build the insert query dynamically based on provided fields
-    const fields: string[] = ['"ownerId"'];
-    const values: any[] = [userId];
-    let index = 2; // Start from 2 since ownerId is already $1
-    
-    if (data.businessName !== undefined) {
-      fields.push(`name`);
-      values.push(data.businessName);
-      index++;
+    // Validate required fields
+    if (data.businessName === undefined || data.businessName.trim() === '') {
+      throw new Error('Business name is required');
     }
+    
+    // Build the insert query dynamically based on provided fields
+    const fields: string[] = ['"ownerId"', 'name'];
+    const values: any[] = [userId, data.businessName];
+    let index = 3; // Start from 3 since ownerId and name are already $1 and $2
     
     if (data.description !== undefined) {
       fields.push(`description`);
@@ -293,8 +292,54 @@ export class UserService {
       index++;
     }
     
-    // Add latitude and longitude if provided (assuming these are in location field)
-    // For now, we'll skip these as they're not in the DTO
+    // Add other optional fields
+    if (data.openingHours !== undefined) {
+      fields.push(`"openingHours"`);
+      values.push(data.openingHours);
+      index++;
+    }
+    
+    if (data.location !== undefined) {
+      fields.push(`location`);
+      values.push(data.location);
+      index++;
+    }
+    
+    if (data.serviceLocation !== undefined) {
+      fields.push(`"serviceLocation"`);
+      values.push(data.serviceLocation);
+      index++;
+    }
+    
+    if (data.idType !== undefined) {
+      fields.push(`"idType"`);
+      values.push(data.idType);
+      index++;
+    }
+    
+    if (data.idFrontUrl !== undefined) {
+      fields.push(`"idFrontUrl"`);
+      values.push(data.idFrontUrl);
+      index++;
+    }
+    
+    if (data.idBackUrl !== undefined) {
+      fields.push(`"idBackUrl"`);
+      values.push(data.idBackUrl);
+      index++;
+    }
+    
+    if (data.workHours !== undefined) {
+      fields.push(`"workHours"`);
+      values.push(data.workHours);
+      index++;
+    }
+    
+    if (data.galleryImages !== undefined) {
+      fields.push(`"galleryImages"`);
+      values.push(JSON.stringify(data.galleryImages));
+      index++;
+    }
     
     const query = `INSERT INTO "Business" (${fields.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`;
     const businesses = await this.databaseService.query(query, values);
@@ -385,8 +430,46 @@ export class UserService {
       values.push(data.accountName);
     }
     
-    // Add latitude and longitude if provided (assuming these are in location field)
-    // For now, we'll skip these as they're not in the DTO
+    // Add other optional fields
+    if (data.openingHours !== undefined) {
+      fields.push(`"openingHours" = $${index++}`);
+      values.push(data.openingHours);
+    }
+    
+    if (data.location !== undefined) {
+      fields.push(`location = $${index++}`);
+      values.push(data.location);
+    }
+    
+    if (data.serviceLocation !== undefined) {
+      fields.push(`"serviceLocation" = $${index++}`);
+      values.push(data.serviceLocation);
+    }
+    
+    if (data.idType !== undefined) {
+      fields.push(`"idType" = $${index++}`);
+      values.push(data.idType);
+    }
+    
+    if (data.idFrontUrl !== undefined) {
+      fields.push(`"idFrontUrl" = $${index++}`);
+      values.push(data.idFrontUrl);
+    }
+    
+    if (data.idBackUrl !== undefined) {
+      fields.push(`"idBackUrl" = $${index++}`);
+      values.push(data.idBackUrl);
+    }
+    
+    if (data.workHours !== undefined) {
+      fields.push(`"workHours" = $${index++}`);
+      values.push(data.workHours);
+    }
+    
+    if (data.galleryImages !== undefined) {
+      fields.push(`"galleryImages" = $${index++}`);
+      values.push(JSON.stringify(data.galleryImages));
+    }
     
     if (fields.length === 0) {
       throw new Error('No fields to update');
