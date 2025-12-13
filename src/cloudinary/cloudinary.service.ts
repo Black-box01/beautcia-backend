@@ -15,11 +15,19 @@ export class CloudinaryService {
     });
   }
 
-  async uploadImage(file: any) {
-    return new Promise<{ url: string; public_id: string }>((resolve, reject) => {
+  async uploadImage(file: any): Promise<{ url: string; public_id: string }> {
+    return new Promise((resolve, reject) => {
       try {
-        // Check if file has buffer property (standard upload)
-        if (file.buffer) {
+        // Check if file is a string URL (existing image)
+        if (typeof file === 'string' && file.startsWith('http')) {
+          // Return the existing URL directly
+          resolve({
+            url: file,
+            public_id: '',
+          });
+        }
+        // Check if file has buffer property (multipart upload)
+        else if (file.buffer) {
           cloudinary.uploader.upload_stream(
             { folder: 'beautcia' },
             (error, result) => {
@@ -64,7 +72,7 @@ export class CloudinaryService {
         }
         // Unsupported file format
         else {
-          reject(new Error('Unsupported file format. File must have either buffer, path, or uri property.'));
+          reject(new Error('Unsupported file format. File must be a URL string, have buffer, path, or uri property.'));
         }
       } catch (error) {
         reject(error);

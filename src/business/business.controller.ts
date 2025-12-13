@@ -159,6 +159,9 @@ export class BusinessController {
   async uploadIdImages(
     @Param('id') id: string,
     @Body('idType') idType: string,
+    @Body('existingFrontUrl') existingFrontUrl: string,
+    @Body('existingBackUrl') existingBackUrl: string,
+    @Body('existingFacialUrl') existingFacialUrl: string,
     @UploadedFiles() images: Array<any>
   ) {
     // Validate that id is a valid UUID
@@ -172,14 +175,26 @@ export class BusinessController {
       throw new Error('businessId must be a valid UUID');
     }
     
-    if (!images || images.length < 2) {
+    // Handle the case where we might have existing images
+    let frontImage, backImage, facialImage;
+    
+    // Process images based on what we received
+    if (images && images.length > 0) {
+      // We have new images being uploaded
+      frontImage = images[0];
+      backImage = images.length > 1 ? images[1] : null;
+      facialImage = images.length > 2 ? images[2] : null;
+    } else if (existingFrontUrl && existingBackUrl) {
+      // We only have existing URLs, no new images
+      // In this case, we'll use the existing URLs
+      // The service needs to handle this case appropriately
+      frontImage = existingFrontUrl;
+      backImage = existingBackUrl;
+      facialImage = existingFacialUrl || null;
+    } else {
+      // Neither new images nor sufficient existing URLs provided
       throw new Error('Both front and back images are required');
     }
-    
-    // Extract images: front, back, and optionally facial verification
-    const frontImage = images[0];
-    const backImage = images[1];
-    const facialImage = images.length > 2 ? images[2] : null;
     
     return this.businessService.uploadIdImages(id, idType, frontImage, backImage, facialImage);
   }

@@ -967,16 +967,37 @@ export class BusinessService {
     // Handle URI-based images (from mobile app) by passing them directly to Cloudinary service
     // The Cloudinary service will need to be updated to handle URI uploads
     
-    // Upload front image to Cloudinary
-    const frontUploadResult: CloudinaryUploadResult = await this.cloudinaryService.uploadImage(frontImage);
-    
-    // Upload back image to Cloudinary
-    const backUploadResult: CloudinaryUploadResult = await this.cloudinaryService.uploadImage(backImage);
-    
-    // Upload facial verification image to Cloudinary if provided
+    let frontUploadResult: CloudinaryUploadResult;
+    let backUploadResult: CloudinaryUploadResult;
     let facialUploadResult: CloudinaryUploadResult | null = null;
+    
+    // Check if frontImage is a URL (existing image) or a file object (new upload)
+    if (typeof frontImage === 'string' && frontImage.startsWith('http')) {
+      // Existing image URL, use it directly
+      frontUploadResult = { url: frontImage, public_id: '' };
+    } else {
+      // New file upload
+      frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
+    }
+    
+    // Check if backImage is a URL (existing image) or a file object (new upload)
+    if (typeof backImage === 'string' && backImage.startsWith('http')) {
+      // Existing image URL, use it directly
+      backUploadResult = { url: backImage, public_id: '' };
+    } else {
+      // New file upload
+      backUploadResult = await this.cloudinaryService.uploadImage(backImage);
+    }
+    
+    // Check if facialImage is provided and whether it's a URL or file object
     if (facialImage) {
-      facialUploadResult = await this.cloudinaryService.uploadImage(facialImage);
+      if (typeof facialImage === 'string' && facialImage.startsWith('http')) {
+        // Existing image URL, use it directly
+        facialUploadResult = { url: facialImage, public_id: '' };
+      } else {
+        // New file upload
+        facialUploadResult = await this.cloudinaryService.uploadImage(facialImage);
+      }
     }
     
     // Update business record with image URLs and ID type
