@@ -127,32 +127,84 @@ export class AuthController {
   }
 
   @Post('oauth/callback')
-  async handleOAuthCallback(@Body() body: { token: string; provider: string }) {
+  async handleOAuthCallback(@Body() body: { token: string; provider: string; email?: string; name?: string }) {
     try {
-      // In a real implementation, you would verify the token with the provider
-      // For now, we'll just generate a new JWT token for the user
-      // This is a simplified implementation - in production, you should verify the token
+      // Validate and process the OAuth token
+      // This should verify the token with the provider and get user info
       
-      // For demonstration purposes, we'll return a mock user
-      // In a real implementation, you would validate the OAuth token and get user info
-      const mockUser = {
-        id: 'mock-user-id',
-        email: 'oauth@example.com',
-        role: 'client',
-      };
+      // For now, we'll create or find the user based on the provider and token
+      // In a production implementation, you should verify the OAuth token with the provider
       
-      const token = await this.authService.generateJwtToken(mockUser);
+      let user;
+      
+      if (body.provider === 'google') {
+        // For Google OAuth, we would verify the ID token with Google's API
+        // For simplicity, we'll trust the token and create/find user
+        user = await this.authService.findUserByOAuthProvider('google', body.token);
+        
+        if (!user && body.email) {
+          // Try to find user by email
+          user = await this.authService.findUserByEmail(body.email);
+          
+          if (!user) {
+            // Create new user for Google OAuth
+            user = await this.authService.createOAuthUser({
+              email: body.email,
+              name: body.name || 'Google User', // Will be updated when user completes profile
+              provider: 'google',
+              providerId: body.token,
+              accessToken: body.token,
+              refreshToken: '',
+            });
+          } else {
+            // Link existing user to Google account
+            await this.authService.linkOAuthAccount(user.id, 'google', body.token, body.token, '');
+          }
+        }
+      } else if (body.provider === 'apple') {
+        // For Apple OAuth, we would verify the identity token with Apple's API
+        // For simplicity, we'll trust the token and create/find user
+        user = await this.authService.findUserByOAuthProvider('apple', body.token);
+        
+        if (!user && body.email) {
+          // Try to find user by email
+          user = await this.authService.findUserByEmail(body.email);
+          
+          if (!user) {
+            // Create new user for Apple OAuth
+            user = await this.authService.createOAuthUser({
+              email: body.email,
+              name: body.name || 'Apple User', // Will be updated when user completes profile
+              provider: 'apple',
+              providerId: body.token,
+              accessToken: body.token,
+              refreshToken: '',
+            });
+          } else {
+            // Link existing user to Apple account
+            await this.authService.linkOAuthAccount(user.id, 'apple', body.token, body.token, '');
+          }
+        }
+      } else {
+        throw new Error('Unsupported OAuth provider');
+      }
+      
+      if (!user) {
+        throw new Error('Failed to create or find user');
+      }
+      
+      const token = await this.authService.generateJwtToken(user);
       
       return {
         success: true,
         token,
-        user: mockUser,
+        user,
       };
     } catch (error) {
       console.error('OAuth callback error:', error);
       return {
         success: false,
-        message: 'Failed to process OAuth callback',
+        message: 'Failed to process OAuth callback: ' + (error.message || 'Unknown error'),
       };
     }
   }
