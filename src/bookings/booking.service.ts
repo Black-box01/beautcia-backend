@@ -212,7 +212,10 @@ export class BookingService {
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName",
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
               st.name as "staffName"
        FROM "Booking" b
        JOIN "User" u ON b."clientId" = u.id
@@ -241,7 +244,14 @@ export class BookingService {
           },
           service: {
             id: booking.serviceId,
-            name: booking.serviceName
+            name: booking.serviceName,
+            description: booking.serviceDescription,
+            category: booking.serviceCategory,
+            price: booking.servicePrice,
+            duration: booking.serviceDuration,
+            imageUrl: booking.serviceImageUrl,
+            onSitePrice: booking.serviceOnSitePrice,
+            homeServicePrice: booking.serviceHomeServicePrice
           },
           business: businesses.length > 0 ? businesses[0] : null,
           staff: booking.staffId ? {
@@ -259,7 +269,10 @@ export class BookingService {
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName",
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
               bus.name as "businessName"
        FROM "Booking" b
        JOIN "User" u ON b."clientId" = u.id
@@ -288,7 +301,14 @@ export class BookingService {
           },
           service: {
             id: booking.serviceId,
-            name: booking.serviceName
+            name: booking.serviceName,
+            description: booking.serviceDescription,
+            category: booking.serviceCategory,
+            price: booking.servicePrice,
+            duration: booking.serviceDuration,
+            imageUrl: booking.serviceImageUrl,
+            onSitePrice: booking.serviceOnSitePrice,
+            homeServicePrice: booking.serviceHomeServicePrice
           },
           business: {
             id: booking.businessId,
@@ -306,9 +326,19 @@ export class BookingService {
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName",
-              bus.name as "businessName",
-              st.name as "staffName"
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              bus.name as "businessName", bus.description as "businessDescription",
+              bus.address as "businessAddress", bus.phone as "businessPhone",
+              bus.email as "businessEmail", bus.website as "businessWebsite",
+              bus."openingHours" as "businessOpeningHours", bus.location as "businessLocation",
+              bus.rating as "businessRating", bus."reviewCount" as "businessReviewCount",
+              bus."profileImageUrl" as "businessProfileImageUrl",
+              st.name as "staffName", st.title as "staffTitle",
+              st.specialization as "staffSpecialization", st.rating as "staffRating",
+              st."reviewCount" as "staffReviewCount", st."profileImageUrl" as "staffProfileImageUrl"
        FROM "Booking" b
        JOIN "User" u ON b."clientId" = u.id
        JOIN "Service" s ON b."serviceId" = s.id
@@ -490,7 +520,10 @@ export class BookingService {
       `SELECT b.*, 
               bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName",
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
               st.name as "staffName"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id

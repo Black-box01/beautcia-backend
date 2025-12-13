@@ -4,12 +4,14 @@ model User {
   password       String
   role           String          @default("client") // "client" or "business"
   name           String
+  balance        Float           @default(0)
   createdAt      DateTime        @default(now())
   bookings       Booking[]
   oauthProviders OAuthProvider[]
   staff          Staff? // Reverse relation for Staff.user
   ownedBusiness  Business? // Reverse relation for Business.owner
   reviews        Review[] // Reverse relation for Review.client
+  transactions   Transaction[] // Reverse relation for Transaction.user
 }
 
 model Booking {
@@ -31,17 +33,20 @@ model Booking {
 }
 
 model Service {
-  id          String    @id @default(cuid())
-  name        String
-  description String?
-  category    String
-  price       Float
-  duration    Int?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  businessId  String
-  bookings    Booking[]
-  reviews     Review[]
+  id             String    @id @default(cuid())
+  name           String
+  description    String?
+  category       String
+  price          Float
+  duration       Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  businessId     String
+  imageUrl       String?   // Add imageUrl field
+  onSitePrice    Float?    // Add onSitePrice field
+  homeServicePrice Float?  // Add homeServicePrice field
+  bookings       Booking[]
+  reviews        Review[]
 
   business Business @relation(fields: [businessId], references: [id])
 }
@@ -101,36 +106,36 @@ model Staff {
 }
 
 model Business {
-  id              String   @id @default(cuid())
-  name            String
-  description     String?
-  address         String?
-  city            String?
-  state           String?
-  zipCode         String?
-  phone           String?
-  email           String?
-  website         String?
-  openingHours    String?
-  location        String?
-  rating          Float    @default(0)
-  reviewCount     Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  ownerId         String   @unique // Added @unique for one-to-one relation
-  profileImageUrl String?
-  serviceLocation String?
-  serviceAreas    String?
-  idType          String?
-  idFrontUrl      String?
-  idBackUrl       String?
-  facialVerificationUrl String? // New field for facial verification photo
-  workDays        String?
-  workHours       String?
-  accountName     String?
-  accountNumber   String?
-  bankName        String?
-  galleryImages   String?
+  id                     String   @id @default(cuid())
+  name                   String
+  description            String?
+  address                String?
+  city                   String?
+  state                  String?
+  zipCode                String?
+  phone                  String?
+  email                  String?
+  website                String?
+  openingHours           String?
+  location               String?
+  rating                 Float    @default(0)
+  reviewCount            Int      @default(0)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  ownerId                String   @unique // Added @unique for one-to-one relation
+  profileImageUrl        String?
+  serviceLocation        String?
+  serviceAreas           String?
+  idType                 String?
+  idFrontUrl             String?
+  idBackUrl              String?
+  facialVerificationUrl  String? // New field for facial verification photo
+  workDays               String?
+  workHours              String?
+  accountName            String?
+  accountNumber          String?
+  bankName               String?
+  galleryImages          String?
 
   owner           User         @relation(fields: [ownerId], references: [id])
   services        Service[]
@@ -155,4 +160,17 @@ model Review {
   reviewedStaff Staff?   @relation(fields: [staffId], references: [id]) // New relation for staff reviews
 
   staffId String? // Foreign key for staff reviews
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  amount      Float
+  type        String   // "credit" or "debit"
+  status      String   @default("completed") // "pending", "completed", "failed"
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
 }

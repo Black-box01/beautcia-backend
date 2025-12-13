@@ -657,23 +657,19 @@ export class BusinessService {
   }
 
   /**
-   * Calculate business balance based on completed bookings
+   * Get business balance from database
    */
   private async calculateBusinessBalance(businessId: string): Promise<number> {
-    const bookings = await this.databaseService.query(
-      `SELECT b.*, s.price as "servicePrice" 
-       FROM "Booking" b 
-       JOIN "Service" s ON b."serviceId" = s.id 
-       WHERE b."businessId" = $1 AND b.status = $2`,
-      [businessId, 'completed']
+    const businesses = await this.databaseService.query(
+      'SELECT balance FROM "Business" WHERE id = $1',
+      [businessId]
     );
 
-    // Sum up the prices of all completed services
-    const totalBalance = bookings.reduce((sum, booking) => {
-      return sum + (booking.servicePrice || 0);
-    }, 0);
+    if (businesses.length === 0) {
+      return 0;
+    }
 
-    return totalBalance;
+    return businesses[0].balance || 0;
   }
 
   async updateRating(businessId: string) {

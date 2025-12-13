@@ -19,6 +19,7 @@ import { NotificationsModule } from './notifications';
 import { HealthController } from './health.controller';
 import { WithdrawalModule } from './withdrawals/withdrawal.module';
 import { RedirectModule } from './redirect/redirect.module';
+import { TransactionModule } from './transactions/transaction.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { RedirectModule } from './redirect/redirect.module';
     NotificationsModule,
     WithdrawalModule,
     RedirectModule,
+    TransactionModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
