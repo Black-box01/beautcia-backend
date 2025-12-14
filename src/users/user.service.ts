@@ -513,9 +513,9 @@ export class UserService {
         [userId]
       );
       
-      // Delete related appointments
+      // Delete related bookings
       await this.databaseService.query(
-        'DELETE FROM "Appointment" WHERE "clientId" = $1 OR "businessId" IN (SELECT id FROM "Business" WHERE "ownerId" = $1)',
+        'DELETE FROM "Booking" WHERE "clientId" = $1 OR "businessId" IN (SELECT id FROM "Business" WHERE "ownerId" = $1)',
         [userId]
       );
       
@@ -541,10 +541,14 @@ export class UserService {
         throw new NotFoundException('User not found');
       }
       
-      return { message: 'Account deleted successfully' };
+      return {
+        success: true,
+        message: 'Account deleted successfully',
+        user: result[0]
+      };
     } catch (error) {
       console.error('Error deleting account:', error);
-      throw new Error('Failed to delete account');
+      throw error;
     }
   }
 }
