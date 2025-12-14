@@ -178,28 +178,27 @@ export class BusinessController {
       validImages = images.filter(img => img !== null && img !== undefined);
       console.log('Valid images after filtering:', validImages);
       
-      // Map the uploaded images to the correct positions
-      // We need to determine which images are which based on what we already have
-      if (existingFrontUrl && existingBackUrl) {
-        // We already have front and back images, so any uploaded image is likely the facial verification
-        frontImage = existingFrontUrl;
-        backImage = existingBackUrl;
-        facialImage = validImages[0] || existingFacialUrl;
-        console.log('Mapping: Using existing front/back, uploaded image as facial');
-      } else if (validImages.length >= 2) {
-        // We're uploading new front/back images (and possibly facial)
-        frontImage = validImages[0] || existingFrontUrl;
-        backImage = validImages[1] || existingBackUrl;
-        // If we have a third image, it's the facial verification
-        facialImage = validImages[2] || existingFacialUrl;
-        console.log('Mapping: Using uploaded images with fallbacks');
+      // When we receive uploaded images, they take precedence over existing URLs
+      // The frontend sends images in order: front, back, facial (when applicable)
+      if (validImages.length >= 1) {
+        frontImage = validImages[0]; // First uploaded image is front
       } else {
-        // Fallback to existing URLs if we don't have enough new images
         frontImage = existingFrontUrl;
-        backImage = existingBackUrl;
-        facialImage = existingFacialUrl;
-        console.log('Using only existing URLs');
       }
+      
+      if (validImages.length >= 2) {
+        backImage = validImages[1];  // Second uploaded image is back
+      } else {
+        backImage = existingBackUrl;
+      }
+      
+      if (validImages.length >= 3) {
+        facialImage = validImages[2]; // Third uploaded image is facial verification
+      } else {
+        facialImage = existingFacialUrl;
+      }
+      
+      console.log('Mapping: Using uploaded images with existing URL fallbacks');
     } else {
       // We only have existing URLs
       frontImage = existingFrontUrl;
@@ -219,12 +218,28 @@ export class BusinessController {
     }
     
     // Additional validation to ensure we have proper image objects when needed
-    if (validImages.length > 0 && !existingFrontUrl && !frontImage) {
-      throw new Error('Front image is required');
-    }
-    
-    if (validImages.length > 1 && !existingBackUrl && !backImage) {
-      throw new Error('Back image is required');
+    // Only validate if we're actually trying to upload new images
+    if (images && images.length > 0) {
+      // If we're uploading a front image, make sure it has the required properties
+      if (validImages.length >= 1 && frontImage && typeof frontImage === 'object') {
+        if (!frontImage.buffer && !frontImage.path && !frontImage.uri) {
+          throw new Error('Front image file format not supported. Must have buffer, path, or uri property.');
+        }
+      }
+      
+      // If we're uploading a back image, make sure it has the required properties
+      if (validImages.length >= 2 && backImage && typeof backImage === 'object') {
+        if (!backImage.buffer && !backImage.path && !backImage.uri) {
+          throw new Error('Back image file format not supported. Must have buffer, path, or uri property.');
+        }
+      }
+      
+      // If we're uploading a facial image, make sure it has the required properties
+      if (validImages.length >= 3 && facialImage && typeof facialImage === 'object') {
+        if (!facialImage.buffer && !facialImage.path && !facialImage.uri) {
+          throw new Error('Facial image file format not supported. Must have buffer, path, or uri property.');
+        }
+      }
     }
     
     return this.businessService.uploadIdImages(id, idType, frontImage, backImage, facialImage);
