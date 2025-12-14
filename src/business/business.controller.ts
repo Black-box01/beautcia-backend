@@ -116,6 +116,11 @@ export class BusinessController {
       profileImageUrl?: string;
     }
   ) {
+    // Less strict validation - just check that we have an ID
+    if (!id || typeof id !== 'string' || id.length === 0) {
+      throw new Error('businessId is required');
+    }
+    
     return this.businessService.updateBusinessProfile(id, profileData);
   }
 
@@ -124,15 +129,9 @@ export class BusinessController {
     @Param('id') id: string,
     @Body() workHours: { [day: string]: { open: string; close: string } }
   ) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     return this.businessService.setWorkHours(id, workHours);
@@ -164,15 +163,9 @@ export class BusinessController {
     @Body('existingFacialUrl') existingFacialUrl: string,
     @UploadedFiles() images: Array<any>
   ) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     // Debug logging to understand what we're receiving
@@ -235,15 +228,9 @@ export class BusinessController {
       bankName?: string;
     }
   ) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     return this.businessService.updateBusinessProfile(id, bankDetails);
@@ -256,15 +243,9 @@ export class BusinessController {
       galleryImages?: string[];
     }
   ) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     return this.businessService.updateBusinessProfile(id, galleryData);
@@ -276,15 +257,9 @@ export class BusinessController {
     @Param('id') id: string,
     @UploadedFiles() images: Array<any>
   ) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     if (!images || images.length === 0) {
@@ -314,15 +289,9 @@ export class BusinessController {
       imageUrl: string;
     }
   ) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     if (!deleteData.imageUrl) {
@@ -345,15 +314,9 @@ export class BusinessController {
 
   @Get('withdrawals/:id')
   async getBusinessWithdrawals(@Param('id') id: string) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     return this.businessService.getBusinessWithdrawals(id);

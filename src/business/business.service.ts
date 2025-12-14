@@ -898,15 +898,9 @@ export class BusinessService {
   }
 
   async setWorkHours(businessId: string, workHours: { [day: string]: { open: string; close: string } }) {
-    // Validate that businessId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
-      throw new Error('businessId must be a valid UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(businessId)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     const workHoursString = JSON.stringify(workHours);
@@ -920,15 +914,9 @@ export class BusinessService {
   }
 
   async getWorkHours(businessId: string) {
-    // Validate that businessId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
-      throw new Error('businessId must be a valid UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(businessId)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     const businesses = await this.databaseService.query(
@@ -955,15 +943,9 @@ export class BusinessService {
   }
 
   async uploadIdImages(businessId: string, idType: string, frontImage: any, backImage: any, facialImage?: any) {
-    // Validate that businessId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
-      throw new Error('businessId must be a valid UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(businessId)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     // Debug logging to understand what we're receiving
