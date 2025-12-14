@@ -170,11 +170,12 @@ export class BusinessController {
     
     // Handle the case where we might have existing images
     let frontImage, backImage, facialImage;
+    let validImages: any[] = []; // Declare validImages in outer scope
     
     // Process images based on what we received
     if (images && images.length > 0) {
       // Filter out any null/undefined values from the images array
-      const validImages = images.filter(img => img !== null && img !== undefined);
+      validImages = images.filter(img => img !== null && img !== undefined);
       console.log('Valid images after filtering:', validImages);
       
       // Map the uploaded images to the correct positions
@@ -185,12 +186,19 @@ export class BusinessController {
         backImage = existingBackUrl;
         facialImage = validImages[0] || existingFacialUrl;
         console.log('Mapping: Using existing front/back, uploaded image as facial');
-      } else {
-        // We're uploading new front/back images
+      } else if (validImages.length >= 2) {
+        // We're uploading new front/back images (and possibly facial)
         frontImage = validImages[0] || existingFrontUrl;
         backImage = validImages[1] || existingBackUrl;
+        // If we have a third image, it's the facial verification
         facialImage = validImages[2] || existingFacialUrl;
         console.log('Mapping: Using uploaded images with fallbacks');
+      } else {
+        // Fallback to existing URLs if we don't have enough new images
+        frontImage = existingFrontUrl;
+        backImage = existingBackUrl;
+        facialImage = existingFacialUrl;
+        console.log('Using only existing URLs');
       }
     } else {
       // We only have existing URLs
@@ -208,6 +216,15 @@ export class BusinessController {
     // Validate that we have the required images
     if (!frontImage || !backImage) {
       throw new Error('Both front and back images are required');
+    }
+    
+    // Additional validation to ensure we have proper image objects when needed
+    if (validImages.length > 0 && !existingFrontUrl && !frontImage) {
+      throw new Error('Front image is required');
+    }
+    
+    if (validImages.length > 1 && !existingBackUrl && !backImage) {
+      throw new Error('Back image is required');
     }
     
     return this.businessService.uploadIdImages(id, idType, frontImage, backImage, facialImage);
