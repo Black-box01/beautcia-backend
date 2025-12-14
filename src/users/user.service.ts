@@ -39,15 +39,9 @@ export class UserService {
   }
 
   async findOneById(id: string) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-    
-    // Additional UUID format validation
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(id)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
     
     const users = await this.databaseService.query(
@@ -85,15 +79,9 @@ export class UserService {
   }
 
   async updateProfile(userId: string, data: UpdateProfileDto) {
-    // Validate that userId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-    
-    // Additional UUID format validation
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
     
     // Build the update query dynamically based on provided fields
@@ -208,14 +196,9 @@ export class UserService {
   }
 
   async createBusinessProfile(userId: string, data: UpdateBusinessProfileDto) {
-    // Validate that userId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-    
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
     
     // Check if user already has a business
@@ -352,14 +335,9 @@ export class UserService {
   }
 
   async updateBusinessProfile(userId: string, data: UpdateBusinessProfileDto) {
-    // Validate that userId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-    
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
     
     // Check if user has a business
@@ -489,14 +467,9 @@ export class UserService {
 
   // New method to save push token for a user
   async savePushToken(userId: string, pushToken: string) {
-    // Validate that userId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-    
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
     
     // Update the user's push token
@@ -516,14 +489,9 @@ export class UserService {
 
   // New method to delete a user account
   async deleteAccount(userId: string) {
-    // Validate that userId is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-    
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
     
     try {
@@ -551,23 +519,32 @@ export class UserService {
         [userId]
       );
       
-      // Finally, delete the user account
-      const users = await this.databaseService.query(
+      // Delete related services
+      await this.databaseService.query(
+        'DELETE FROM "Service" WHERE "businessId" IN (SELECT id FROM "Business" WHERE "ownerId" = $1)',
+        [userId]
+      );
+      
+      // Delete related withdrawals
+      await this.databaseService.query(
+        'DELETE FROM "Withdrawal" WHERE "businessId" IN (SELECT id FROM "Business" WHERE "ownerId" = $1)',
+        [userId]
+      );
+      
+      // Finally, delete the user
+      const result = await this.databaseService.query(
         'DELETE FROM "User" WHERE id = $1 RETURNING *',
         [userId]
       );
-
-      if (users.length === 0) {
+      
+      if (result.length === 0) {
         throw new NotFoundException('User not found');
       }
-
-      return {
-        success: true,
-        message: 'Account deleted successfully'
-      };
+      
+      return { message: 'Account deleted successfully' };
     } catch (error) {
-      console.error('Error deleting user account:', error);
-      throw new Error('Failed to delete account. Please try again later.');
+      console.error('Error deleting account:', error);
+      throw new Error('Failed to delete account');
     }
   }
 }

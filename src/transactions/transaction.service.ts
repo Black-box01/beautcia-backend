@@ -16,19 +16,13 @@ export class TransactionService {
   async addUserBalance(userId: string, amount: number) {
     this.logger.log(`Adding funds to user ${userId} balance. Amount: ${amount}`);
 
-    // Validate inputs
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
 
     if (typeof amount !== 'number' || amount <= 0) {
       throw new Error('Amount must be a positive number');
-    }
-
-    // Validate UUID format
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
     }
 
     // Start transaction
@@ -90,15 +84,9 @@ export class TransactionService {
   async getUserTransactions(userId: string, limit: number = 10) {
     this.logger.log(`Fetching transaction history for user ${userId}`);
 
-    // Validate inputs
+    // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
-      throw new Error('userId must be a valid UUID');
-    }
-
-    // Validate UUID format
-    const userIdRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!userIdRegex.test(userId)) {
-      throw new Error('userId must be a valid UUID');
+      throw new Error('userId is required');
     }
 
     const transactions = await this.databaseService.query(

@@ -139,15 +139,9 @@ export class BusinessController {
 
   @Get('work-hours/:id')
   async getWorkHours(@Param('id') id: string) {
-    // Validate that id is a valid UUID
+    // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
-      throw new Error('businessId must be a UUID');
-    }
-    
-    // Additional UUID format validation
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      throw new Error('businessId must be a valid UUID');
+      throw new Error('businessId is required');
     }
     
     return this.businessService.getWorkHours(id);
