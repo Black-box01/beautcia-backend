@@ -455,6 +455,26 @@ export class BookingService {
         values.push(updateBookingDto.staffId);
       }
       
+      if (updateBookingDto.isRecurring !== undefined) {
+        fields.push(`"isRecurring" = $${index++}`);
+        values.push(updateBookingDto.isRecurring);
+      }
+      
+      if (updateBookingDto.recurrenceInterval !== undefined) {
+        fields.push(`"recurrenceInterval" = $${index++}`);
+        values.push(updateBookingDto.recurrenceInterval);
+      }
+      
+      if (updateBookingDto.recurrenceEndDate !== undefined) {
+        fields.push(`"recurrenceEndDate" = $${index++}`);
+        values.push(updateBookingDto.recurrenceEndDate);
+      }
+      
+      if (updateBookingDto.recurrencePattern !== undefined) {
+        fields.push(`"recurrencePattern" = $${index++}`);
+        values.push(updateBookingDto.recurrencePattern);
+      }
+      
       if (fields.length === 0) {
         // If no fields to update, just fetch the booking
         return await this.findOne(id, userId);

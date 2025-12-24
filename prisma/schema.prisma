@@ -1,176 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
 model User {
-  id             String          @id @default(cuid())
-  email          String          @unique
-  password       String
-  role           String          @default("client") // "client" or "business"
-  name           String
-  balance        Float           @default(0)
-  createdAt      DateTime        @default(now())
-  bookings       Booking[]
-  oauthProviders OAuthProvider[]
-  staff          Staff? // Reverse relation for Staff.user
-  ownedBusiness  Business? // Reverse relation for Business.owner
-  reviews        Review[] // Reverse relation for Review.client
-  transactions   Transaction[] // Reverse relation for Transaction.user
+  id                               String              @id @default(dbgenerated("('user_'::text || uuid_generate_v4())"))
+  email                            String              @unique
+  password                         String
+  isEmailVerified                  Boolean?            @default(false)
+  role                             String?             @default("client")
+  name                             String
+  createdAt                        DateTime?           @default(now()) @db.Timestamptz(6)
+  updatedAt                        DateTime?           @default(now()) @db.Timestamptz(6)
+  profileImageUrl                  String?
+  pushToken                        String?
+  balance                          Float?              @default(0) @db.Real
+  bookings                         Booking[]
+  ownedBusiness                    Business?
+  Message_Message_receiverIdToUser Message[]           @relation("Message_receiverIdToUser")
+  Message_Message_senderIdToUser   Message[]           @relation("Message_senderIdToUser")
+  oauthProviders                   OAuthProvider[]
+  reviews                          Review[]
+  Session                          Session[]
+  staff                            Staff?
+  transactions                     Transaction[]
+  VerificationToken                VerificationToken[]
+  userPreferences                  UserPreferences?
+
+  @@index([email], map: "idx_user_email")
+  @@index([role], map: "idx_user_role")
 }
 
 model Booking {
-  id         String   @id @default(cuid())
-  date       DateTime
-  status     String   @default("pending")
-  notes      String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  clientId   String
-  serviceId  String
-  businessId String
-  staffId    String?
+  id                 String    @id @default(dbgenerated("('booking_'::text || uuid_generate_v4())"))
+  date               DateTime  @db.Timestamptz(6)
+  status             String?   @default("pending")
+  notes              String?
+  clientId           String
+  serviceId          String
+  businessId         String
+  staffId            String?
+  createdAt          DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  paymentStatus      String?   @default("pending")
+  
+  // Recurring appointment fields
+  isRecurring        Boolean? @default(false)
+  recurrenceInterval String?  // daily, weekly, monthly, custom
+  recurrenceEndDate  DateTime? @db.Timestamptz(6) // When to stop recurring
+  recurrencePattern  String?  // For custom patterns like every 2-3 days
+  
+  business           Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_businessid_fkey")
+  user               User      @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_clientid_fkey")
+  service            Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_serviceid_fkey")
+  staff              Staff?    @relation(fields: [staffId], references: [id], onUpdate: NoAction, map: "Booking_staffid_fkey")
 
-  user     User     @relation(fields: [clientId], references: [id])
-  service  Service  @relation(fields: [serviceId], references: [id])
-  business Business @relation(fields: [businessId], references: [id])
-  staff    Staff?   @relation(fields: [staffId], references: [id])
+  @@index([businessId], map: "idx_booking_business")
+  @@index([clientId], map: "idx_booking_client")
+  @@index([serviceId], map: "idx_booking_service")
+  @@index([staffId], map: "idx_booking_staff")
 }
 
 model Service {
-  id             String    @id @default(cuid())
-  name           String
-  description    String?
-  category       String
-  price          Float
-  duration       Int?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  businessId     String
-  imageUrl       String?   // Add imageUrl field
-  onSitePrice    Float?    // Add onSitePrice field
-  homeServicePrice Float?  // Add homeServicePrice field
-  bookings       Booking[]
-  reviews        Review[]
-
-  business Business @relation(fields: [businessId], references: [id])
+  id               String    @id @default(dbgenerated("('service_'::text || uuid_generate_v4())"))
+  name             String
+  description      String?
+  category         String
+  price            Float
+  duration         Int?
+  businessId       String
+  createdAt        DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  serviceImage     String?
+  imageUrl         String?
+  onSitePrice      Float?
+  homeServicePrice Float?
+  bookings         Booking[]
+  reviews          Review[]
+  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Service_businessid_fkey")
 }
 
 model OAuthProvider {
-  id           String    @id @default(cuid())
+  id           String    @id @default(dbgenerated("('oauth_'::text || uuid_generate_v4())"))
   userId       String
-  provider     String // 'google' or 'apple'
-  providerId   String // ID from the provider
+  provider     String
+  providerId   String
   accessToken  String?
   refreshToken String?
-  expiresAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  expiresAt    DateTime? @db.Timestamptz(6)
+  createdAt    DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "OAuthProvider_userid_fkey")
 
-  user User @relation(fields: [userId], references: [id])
-
-  @@unique([userId, provider])
-  @@index([providerId])
+  @@unique([userId, provider], map: "OAuthProvider_userid_provider_key")
+  @@index([providerId], map: "idx_oauth_provider")
+  @@index([userId], map: "idx_oauth_user")
 }
 
 model Withdrawal {
-  id            String   @id @default(cuid())
+  id            String    @id @default(dbgenerated("('withdrawal_'::text || uuid_generate_v4())"))
   businessId    String
   amount        Float
-  status        String   @default("pending") // "pending", "approved", "declined"
+  status        String?   @default("pending")
   accountName   String
   accountNumber String
   bankName      String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  business Business @relation(fields: [businessId], references: [id])
+  createdAt     DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model Staff {
-  id              String   @id @default(cuid())
+  id              String    @id @default(dbgenerated("('staff_'::text || uuid_generate_v4())"))
   name            String
   title           String?
   specialization  String?
   experience      String?
-  rating          Float    @default(0)
-  reviewCount     Int      @default(0)
-  isAvailable     Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  rating          Float?    @default(0)
+  reviewCount     Int?      @default(0)
+  isAvailable     Boolean?  @default(true)
   businessId      String
-  userId          String?
+  userId          String?   @unique
+  createdAt       DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
   profileImageUrl String?
-
-  business     Business  @relation(fields: [businessId], references: [id])
-  user         User?     @relation(fields: [userId], references: [id])
-  staffReviews Review[] // Changed from reviews to staffReviews to avoid conflict
-  bookings     Booking[]
-
-  @@unique([userId])
+  bookings        Booking[]
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Staff_businessid_fkey")
+  user            User?     @relation(fields: [userId], references: [id], onUpdate: NoAction, map: "Staff_userid_fkey")
 }
 
 model Business {
-  id                     String   @id @default(cuid())
-  name                   String
-  description            String?
-  address                String?
-  city                   String?
-  state                  String?
-  zipCode                String?
-  phone                  String?
-  email                  String?
-  website                String?
-  openingHours           String?
-  location               String?
-  rating                 Float    @default(0)
-  reviewCount            Int      @default(0)
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
-  ownerId                String   @unique // Added @unique for one-to-one relation
-  profileImageUrl        String?
-  serviceLocation        String?
-  serviceAreas           String?
-  idType                 String?
-  idFrontUrl             String?
-  idBackUrl              String?
-  facialVerificationUrl  String? // New field for facial verification photo
-  workDays               String?
-  workHours              String?
-  accountName            String?
-  accountNumber          String?
-  bankName               String?
-  galleryImages          String?
-
-  owner           User         @relation(fields: [ownerId], references: [id])
-  services        Service[]
-  staff           Staff[]
-  businessReviews Review[] // Changed from reviews to businessReviews to avoid conflict
-  bookings        Booking[]
-  withdrawals     Withdrawal[]
+  id                    String       @id @default(dbgenerated("('business_'::text || uuid_generate_v4())"))
+  name                  String
+  description           String?
+  address               String?
+  phone                 String?
+  email                 String?
+  website               String?
+  openingHours          String?
+  location              String?
+  rating                Float?       @default(0)
+  reviewCount           Int?         @default(0)
+  balance               Float?       @default(0)
+  ownerId               String       @unique
+  createdAt             DateTime?    @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime?    @default(now()) @updatedAt @db.Timestamptz(6)
+  profileImageUrl       String?
+  serviceLocation       String?
+  idType                String?
+  idFrontUrl            String?
+  idBackUrl             String?
+  workDays              String?
+  workHours             String?
+  accountName           String?
+  accountNumber         String?
+  bankName              String?
+  galleryImages         String?
+  city                  String?
+  state                 String?
+  zipCode               String?
+  serviceAreas          String?
+  serviceArea           Int?         @default(15)
+  facialVerificationUrl String?
+  bookings              Booking[]
+  owner                 User         @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Business_ownerid_fkey")
+  businessReviews       Review[]
+  services              Service[]
+  staff                 Staff[]
+  withdrawals           Withdrawal[]
 }
 
 model Review {
-  id         String   @id @default(cuid())
+  id         String    @id @default(dbgenerated("('review_'::text || uuid_generate_v4())"))
   rating     Int
   comment    String?
-  timestamp  DateTime @default(now())
+  timestamp  DateTime? @default(now()) @db.Timestamptz(6)
   clientId   String
   businessId String
   serviceId  String?
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Review_businessid_fkey")
+  client     User      @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Review_clientid_fkey")
+  service    Service?  @relation(fields: [serviceId], references: [id], onUpdate: NoAction, map: "Review_serviceid_fkey")
 
-  client        User     @relation(fields: [clientId], references: [id])
-  business      Business @relation(fields: [businessId], references: [id])
-  service       Service? @relation(fields: [serviceId], references: [id])
-  reviewedStaff Staff?   @relation(fields: [staffId], references: [id]) // New relation for staff reviews
-
-  staffId String? // Foreign key for staff reviews
+  @@index([businessId], map: "idx_review_business")
+  @@index([clientId], map: "idx_review_client")
+  @@index([serviceId], map: "idx_review_service")
 }
 
 model Transaction {
-  id          String   @id @default(cuid())
+  id          String    @id @default(dbgenerated("('transaction_'::text || uuid_generate_v4())"))
   userId      String
   amount      Float
-  type        String   // "credit" or "debit"
-  status      String   @default("completed") // "pending", "completed", "failed"
+  type        String
+  status      String?   @default("completed")
   description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  user User @relation(fields: [userId], references: [id])
+  @@index([createdAt], map: "idx_transaction_created_at")
+  @@index([status], map: "idx_transaction_status")
+  @@index([type], map: "idx_transaction_type")
+  @@index([userId], map: "idx_transaction_user")
+}
+
+model Message {
+  id                            String    @id @default(dbgenerated("('message_'::text || uuid_generate_v4())"))
+  content                       String
+  timestamp                     DateTime? @default(now()) @db.Timestamptz(6)
+  isRead                        Boolean?  @default(false)
+  senderId                      String
+  receiverId                    String
+  User_Message_receiverIdToUser User      @relation("Message_receiverIdToUser", fields: [receiverId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Message_receiverid_fkey")
+  User_Message_senderIdToUser   User      @relation("Message_senderIdToUser", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Message_senderid_fkey")
+
+  @@index([receiverId], map: "idx_message_receiver")
+  @@index([senderId], map: "idx_message_sender")
+}
+
+model Session {
+  id        String    @id @default(dbgenerated("('session_'::text || uuid_generate_v4())"))
+  userId    String
+  token     String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime  @db.Timestamptz(6)
+  createdAt DateTime? @default(now()) @db.Timestamptz(6)
+  User      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Session_userid_fkey")
+
+  @@index([token], map: "idx_session_token")
+  @@index([userId], map: "idx_session_user")
+}
+
+model VerificationToken {
+  id        String    @id @default(dbgenerated("('token_'::text || uuid_generate_v4())"))
+  userId    String
+  token     String    @unique
+  type      String
+  expiresAt DateTime  @db.Timestamptz(6)
+  used      Boolean?  @default(false)
+  createdAt DateTime? @default(now()) @db.Timestamptz(6)
+  User      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "VerificationToken_userid_fkey")
+
+  @@index([token], map: "idx_verification_token")
+}
+
+model UserPreferences {
+  id                      String    @id @default(dbgenerated("('user_pref_'::text || uuid_generate_v4())"))
+  userId                  String    @unique
+  defaultRecurringAppointment Boolean? @default(false)
+  reminder48Hours         Boolean? @default(true)
+  reminder24Hours         Boolean? @default(true)
+  createdAt               DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "UserPreferences_userid_fkey")
+  
+  @@index([userId], map: "idx_user_preferences_user")
+  @@unique([userId], map: "unique_user_preferences_userId")
 }

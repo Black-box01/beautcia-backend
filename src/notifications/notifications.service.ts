@@ -12,19 +12,24 @@ export class NotificationsService {
     private readonly emailService: EmailService
   ) {}
 
-  @Cron(CronExpression.EVERY_DAY_AT_9AM)
+  @Cron(CronExpression.EVERY_HOUR) // Check every hour for appointments in the next 24-48 hours
   async handleAppointmentReminders() {
-    this.logger.log('Checking for appointments today...');
+    this.logger.log('Checking for appointments in the next 24-48 hours...');
     
     try {
-      // Get all appointments for today that are confirmed
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      // Get current time and calculate time ranges
+      const now = new Date();
       
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      // Check for appointments in the next 24-48 hours (48 hours before)
+      const in48Hours = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+      const in49Hours = new Date(now.getTime() + 49 * 60 * 60 * 1000);
       
-      const appointments = await this.databaseService.query(
+      // Check for appointments in the next 24 hours (24 hours before)
+      const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const in25Hours = new Date(now.getTime() + 25 * 60 * 60 * 1000);
+      
+      // Query for appointments that need 48-hour reminders
+      const appointments48Hours = await this.databaseService.query(
         `SELECT b.*, 
                 u.email as "clientEmail", u.name as "clientName",
                 s.name as "serviceName",
@@ -33,24 +38,47 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'`,
-        [today.toISOString(), tomorrow.toISOString()]
+         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'
+           AND (b."isRecurring" = false OR b."isRecurring" IS NULL)`, // Only non-recurring appointments for now
+        [in48Hours.toISOString(), in49Hours.toISOString()]
       );
       
-      this.logger.log(`Found ${appointments.length} appointments for today`);
+      // Query for appointments that need 24-hour reminders
+      const appointments24Hours = await this.databaseService.query(
+        `SELECT b.*, 
+                u.email as "clientEmail", u.name as "clientName",
+                s.name as "serviceName",
+                bus.name as "businessName", bus."ownerId" as "businessOwnerId"
+         FROM "Booking" b
+         JOIN "User" u ON b."clientId" = u.id
+         JOIN "Service" s ON b."serviceId" = s.id
+         JOIN "Business" bus ON b."businessId" = bus.id
+         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'
+           AND (b."isRecurring" = false OR b."isRecurring" IS NULL)`, // Only non-recurring appointments for now
+        [in24Hours.toISOString(), in25Hours.toISOString()]
+      );
       
-      // Send reminders to each client and business owner
-      for (const appointment of appointments) {
-        await this.sendAppointmentReminder(appointment);
+      this.logger.log(`Found ${appointments48Hours.length} appointments for 48-hour reminder`);
+      this.logger.log(`Found ${appointments24Hours.length} appointments for 24-hour reminder`);
+      
+      // Send 48-hour reminders
+      for (const appointment of appointments48Hours) {
+        await this.sendAppointmentReminder(appointment, '48-hour');
+      }
+      
+      // Send 24-hour reminders
+      for (const appointment of appointments24Hours) {
+        await this.sendAppointmentReminder(appointment, '24-hour');
       }
     } catch (error) {
       this.logger.error('Failed to send appointment reminders:', error);
     }
   }
 
+  // Old method kept for compatibility, but now handled by the main method
   @Cron(CronExpression.EVERY_DAY_AT_6PM)
   async handleAppointmentPreReminders() {
-    this.logger.log('Checking for appointments tomorrow...');
+    this.logger.log('Checking for appointments tomorrow (compatibility method)...');
     
     try {
       // Get all appointments for tomorrow that are confirmed
@@ -70,7 +98,8 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'`,
+         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'
+           AND (b."isRecurring" = false OR b."isRecurring" IS NULL)`, // Only non-recurring appointments for now
         [tomorrow.toISOString(), dayAfterTomorrow.toISOString()]
       );
       
@@ -78,14 +107,14 @@ export class NotificationsService {
       
       // Send pre-reminders to each client and business owner
       for (const appointment of appointments) {
-        await this.sendAppointmentPreReminder(appointment);
+        await this.sendAppointmentReminder(appointment, '24-hour');
       }
     } catch (error) {
       this.logger.error('Failed to send appointment pre-reminders:', error);
     }
   }
 
-  private async sendAppointmentReminder(appointment: any) {
+  private async sendAppointmentReminder(appointment: any, reminderType: '48-hour' | '24-hour' | 'today' = 'today') {
     try {
       // Get business owner details
       const owners = await this.databaseService.query(
@@ -102,16 +131,35 @@ export class NotificationsService {
         date: formattedDate,
         time: formattedTime
       };
+      
+      // Determine subject and message based on reminder type
+      let subject = 'Appointment Reminder';
+      let messageIntro = 'This is a reminder for your appointment';
+      let pushNotificationMessage = `Your appointment for ${bookingDetails.serviceName}`;
+      
+      if (reminderType === '48-hour') {
+        subject = 'Appointment Reminder - 48 Hours';
+        messageIntro = 'This is a reminder for your appointment in 48 hours';
+        pushNotificationMessage = `Your appointment for ${bookingDetails.serviceName} is in 48 hours at ${bookingDetails.time}`;
+      } else if (reminderType === '24-hour') {
+        subject = 'Appointment Reminder - 24 Hours';
+        messageIntro = 'This is a reminder for your appointment in 24 hours';
+        pushNotificationMessage = `Your appointment for ${bookingDetails.serviceName} is in 24 hours at ${bookingDetails.time}`;
+      } else if (reminderType === 'today') {
+        subject = 'Appointment Reminder - Today';
+        messageIntro = 'This is a reminder for your appointment today';
+        pushNotificationMessage = `Your appointment for ${bookingDetails.serviceName} is today at ${bookingDetails.time}`;
+      }
 
       // Send reminder to client
       await this.emailService.sendEmail(
         appointment.clientEmail,
-        'Appointment Reminder',
+        subject,
         `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h1>Appointment Reminder</h1>
+          <h1>${subject}</h1>
           <p>Hello ${appointment.clientName},</p>
-          <p>This is a reminder for your appointment today:</p>
+          <p>${messageIntro}:</p>
           <ul>
             <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
             <li><strong>Date:</strong> ${bookingDetails.date}</li>
@@ -133,22 +181,41 @@ export class NotificationsService {
       if (client.length > 0 && client[0].pushToken) {
         await this.sendPushNotification(
           client[0].pushToken,
-          'Appointment Reminder',
-          `Your appointment for ${bookingDetails.serviceName} is today at ${bookingDetails.time}`
+          subject,
+          pushNotificationMessage
         );
       }
 
       // Send reminder to business owner
       if (owners.length > 0) {
         const owner = owners[0];
+        
+        let businessSubject = 'Appointment Reminder';
+        let businessMessageIntro = 'This is a reminder for an appointment scheduled';
+        let businessPushNotificationMessage = `You have an appointment for ${bookingDetails.serviceName}`;
+        
+        if (reminderType === '48-hour') {
+          businessSubject = 'Appointment Reminder - 48 Hours';
+          businessMessageIntro = 'This is a reminder for an appointment scheduled in 48 hours';
+          businessPushNotificationMessage = `You have an appointment for ${bookingDetails.serviceName} in 48 hours at ${bookingDetails.time} with ${appointment.clientName}`;
+        } else if (reminderType === '24-hour') {
+          businessSubject = 'Appointment Reminder - 24 Hours';
+          businessMessageIntro = 'This is a reminder for an appointment scheduled in 24 hours';
+          businessPushNotificationMessage = `You have an appointment for ${bookingDetails.serviceName} in 24 hours at ${bookingDetails.time} with ${appointment.clientName}`;
+        } else if (reminderType === 'today') {
+          businessSubject = 'Appointment Reminder - Today';
+          businessMessageIntro = 'This is a reminder for an appointment scheduled today';
+          businessPushNotificationMessage = `You have an appointment for ${bookingDetails.serviceName} today at ${bookingDetails.time} with ${appointment.clientName}`;
+        }
+        
         await this.emailService.sendEmail(
           owner.email,
-          'Appointment Reminder',
+          businessSubject,
           `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1>Appointment Reminder</h1>
+            <h1>${businessSubject}</h1>
             <p>Hello ${owner.name},</p>
-            <p>This is a reminder for an appointment scheduled for today:</p>
+            <p>${businessMessageIntro}:</p>
             <ul>
               <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
               <li><strong>Client:</strong> ${appointment.clientName}</li>
@@ -166,15 +233,15 @@ export class NotificationsService {
         if (owner.pushToken) {
           await this.sendPushNotification(
             owner.pushToken,
-            'Appointment Reminder',
-            `You have an appointment for ${bookingDetails.serviceName} today at ${bookingDetails.time} with ${appointment.clientName}`
+            businessSubject,
+            businessPushNotificationMessage
           );
         }
       }
 
-      this.logger.log(`Sent appointment reminders for booking ${appointment.id}`);
+      this.logger.log(`Sent ${reminderType} appointment reminders for booking ${appointment.id}`);
     } catch (error) {
-      this.logger.error(`Failed to send appointment reminder for booking ${appointment.id}:`, error);
+      this.logger.error(`Failed to send ${reminderType} appointment reminder for booking ${appointment.id}:`, error);
     }
   }
 
@@ -269,6 +336,118 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(`Failed to send appointment pre-reminder for booking ${appointment.id}:`, error);
     }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT) // Check daily for recurring appointments to create
+  async handleRecurringAppointments() {
+    this.logger.log('Checking for recurring appointments to create...');
+    
+    try {
+      // Get all recurring appointments that are still active
+      const recurringAppointments = await this.databaseService.query(
+        `SELECT b.*
+         FROM "Booking" b
+         WHERE b."isRecurring" = true
+           AND (b."recurrenceEndDate" IS NULL OR b."recurrenceEndDate" > NOW())`,
+        []
+      );
+      
+      this.logger.log(`Found ${recurringAppointments.length} recurring appointments`);
+      
+      for (const recurringAppointment of recurringAppointments) {
+        await this.processRecurringAppointment(recurringAppointment);
+      }
+    } catch (error) {
+      this.logger.error('Failed to process recurring appointments:', error);
+    }
+  }
+  
+  private async processRecurringAppointment(recurringAppointment: any) {
+    try {
+      // Calculate next occurrence based on recurrence pattern
+      const lastOccurrence = new Date(recurringAppointment.date);
+      const nextOccurrence = this.calculateNextOccurrence(lastOccurrence, recurringAppointment.recurrenceInterval, recurringAppointment.recurrencePattern);
+      
+      // Check if the next occurrence should be created
+      if (nextOccurrence && (!recurringAppointment.recurrenceEndDate || nextOccurrence <= new Date(recurringAppointment.recurrenceEndDate))) {
+        // Check if an appointment already exists for this date to avoid duplicates
+        const existingAppointments = await this.databaseService.query(
+          `SELECT id FROM "Booking" WHERE "clientId" = $1 AND "serviceId" = $2 AND date = $3`,
+          [recurringAppointment.clientId, recurringAppointment.serviceId, nextOccurrence.toISOString()]
+        );
+        
+        if (existingAppointments.length === 0) {
+          // Create a new appointment instance
+          const { v4: uuidv4 } = require('uuid');
+          
+          const newAppointment = await this.databaseService.query(
+            `INSERT INTO "Booking" (id, date, status, "paymentStatus", notes, "clientId", "serviceId", "businessId", "staffId", "isRecurring", "recurrenceInterval", "recurrenceEndDate", "recurrencePattern", "createdAt", "updatedAt") 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) 
+             RETURNING *`,
+            [
+              uuidv4(),
+              nextOccurrence.toISOString(),
+              'confirmed', // Default to confirmed for recurring appointments
+              'pending',
+              recurringAppointment.notes,
+              recurringAppointment.clientId,
+              recurringAppointment.serviceId,
+              recurringAppointment.businessId,
+              recurringAppointment.staffId,
+              false, // New instance is not recurring itself
+              null,
+              null,
+              null,
+              new Date().toISOString(),
+              new Date().toISOString()
+            ]
+          );
+          
+          this.logger.log(`Created new recurring appointment instance for booking ${recurringAppointment.id} on ${nextOccurrence.toISOString()}`);
+        }
+      }
+    } catch (error) {
+      this.logger.error(`Failed to process recurring appointment ${recurringAppointment.id}:`, error);
+    }
+  }
+  
+  private calculateNextOccurrence(lastDate: Date, interval: string, pattern?: string): Date | null {
+    const nextDate = new Date(lastDate);
+    
+    switch (interval) {
+      case 'daily':
+        nextDate.setDate(nextDate.getDate() + 1);
+        break;
+      case 'weekly':
+        nextDate.setDate(nextDate.getDate() + 7);
+        break;
+      case 'monthly':
+        nextDate.setMonth(nextDate.getMonth() + 1);
+        break;
+      case 'custom':
+        // For custom patterns like every 2-3 days, parse the pattern
+        if (pattern) {
+          // Simple parsing for patterns like "every 2 days", "every 3 days"
+          const match = pattern.match(/every\s+(\d+)\s+days?/i);
+          if (match) {
+            const days = parseInt(match[1]);
+            nextDate.setDate(nextDate.getDate() + days);
+          } else {
+            // Default to 2 days if pattern doesn't match
+            nextDate.setDate(nextDate.getDate() + 2);
+          }
+        } else {
+          // Default to 2 days
+          nextDate.setDate(nextDate.getDate() + 2);
+        }
+        break;
+      default:
+        // Default to weekly if interval is not recognized
+        nextDate.setDate(nextDate.getDate() + 7);
+        break;
+    }
+    
+    return nextDate;
   }
 
   /**
