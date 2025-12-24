@@ -551,4 +551,120 @@ export class UserService {
       throw error;
     }
   }
+
+  // Get user preferences
+  async getUserPreferences(userId: string) {
+    if (!userId || typeof userId !== 'string' || userId.length === 0) {
+      throw new Error('userId is required');
+    }
+    
+    // Check if user preferences exist
+    const preferences = await this.databaseService.query(
+      'SELECT * FROM "UserPreferences" WHERE "userId" = $1',
+      [userId]
+    );
+    
+    if (preferences.length === 0) {
+      // Return default preferences if none exist
+      return {
+        id: null,
+        userId,
+        defaultRecurringAppointment: false,
+        reminder48Hours: true,
+        reminder24Hours: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    
+    return preferences[0];
+  }
+
+  // Create or update user preferences
+  async updateUserPreferences(userId: string, preferencesData: any) {
+    if (!userId || typeof userId !== 'string' || userId.length === 0) {
+      throw new Error('userId is required');
+    }
+    
+    // Check if user preferences exist
+    const existingPreferences = await this.databaseService.query(
+      'SELECT * FROM "UserPreferences" WHERE "userId" = $1',
+      [userId]
+    );
+    
+    let query: string;
+    let values: any[];
+    
+    if (existingPreferences.length > 0) {
+      // Update existing preferences
+      const fields: string[] = [];
+      const values: any[] = [];
+      let index = 1;
+      
+      if (preferencesData.defaultRecurringAppointment !== undefined) {
+        fields.push(`"defaultRecurringAppointment" = $${index++}`);
+        values.push(preferencesData.defaultRecurringAppointment);
+      }
+      
+      if (preferencesData.reminder48Hours !== undefined) {
+        fields.push(`"reminder48Hours" = $${index++}`);
+        values.push(preferencesData.reminder48Hours);
+      }
+      
+      if (preferencesData.reminder24Hours !== undefined) {
+        fields.push(`"reminder24Hours" = $${index++}`);
+        values.push(preferencesData.reminder24Hours);
+      }
+      
+      if (fields.length === 0) {
+        // If no fields to update, just return the existing preferences
+        return existingPreferences[0];
+      }
+      
+      values.push(userId); // Add userId for WHERE clause
+      
+      query = `UPDATE "UserPreferences" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE "userId" = $${index} RETURNING *`;
+      const updatedPreferences = await this.databaseService.query(query, values);
+      return updatedPreferences[0];
+    } else {
+      // Create new preferences
+      const fields: string[] = ['"userId"'];
+      const values: any[] = [userId];
+      let index = 2;
+      
+      if (preferencesData.defaultRecurringAppointment !== undefined) {
+        fields.push(`"defaultRecurringAppointment"`);
+        values.push(preferencesData.defaultRecurringAppointment);
+        index++;
+      } else {
+        fields.push(`"defaultRecurringAppointment"`);
+        values.push(false);
+        index++;
+      }
+      
+      if (preferencesData.reminder48Hours !== undefined) {
+        fields.push(`"reminder48Hours"`);
+        values.push(preferencesData.reminder48Hours);
+        index++;
+      } else {
+        fields.push(`"reminder48Hours"`);
+        values.push(true);
+        index++;
+      }
+      
+      if (preferencesData.reminder24Hours !== undefined) {
+        fields.push(`"reminder24Hours"`);
+        values.push(preferencesData.reminder24Hours);
+        index++;
+      } else {
+        fields.push(`"reminder24Hours"`);
+        values.push(true);
+        index++;
+      }
+      
+      query = `INSERT INTO "UserPreferences" (${fields.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`;
+      const createdPreferences = await this.databaseService.query(query, values);
+      return createdPreferences[0];
+    }
+  }
 }

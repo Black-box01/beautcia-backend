@@ -493,7 +493,7 @@ export class BusinessService {
     const businesses = await this.databaseService.query(
       `SELECT b.* 
        FROM "Business" b 
-       ORDER BY b.rating DESC 
+       ORDER BY b.rating DESC, b."reviewCount" DESC 
        LIMIT $1`,
       [limit]
     );

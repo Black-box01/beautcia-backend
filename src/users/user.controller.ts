@@ -13,6 +13,7 @@ import {
   UploadedFile,
   HttpException,
   HttpStatus,
+  Param,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserService } from './user.service';
@@ -166,5 +167,46 @@ export class UserController {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
+  }
+
+  // Get user preferences
+  @Get(':userId/preferences')
+  async getUserPreferences(@Request() req, @Param('userId') userId: string) {
+    // Validate that the user ID in the request matches the authenticated user
+    if (req.user.userId !== userId) {
+      throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
+    }
+    
+    return this.userService.getUserPreferences(userId);
+  }
+
+  // Create or update user preferences
+  @Put(':userId/preferences')
+  async updateUserPreferences(
+    @Request() req, 
+    @Param('userId') userId: string, 
+    @Body() preferencesData: any
+  ) {
+    // Validate that the user ID in the request matches the authenticated user
+    if (req.user.userId !== userId) {
+      throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
+    }
+    
+    return this.userService.updateUserPreferences(userId, preferencesData);
+  }
+
+  // Create user preferences (alternative endpoint)
+  @Post(':userId/preferences')
+  async createUserPreferences(
+    @Request() req, 
+    @Param('userId') userId: string, 
+    @Body() preferencesData: any
+  ) {
+    // Validate that the user ID in the request matches the authenticated user
+    if (req.user.userId !== userId) {
+      throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
+    }
+    
+    return this.userService.updateUserPreferences(userId, preferencesData);
   }
 }
