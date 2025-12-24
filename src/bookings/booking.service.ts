@@ -412,8 +412,25 @@ export class BookingService {
 
     const booking = bookings[0];
     
-    // Only business owner can update the booking
-    if (booking.businessOwnerId !== userId) {
+    // Check if user has permission to update the booking
+    // Business owner can update all fields
+    // Client can only update recurring appointment settings
+    const isBusinessOwner = booking.businessOwnerId === userId;
+    const isClient = booking.clientId === userId;
+    
+    // Determine if only recurring appointment fields are being updated
+    const hasRecurringFieldsOnly = 
+      (updateBookingDto.isRecurring !== undefined || 
+       updateBookingDto.recurrenceInterval !== undefined || 
+       updateBookingDto.recurrenceEndDate !== undefined || 
+       updateBookingDto.recurrencePattern !== undefined) &&
+      !updateBookingDto.date && 
+      !updateBookingDto.status && 
+      !updateBookingDto.notes && 
+      !updateBookingDto.staffId;
+    
+    // Allow client to update only recurring appointment settings, or business owner to update any field
+    if (!isBusinessOwner && (!isClient || !hasRecurringFieldsOnly)) {
       throw new BadRequestException('Unauthorized to update this booking');
     }
 
