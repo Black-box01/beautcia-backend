@@ -38,8 +38,7 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'
-           AND (b."isRecurring" = false OR b."isRecurring" IS NULL)`, // Only non-recurring appointments for now
+         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'`,
         [in48Hours.toISOString(), in49Hours.toISOString()]
       );
       
@@ -53,8 +52,7 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'
-           AND (b."isRecurring" = false OR b."isRecurring" IS NULL)`, // Only non-recurring appointments for now
+         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'`
         [in24Hours.toISOString(), in25Hours.toISOString()]
       );
       
@@ -98,8 +96,7 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'
-           AND (b."isRecurring" = false OR b."isRecurring" IS NULL)`, // Only non-recurring appointments for now
+         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'`
         [tomorrow.toISOString(), dayAfterTomorrow.toISOString()]
       );
       
@@ -404,6 +401,27 @@ export class NotificationsService {
           );
           
           this.logger.log(`Created new recurring appointment instance for booking ${recurringAppointment.id} on ${nextOccurrence.toISOString()}`);
+          
+          // Send notification for the new recurring appointment
+          if (newAppointment && newAppointment.length > 0) {
+            // Get the full appointment details with client and business information
+            const appointmentDetails = await this.databaseService.query(
+              `SELECT b.*, 
+                      u.email as "clientEmail", u.name as "clientName",
+                      s.name as "serviceName",
+                      bus.name as "businessName", bus."ownerId" as "businessOwnerId"
+               FROM "Booking" b
+               JOIN "User" u ON b."clientId" = u.id
+               JOIN "Service" s ON b."serviceId" = s.id
+               JOIN "Business" bus ON b."businessId" = bus.id
+               WHERE b.id = $1`,
+              [newAppointment[0].id]
+            );
+            
+            if (appointmentDetails && appointmentDetails.length > 0) {
+              await this.sendAppointmentReminder(appointmentDetails[0], 'today');
+            }
+          }
         }
       }
     } catch (error) {
