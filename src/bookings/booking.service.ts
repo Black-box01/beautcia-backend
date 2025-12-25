@@ -42,6 +42,18 @@ export class BookingService {
       const business = businesses[0];
       console.log('Found business:', business);
 
+      // Get client details to check balance
+      const userClients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [userId]
+      );
+      
+      if (userClients.length === 0) {
+        throw new NotFoundException('Client not found');
+      }
+      
+      const client = userClients[0];
+      
       // If staff is specified, verify they belong to the business
       if (createBookingDto.staffId) {
         const staff: any[] = await this.databaseService.query(
@@ -63,6 +75,44 @@ export class BookingService {
       console.log('Validated date:', bookingDate);
       // Convert date to ISO string for database insertion
       const bookingDateISO = bookingDate.toISOString();
+      
+      // Determine the service price based on location preference
+      let servicePrice = service.price;
+      if (createBookingDto.notes && createBookingDto.notes.includes('home') && service.homeServicePrice) {
+        servicePrice = service.homeServicePrice;
+      } else if (createBookingDto.notes && createBookingDto.notes.includes('onsite') && service.onSitePrice) {
+        servicePrice = service.onSitePrice;
+      }
+      
+      // Check if payment is being made with user balance
+      let paymentStatus = 'pending'; // Default payment status
+      if (createBookingDto.paymentMethod === 'balance') {
+        // Verify user has sufficient balance
+        if (!client.balance || client.balance < servicePrice) {
+          throw new BadRequestException('Insufficient balance for payment');
+        }
+        
+        // Deduct the amount from user's balance
+        await this.databaseService.query(
+          'UPDATE "User" SET "balance" = "balance" - $1 WHERE id = $2',
+          [servicePrice, userId]
+        );
+        
+        // Set payment status to paid since payment is made with balance
+        paymentStatus = 'paid_to_business'; // Mark as paid to business immediately
+        
+        // Calculate payment amount (90% to business, 10% commission retained by platform)
+        const businessPayment = servicePrice * 0.9; // 90% to business
+        const commission = servicePrice * 0.1; // 10% commission
+        
+        // Update business balance (add 90% of service price)
+        await this.databaseService.query(
+          'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
+          [businessPayment, business.id]
+        );
+        
+        console.log(`Deducted ₦${servicePrice} from user balance and added ₦${businessPayment} to business balance for booking`);
+      }
 
       const newBookings: any[] = await this.databaseService.query(
         `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
@@ -72,7 +122,7 @@ export class BookingService {
           require('crypto').randomUUID(),
           bookingDateISO,
           'pending',
-          'pending', // Payment status starts as pending
+          paymentStatus, // Payment status is either 'pending' or 'paid'
           createBookingDto.notes || null,
           userId,
           createBookingDto.serviceId,

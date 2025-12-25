@@ -1,4 +1,9 @@
-import { IsString, IsDateString, IsOptional } from 'class-validator';
+import { IsString, IsDateString, IsOptional, IsEnum } from 'class-validator';
+
+export enum PaymentMethod {
+  BALANCE = 'balance',
+  FLUTTERWAVE = 'flutterwave',
+}
 
 export class CreateBookingDto {
   @IsString()
@@ -14,4 +19,8 @@ export class CreateBookingDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
 }
