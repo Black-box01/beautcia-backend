@@ -16,7 +16,7 @@ export class BusinessService {
 
   async findAll() {
     const businesses = await this.databaseService.query(
-      `SELECT b.* 
+      `SELECT b.*, b."confirmed" 
        FROM "Business" b`
     );
 
@@ -67,6 +67,7 @@ export class BusinessService {
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
           facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
           workDays: business.workDays,
           workHours: business.workHours,
           accountName: business.accountName,
@@ -96,7 +97,7 @@ export class BusinessService {
 
   async findOne(id: string) {
     const businesses = await this.databaseService.query(
-      `SELECT b.* 
+      `SELECT b.*, b."confirmed" 
        FROM "Business" b 
        WHERE b.id = $1`,
       [id]
@@ -134,6 +135,7 @@ export class BusinessService {
     
     const result = {
       ...business,
+      confirmed: business.confirmed,
       city: business.city,
       state: business.state,
       zipCode: business.zipCode,
@@ -159,7 +161,7 @@ export class BusinessService {
     console.log('Finding business by owner ID:', userId);
     
     const businesses = await this.databaseService.query(
-      `SELECT b.* 
+      `SELECT b.*, b."confirmed" 
        FROM "Business" b 
        WHERE b."ownerId" = $1`,
       [userId]
@@ -229,6 +231,7 @@ export class BusinessService {
       idFrontUrl: business.idFrontUrl,
       idBackUrl: business.idBackUrl,
       facialVerificationUrl: business.facialVerificationUrl,
+      confirmed: business.confirmed,
       workDays: business.workDays,
       workHours: business.workHours,
       accountName: business.accountName,
@@ -345,6 +348,7 @@ export class BusinessService {
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
           facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
           workDays: business.workDays,
           workHours: business.workHours,
           accountName: business.accountName,
@@ -381,7 +385,7 @@ export class BusinessService {
   }) {
     const { query, category, location, minRating, limit = 20, offset = 0 } = options;
 
-    let sqlQuery = `SELECT b.* 
+    let sqlQuery = `SELECT b.*, b."confirmed" 
                     FROM "Business" b`;
     const conditions: string[] = [];
     const values: any[] = [];
@@ -462,6 +466,7 @@ export class BusinessService {
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
           facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
           workDays: business.workDays,
           workHours: business.workHours,
           accountName: business.accountName,
@@ -491,7 +496,7 @@ export class BusinessService {
 
   async getTopRated(limit: number = 10) {
     const businesses = await this.databaseService.query(
-      `SELECT b.* 
+      `SELECT b.*, b."confirmed" 
        FROM "Business" b 
        ORDER BY b.rating DESC, b."reviewCount" DESC 
        LIMIT $1`,
@@ -545,6 +550,7 @@ export class BusinessService {
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
           facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
           workDays: business.workDays,
           workHours: business.workHours,
           accountName: business.accountName,
@@ -574,7 +580,7 @@ export class BusinessService {
 
   async getByCategory(category: string, limit: number = 20) {
     const businesses = await this.databaseService.query(
-      `SELECT DISTINCT b.* 
+      `SELECT DISTINCT b.*, b."confirmed" 
        FROM "Business" b 
        JOIN "Service" s ON b.id = s."businessId" 
        WHERE s.category ILIKE $1 
@@ -629,6 +635,7 @@ export class BusinessService {
           idFrontUrl: business.idFrontUrl,
           idBackUrl: business.idBackUrl,
           facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
           workDays: business.workDays,
           workHours: business.workHours,
           accountName: business.accountName,
@@ -1051,5 +1058,32 @@ export class BusinessService {
     );
 
     return withdrawals;
+  }
+
+  async updateBusinessConfirmation(businessId: string, confirmed: boolean) {
+    const updatedBusinesses = await this.databaseService.query(
+      'UPDATE "Business" SET "confirmed" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
+      [confirmed, businessId]
+    );
+    
+    if (updatedBusinesses.length === 0) {
+      throw new Error(`Business with ID ${businessId} not found`);
+    }
+    
+    const updatedBusiness = updatedBusinesses[0];
+    
+    // Parse galleryImages from JSON string to array like other methods do
+    if (updatedBusiness && updatedBusiness.galleryImages) {
+      try {
+        updatedBusiness.galleryImages = JSON.parse(updatedBusiness.galleryImages);
+      } catch (error) {
+        console.error('Error parsing galleryImages:', error);
+        updatedBusiness.galleryImages = [];
+      }
+    } else if (updatedBusiness) {
+      updatedBusiness.galleryImages = [];
+    }
+    
+    return updatedBusiness;
   }
 }
