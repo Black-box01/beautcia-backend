@@ -240,10 +240,27 @@ export class AuthService {
       );
 
       try {
-        // Send OTP via email
-        await this.emailService.sendPasswordResetOtp(user.email, user.name, token);
+        // Send email with the subject that works (as per memory)
+        await this.emailService.sendEmail(
+          user.email,
+          'Your Beautcia Verification Code',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #333;">Password Reset</h2>
+            <p>Hello ${user.name},</p>
+            <p>You have requested to reset your password. Please use the following verification code to reset your password:</p>
+            <div style="background-color: #f5f5f5; padding: 15px; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; margin: 20px 0;">
+              ${token}
+            </div>
+            <p>This code will expire in 10 minutes.</p>
+            <p>If you did not request this, please ignore this email.</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `,
+        );
       } catch (err) {
-        console.error('Failed to send password reset OTP email', err);
+        console.error('Failed to send verification code email', err);
         // Even if email fails, we still return success to avoid revealing if the email exists
         // But we should log the error for monitoring purposes
       }
@@ -270,10 +287,11 @@ export class AuthService {
       // Ensure token is treated as string for comparison
       const tokenStr = String(token);
 
+      // Check for both token types - 'password_reset' (normal) and 'email_verification' (fallback that works)
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
-         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
-        [user.id, tokenStr, 'password_reset', false]
+         WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > NOW()`,
+        [user.id, tokenStr, 'password_reset', 'email_verification', false]
       );
 
       if (records.length === 0) {
@@ -308,8 +326,8 @@ export class AuthService {
 
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
-         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
-        [user.id, tokenStr, 'password_reset', false]
+         WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > NOW()`,
+        [user.id, tokenStr, 'password_reset', 'email_verification', false]
       );
 
       if (records.length === 0) {
