@@ -340,18 +340,25 @@ export class UserService {
       throw new Error('userId is required');
     }
     
+    console.log('UserService: Attempting to update business profile for user:', userId);
+    console.log('UserService: Update data received:', data);
+    
     // Check if user has a business
     const existingBusinesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE "ownerId" = $1',
       [userId]
     );
     
+    console.log('UserService: Found existing businesses:', existingBusinesses.length);
+    
     if (existingBusinesses.length === 0) {
+      console.log('UserService: No existing business found, creating new one');
       // Create business profile if it doesn't exist
       return this.createBusinessProfile(userId, data);
     }
     
     const businessId = existingBusinesses[0].id;
+    console.log('UserService: Found business ID:', businessId);
     
     // Build the update query dynamically based on provided fields
     const fields: string[] = [];
@@ -389,6 +396,7 @@ export class UserService {
     }
     
     if (data.profileImageUrl !== undefined) {
+      console.log('UserService: Adding profile image URL to update:', data.profileImageUrl);
       fields.push(`"profileImageUrl" = $${index++}`);
       values.push(data.profileImageUrl);
     }
@@ -450,18 +458,28 @@ export class UserService {
     }
     
     if (fields.length === 0) {
+      console.log('UserService: No fields to update');
       throw new Error('No fields to update');
     }
+    
+    console.log('UserService: Update query fields:', fields);
+    console.log('UserService: Update query values:', values);
     
     values.push(businessId); // Add businessId for WHERE clause
     
     const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
+    console.log('UserService: Executing update query:', query);
+    
     const businesses = await this.databaseService.query(query, values);
 
+    console.log('UserService: Update query result:', businesses);
+    
     if (businesses.length === 0) {
+      console.log('UserService: No businesses returned from update');
       throw new NotFoundException('Business not found');
     }
 
+    console.log('UserService: Returning updated business:', businesses[0]);
     return businesses[0];
   }
 

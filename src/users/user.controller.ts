@@ -104,8 +104,11 @@ export class UserController {
     }
 
     try {
+      console.log('Starting business image upload for user:', req.user.userId);
+      
       // Upload image to Cloudinary
       const uploadResult = await this.cloudinaryService.uploadImage(file);
+      console.log('Cloudinary upload result:', uploadResult.url);
       
       // Check if user already has a business by querying the database directly
       const existingBusinesses = await this.databaseService.query(
@@ -113,8 +116,11 @@ export class UserController {
         [req.user.userId]
       );
       
+      console.log('Existing businesses found:', existingBusinesses.length);
+      
       // If user doesn't have a business yet, create a minimal business profile first
       if (existingBusinesses.length === 0) {
+        console.log('No existing business found, creating new business profile');
         // Create a minimal business profile with a default name
         const minimalBusinessData = new UpdateBusinessProfileDto();
         minimalBusinessData.businessName = 'New Business'; // Default name that will be updated later
@@ -126,7 +132,11 @@ export class UserController {
       const updateBusinessProfileDto = new UpdateBusinessProfileDto();
       updateBusinessProfileDto.profileImageUrl = uploadResult.url;
       
+      console.log('Updating business profile with image URL:', uploadResult.url);
+      
       const updatedBusiness = await this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
+      
+      console.log('Updated business result:', updatedBusiness);
       
       return {
         message: 'Business image uploaded successfully',
@@ -134,6 +144,7 @@ export class UserController {
         business: updatedBusiness,
       };
     } catch (error) {
+      console.error('Error in uploadBusinessImage:', error);
       throw new HttpException(
         error.message || 'Failed to upload business image',
         HttpStatus.INTERNAL_SERVER_ERROR,
