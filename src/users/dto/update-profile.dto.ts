@@ -13,4 +13,12 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsUrl()
   profileImageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  phoneNumber?: string;
 }

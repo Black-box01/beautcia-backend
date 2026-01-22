@@ -73,6 +73,8 @@ export class UserService {
       role: user.role,
       balance: user.balance, // Add balance field
       profileImageUrl: user.profileImageUrl,
+      address: user.address,
+      phoneNumber: user.phoneNumber,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };
@@ -102,6 +104,16 @@ export class UserService {
     if (data.profileImageUrl !== undefined) {
       fields.push(`"profileImageUrl" = $${index++}`);
       values.push(data.profileImageUrl);
+    }
+    
+    if (data.address !== undefined) {
+      fields.push(`address = $${index++}`);
+      values.push(data.address);
+    }
+    
+    if (data.phoneNumber !== undefined) {
+      fields.push(`"phoneNumber" = $${index++}`);
+      values.push(data.phoneNumber);
     }
     
     if (fields.length === 0) {
@@ -136,6 +148,8 @@ export class UserService {
       name: user.name,
       role: user.role,
       profileImageUrl: user.profileImageUrl,
+      address: user.address,
+      phoneNumber: user.phoneNumber,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };

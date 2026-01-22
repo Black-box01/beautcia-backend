@@ -14,6 +14,8 @@ CREATE TABLE "User" (
     balance FLOAT DEFAULT 0, -- Add balance field for client refunds
     pushToken TEXT, -- Add push token field for push notifications
     "profileImageUrl" TEXT, -- Add profile image URL field
+    address TEXT, -- Add address field for user addresses
+    "phoneNumber" TEXT, -- Add phone number field for user phone numbers
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -21,6 +23,7 @@ CREATE TABLE "User" (
 -- Indexes for User table
 CREATE INDEX idx_user_email ON "User"(email);
 CREATE INDEX idx_user_role ON "User"(role);
+CREATE INDEX idx_user_address ON "User"(address);
 
 -- Businesses table
 CREATE TABLE "Business" (
