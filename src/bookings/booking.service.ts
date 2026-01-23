@@ -42,9 +42,9 @@ export class BookingService {
       const business = businesses[0];
       console.log('Found business:', business);
 
-      // Get client details to check balance
+      // Get client details to check balance and contact information
       const userClients: any[] = await this.databaseService.query(
-        'SELECT * FROM "User" WHERE id = $1',
+        'SELECT *, "phoneNumber", "address" FROM "User" WHERE id = $1',
         [userId]
       );
       
@@ -53,6 +53,25 @@ export class BookingService {
       }
       
       const client = userClients[0];
+      
+      // Enhance notes with user contact information if available
+      let enhancedNotes = createBookingDto.notes || '';
+      const contactInfo: string[] = [];
+      
+      if (client.phoneNumber) {
+        contactInfo.push(`Phone: ${client.phoneNumber}`);
+      }
+      
+      if (client.address) {
+        contactInfo.push(`Address: ${client.address}`);
+      }
+      
+      if (contactInfo.length > 0) {
+        const contactInfoString = contactInfo.join(' | ');
+        enhancedNotes = enhancedNotes ? 
+          `${enhancedNotes}\nCustomer Contact: ${contactInfoString}` : 
+          `Customer Contact: ${contactInfoString}`;
+      }
       
       // If staff is specified, verify they belong to the business
       if (createBookingDto.staffId) {
@@ -123,7 +142,7 @@ export class BookingService {
           bookingDateISO,
           'pending',
           paymentStatus, // Payment status is either 'pending' or 'paid'
-          createBookingDto.notes || null,
+          enhancedNotes || null,
           userId,
           createBookingDto.serviceId,
           business.id,
