@@ -37,10 +37,18 @@ async function getOrCreateApp() {
       new ExpressAdapter(expressApp),
     );
     
-    // Enable CORS so the Expo app (running on a different origin/device) can reach this API
+    // Enable CORS so the Expo app and Admin dashboard can reach this API
     app.enableCors({
-      origin: true,
+      origin: [
+        'http://localhost:3000',
+        'http://localhost:3001',
+        'https://beautcia-admin.vercel.app',
+        'https://beautcia-frontend.vercel.app', // Added common frontend origin as well
+        /\.vercel\.app$/, // Allow all vercel subdomains for flexibility
+      ],
+      methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
       credentials: true,
+      allowedHeaders: 'Content-Type, Accept, Authorization, X-Requested-With',
     });
 
     // Enable shutdown hooks for scheduled tasks
@@ -89,10 +97,18 @@ async function bootstrap() {
   }
   
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  // Enable CORS so the Expo app (running on a different origin/device) can reach this API
+  // Enable CORS so the Expo app and Admin dashboard can reach this API
   app.enableCors({
-    origin: true,
+    origin: [
+      'http://localhost:3000',
+      'http://localhost:3001',
+      'https://beautcia-admin.vercel.app',
+      'https://beautcia-frontend.vercel.app',
+      /\.vercel\.app$/,
+    ],
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
+    allowedHeaders: 'Content-Type, Accept, Authorization, X-Requested-With',
   });
 
   // Enable shutdown hooks for scheduled tasks
