@@ -2,6 +2,8 @@ import {
   Controller,
   Get,
   Post,
+  Put,
+  Delete,
   Param,
   Body,
   UseGuards,
@@ -53,5 +55,15 @@ export class ReviewsController {
     @Request() req,
   ) {
     return this.reviewsService.createServiceReview(req.user.userId, serviceId, rating, comment);
+  }
+
+  @Put(':id')
+  async updateReview(@Param('id') id: string, @Body() data: any) {
+    return this.reviewsService.update(id, data);
+  }
+
+  @Delete(':id')
+  async deleteReview(@Param('id') id: string) {
+    return this.reviewsService.remove(id);
   }
 }

@@ -230,4 +230,68 @@ export class ReviewsService {
     
     return updatedBusinesses[0];
   }
+
+  async update(id: string, data: any) {
+    const fields: string[] = [];
+    const values: any[] = [];
+    let index = 1;
+
+    if (data.rating !== undefined) {
+      fields.push(`rating = $${index++}`);
+      values.push(data.rating);
+    }
+
+    if (data.comment !== undefined) {
+      fields.push(`comment = $${index++}`);
+      values.push(data.comment);
+    }
+
+    if (data.clientId !== undefined) {
+      fields.push(`"clientId" = $${index++}`);
+      values.push(data.clientId);
+    }
+
+    if (data.businessId !== undefined) {
+      fields.push(`"businessId" = $${index++}`);
+      values.push(data.businessId);
+    }
+
+    if (data.serviceId !== undefined) {
+      fields.push(`"serviceId" = $${index++}`);
+      values.push(data.serviceId || null);
+    }
+
+    if (fields.length === 0) {
+      throw new Error('No fields to update');
+    }
+
+    values.push(id);
+    const query = `UPDATE "Review" SET ${fields.join(', ')}, timestamp = NOW() WHERE id = $${index} RETURNING *`;
+    const result = await this.databaseService.query(query, values);
+
+    if (result.length === 0) {
+      throw new NotFoundException('Review not found');
+    }
+
+    // Update business rating after review update
+    await this.updateBusinessRating(result[0].businessId);
+
+    return result[0];
+  }
+
+  async remove(id: string) {
+    const result = await this.databaseService.query(
+      'DELETE FROM "Review" WHERE id = $1 RETURNING *',
+      [id]
+    );
+
+    if (result.length === 0) {
+      throw new NotFoundException('Review not found');
+    }
+
+    // Update business rating after review deletion
+    await this.updateBusinessRating(result[0].businessId);
+
+    return { message: 'Review deleted successfully' };
+  }
 }

@@ -88,7 +88,13 @@ export class ServiceController {
       [businessId]
     );
 
-    if (businesses.length === 0 || businesses[0].ownerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (businesses.length === 0) {
+      throw new Error('Business not found');
+    }
+
+    if (!isAdmin && businesses[0].ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -111,7 +117,13 @@ export class ServiceController {
       [id]
     );
 
-    if (services.length === 0 || services[0].businessOwnerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId; // No user ID in request usually means admin dashboard call
+    
+    if (services.length === 0) {
+      throw new Error('Service not found');
+    }
+
+    if (!isAdmin && services[0].businessOwnerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -129,7 +141,13 @@ export class ServiceController {
       [id]
     );
 
-    if (services.length === 0 || services[0].businessOwnerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (services.length === 0) {
+      throw new Error('Service not found');
+    }
+
+    if (!isAdmin && services[0].businessOwnerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 

@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Put,
   Param,
   Body,
   UseGuards,
@@ -83,14 +84,12 @@ export class WithdrawalController {
   ) {
     this.logger.log(`Declining withdrawal ${withdrawalId}`);
     
-    // This endpoint should only be accessible by admins
-    // Add admin validation here based on your auth implementation
-    /* if (!req.user.isAdmin) {
-      this.logger.warn(`Non-admin user attempted to decline withdrawal. User: ${JSON.stringify(req.user)}`);
-      throw new UnauthorizedException('Only administrators can decline withdrawals');
-    } */
-    
     this.logger.log(`Admin user declined withdrawal ${withdrawalId}`);
     return this.withdrawalService.declineWithdrawal(withdrawalId);
+  }
+
+  @Put(':id')
+  async updateWithdrawal(@Param('id') id: string, @Body() data: any) {
+    return this.withdrawalService.update(id, data);
   }
 }

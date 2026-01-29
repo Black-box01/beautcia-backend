@@ -233,4 +233,59 @@ export class WithdrawalService {
       throw error;
     }
   }
+
+  /**
+   * Update withdrawal details (Admin)
+   */
+  async update(id: string, data: any) {
+    this.logger.log(`Admin updating withdrawal ${id}`);
+    
+    const fields: string[] = [];
+    const values: any[] = [];
+    let index = 1;
+
+    if (data.amount !== undefined) {
+      fields.push(`amount = $${index++}`);
+      values.push(data.amount);
+    }
+
+    if (data.businessId !== undefined) {
+      fields.push(`"businessId" = $${index++}`);
+      values.push(data.businessId);
+    }
+
+    if (data.status !== undefined) {
+      fields.push(`status = $${index++}`);
+      values.push(data.status);
+    }
+
+    if (data.accountName !== undefined) {
+      fields.push(`"accountName" = $${index++}`);
+      values.push(data.accountName);
+    }
+
+    if (data.accountNumber !== undefined) {
+      fields.push(`"accountNumber" = $${index++}`);
+      values.push(data.accountNumber);
+    }
+
+    if (data.bankName !== undefined) {
+      fields.push(`"bankName" = $${index++}`);
+      values.push(data.bankName);
+    }
+
+    if (fields.length === 0) {
+      return this.getWithdrawalById(id);
+    }
+
+    values.push(id);
+    const query = `UPDATE "Withdrawal" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
+    const result = await this.databaseService.query(query, values);
+
+    if (result.length === 0) {
+      throw new NotFoundException('Withdrawal not found');
+    }
+
+    return result[0];
+  }
 }

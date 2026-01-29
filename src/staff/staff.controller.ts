@@ -44,7 +44,13 @@ export class StaffController {
     // Check if user owns the business
     const business = await this.staffService.findBusinessById(businessId);
 
-    if (!business || business.ownerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (!business) {
+      throw new Error('Business not found');
+    }
+
+    if (!isAdmin && business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -57,7 +63,13 @@ export class StaffController {
     // Check if user owns the business that the staff belongs to
     const staff = await this.staffService.findStaffWithBusiness(id);
 
-    if (!staff || staff.business.ownerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (!staff) {
+      throw new Error('Staff not found');
+    }
+
+    if (!isAdmin && staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -69,7 +81,13 @@ export class StaffController {
     // Check if user owns the business that the staff belongs to
     const staff = await this.staffService.findStaffWithBusiness(id);
 
-    if (!staff || staff.business.ownerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (!staff) {
+      throw new Error('Staff not found');
+    }
+
+    if (!isAdmin && staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -81,7 +99,13 @@ export class StaffController {
     // Check if user owns the business that the staff belongs to
     const staff = await this.staffService.findStaffWithBusiness(id);
 
-    if (!staff || staff.business.ownerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (!staff) {
+      throw new Error('Staff not found');
+    }
+
+    if (!isAdmin && staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 
@@ -98,7 +122,13 @@ export class StaffController {
     // Check if user owns the business that the staff belongs to
     const staff = await this.staffService.findStaffWithBusiness(id);
 
-    if (!staff || staff.business.ownerId !== req.user.userId) {
+    const isAdmin = !req.user || !req.user.userId;
+
+    if (!staff) {
+      throw new Error('Staff not found');
+    }
+
+    if (!isAdmin && staff.business.ownerId !== req.user.userId) {
       throw new Error('Unauthorized');
     }
 

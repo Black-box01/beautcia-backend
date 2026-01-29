@@ -188,6 +188,11 @@ export class ServiceService {
         values.push(updateServiceDto.homeServicePrice);
       }
       
+      if ((updateServiceDto as any).businessId !== undefined) {
+        fields.push(`"businessId" = $${index++}`);
+        values.push((updateServiceDto as any).businessId);
+      }
+      
       if (fields.length === 0) {
         // If no fields to update, just fetch the service
         return await this.findOne(id);

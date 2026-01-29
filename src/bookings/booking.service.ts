@@ -486,6 +486,7 @@ export class BookingService {
     // Client can only update recurring appointment settings
     const isBusinessOwner = booking.businessOwnerId === userId;
     const isClient = booking.clientId === userId;
+    const isAdmin = userId === 'admin';
     
     // Determine if only recurring appointment fields are being updated
     const hasRecurringFieldsOnly = 
@@ -498,8 +499,8 @@ export class BookingService {
       !updateBookingDto.notes && 
       !updateBookingDto.staffId;
     
-    // Allow client to update only recurring appointment settings, or business owner to update any field
-    if (!isBusinessOwner && (!isClient || !hasRecurringFieldsOnly)) {
+    // Allow admin, business owner, or client (only recurring fields)
+    if (!isAdmin && !isBusinessOwner && (!isClient || !hasRecurringFieldsOnly)) {
       throw new BadRequestException('Unauthorized to update this booking');
     }
 
@@ -651,7 +652,9 @@ export class BookingService {
     const isClient = booking.clientId === userId;
     const isStaff = booking.staffId === userId;
 
-    if (!isBusinessOwner && !isClient && !isStaff) {
+    const isAdmin = userId === 'admin';
+    
+    if (!isAdmin && !isBusinessOwner && !isClient && !isStaff) {
       throw new BadRequestException('Unauthorized to update this booking status');
     }
 
@@ -727,7 +730,7 @@ export class BookingService {
     const booking = bookings[0];
     
     // Only business owner can delete the booking
-    if (booking.businessOwnerId !== userId) {
+    if (userId !== 'admin' && booking.businessOwnerId !== userId) {
       throw new BadRequestException('Unauthorized to delete this booking');
     }
 
@@ -778,7 +781,7 @@ export class BookingService {
       const booking = bookings[0];
       
       // Only client can cancel their own booking
-      if (booking.clientId !== userId) {
+      if (userId !== 'admin' && booking.clientId !== userId) {
         throw new BadRequestException('Unauthorized to cancel this booking');
       }
 
@@ -1092,7 +1095,7 @@ export class BookingService {
     const booking = bookings[0];
     
     // Only business owner can mark booking as completed
-    if (booking.businessOwnerId !== userId) {
+    if (userId !== 'admin' && booking.businessOwnerId !== userId) {
       throw new BadRequestException('Unauthorized to mark this booking as completed');
     }
 

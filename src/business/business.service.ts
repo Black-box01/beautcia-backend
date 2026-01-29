@@ -728,6 +728,10 @@ export class BusinessService {
     bankName?: string;
     galleryImages?: string[]; // Add gallery images field
     profileImageUrl?: string;
+    rating?: number;
+    reviewCount?: number;
+    balance?: number;
+    confirmed?: boolean;
   }) {
     const fields: string[] = [];
     const values: any[] = [];
@@ -839,6 +843,30 @@ export class BusinessService {
     if (profileData.profileImageUrl !== undefined) {
       fields.push(`"profileImageUrl" = $${valueIndex}`);
       values.push(profileData.profileImageUrl);
+      valueIndex++;
+    }
+
+    if (profileData.rating !== undefined) {
+      fields.push(`"rating" = $${valueIndex}`);
+      values.push(parseFloat(profileData.rating as any));
+      valueIndex++;
+    }
+
+    if (profileData.reviewCount !== undefined) {
+      fields.push(`"reviewCount" = $${valueIndex}`);
+      values.push(parseInt(profileData.reviewCount as any, 10));
+      valueIndex++;
+    }
+
+    if (profileData.balance !== undefined) {
+      fields.push(`"balance" = $${valueIndex}`);
+      values.push(parseFloat(profileData.balance as any));
+      valueIndex++;
+    }
+
+    if (profileData.confirmed !== undefined) {
+      fields.push(`"confirmed" = $${valueIndex}`);
+      values.push(String(profileData.confirmed) === 'true');
       valueIndex++;
     }
 

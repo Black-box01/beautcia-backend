@@ -91,6 +91,11 @@ export class UserController {
         fields.push(`name = $${index++}`);
         values.push(updateData.name);
       }
+
+      if (updateData.email !== undefined) {
+        fields.push(`email = $${index++}`);
+        values.push(updateData.email);
+      }
       
       if (updateData.role !== undefined) {
         fields.push(`role = $${index++}`);
@@ -109,7 +114,17 @@ export class UserController {
       
       if (updateData.isEmailVerified !== undefined) {
         fields.push(`"isEmailVerified" = $${index++}`);
-        values.push(updateData.isEmailVerified);
+        values.push(updateData.isEmailVerified === true || updateData.isEmailVerified === 'true');
+      }
+
+      if (updateData.profileImageUrl !== undefined) {
+        fields.push(`"profileImageUrl" = $${index++}`);
+        values.push(updateData.profileImageUrl);
+      }
+
+      if (updateData.pushToken !== undefined) {
+        fields.push(`"pushToken" = $${index++}`);
+        values.push(updateData.pushToken);
       }
       
       if (fields.length === 0) {

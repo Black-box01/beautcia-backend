@@ -239,6 +239,26 @@ export class StaffService {
         values.push(data.profileImageUrl);
       }
       
+      if (data.rating !== undefined) {
+        fields.push(`rating = $${index++}`);
+        values.push(parseFloat(data.rating));
+      }
+      
+      if (data.reviewCount !== undefined) {
+        fields.push(`"reviewCount" = $${index++}`);
+        values.push(parseInt(data.reviewCount, 10));
+      }
+      
+      if (data.businessId !== undefined) {
+        fields.push(`"businessId" = $${index++}`);
+        values.push(data.businessId);
+      }
+      
+      if (data.userId !== undefined) {
+        fields.push(`"userId" = $${index++}`);
+        values.push(data.userId);
+      }
+      
       if (fields.length === 0) {
         // If no fields to update, just fetch the staff member
         return await this.findOne(id);
