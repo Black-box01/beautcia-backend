@@ -13,7 +13,6 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { DatabaseService } from '../database/database.service';
 
 @Controller('transactions')
-// @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
 export class TransactionController {
   private readonly logger = new Logger(TransactionController.name);
 
@@ -35,11 +34,19 @@ export class TransactionController {
   }
 
   @Post('add-funds')
+  @UseGuards(JwtAuthGuard)
   async addFunds(
     @Request() req,
     @Body('amount') amount: number
   ) {
-    this.logger.log(`Add funds request received for user ${req.user.userId}. Amount: ${amount}`);
+    this.logger.log(`Add funds request received for user ${req.user?.userId}. Amount: ${amount}`);
+
+    // Get user ID from JWT or allow unauthenticated requests
+    const userId = req.user?.userId;
+    
+    if (!userId) {
+      throw new BadRequestException('User authentication required');
+    }
 
     // Validate amount
     if (!amount || typeof amount !== 'number' || amount <= 0) {
@@ -47,7 +54,7 @@ export class TransactionController {
     }
 
     try {
-      const result = await this.transactionService.addUserBalance(req.user.userId, amount);
+      const result = await this.transactionService.addUserBalance(userId, amount);
       return result;
     } catch (error) {
       this.logger.error('Error adding funds:', error);
@@ -56,11 +63,18 @@ export class TransactionController {
   }
 
   @Get('history')
+  @UseGuards(JwtAuthGuard)
   async getTransactionHistory(@Request() req) {
-    this.logger.log(`Transaction history request received for user ${req.user.userId}`);
+    this.logger.log(`Transaction history request received for user ${req.user?.userId}`);
+    
+    const userId = req.user?.userId;
+    
+    if (!userId) {
+      throw new BadRequestException('User authentication required');
+    }
     
     try {
-      const transactions = await this.transactionService.getUserTransactions(req.user.userId);
+      const transactions = await this.transactionService.getUserTransactions(userId);
       return { transactions };
     } catch (error) {
       this.logger.error('Error fetching transaction history:', error);
