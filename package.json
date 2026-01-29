@@ -27,6 +27,7 @@
     "deploy-neon": "node scripts/setup-neon.js",
     "test-otp": "node scripts/test-otp.js",
     "add-user-balance": "node scripts/add-user-balance-column.js",
+    "reorganize-services": "npx ts-node reorganize-services.ts",
     "vercel-build": "npx prisma generate && npm run build",
     "postinstall": "npx prisma generate"
   },
