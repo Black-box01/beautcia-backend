@@ -8,6 +8,7 @@ import { UserModule } from './users/user.module';
 import { ServiceModule } from './services/service.module';
 import { BookingModule } from './bookings/booking.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { SupportModule } from './support/support.module';
 import { EmailModule } from './email/email.module';
 import { BusinessModule } from './business/business.module';
 import { StaffModule } from './staff/staff.module';
@@ -36,6 +37,7 @@ import { TransactionModule } from './transactions/transaction.module';
     ReviewsModule,
     MessagingModule,
     EmailModule,
+    SupportModule,
     ImagesModule,
     CloudinaryModule,
     NotificationsModule,

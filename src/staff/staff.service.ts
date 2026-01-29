@@ -9,6 +9,45 @@ export class StaffService {
     private readonly cloudinaryService: CloudinaryService
   ) {}
 
+  async findAll() {
+    const staff = await this.databaseService.query(
+      `SELECT s.*, u.email as "userEmail", u.name as "userName", b.name as "businessName", b.email as "businessEmail", b.phone as "businessPhone"
+       FROM "Staff" s 
+       LEFT JOIN "User" u ON s."userId" = u.id
+       LEFT JOIN "Business" b ON s."businessId" = b.id`
+    );
+
+    // Add related data
+    const staffWithDetails = await Promise.all(
+      staff.map(async (staffMember) => {
+        const bookings = await this.databaseService.query(
+          'SELECT * FROM "Booking" WHERE "staffId" = $1',
+          [staffMember.id]
+        );
+        
+        // Get business details
+        const businesses = await this.databaseService.query(
+          'SELECT * FROM "Business" WHERE id = $1',
+          [staffMember.businessId]
+        );
+        
+        return {
+          ...staffMember,
+          user: staffMember.userId ? {
+            id: staffMember.userId,
+            email: staffMember.userEmail,
+            name: staffMember.userName,
+            role: 'staff'
+          } : null,
+          staffBookings: bookings,
+          business: businesses.length > 0 ? businesses[0] : null
+        };
+      })
+    );
+
+    return staffWithDetails;
+  }
+
   async findAllByBusiness(businessId: string) {
     const staff = await this.databaseService.query(
       `SELECT s.*, u.email as "userEmail", u.name as "userName" 

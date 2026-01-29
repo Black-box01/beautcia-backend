@@ -1086,4 +1086,31 @@ export class BusinessService {
     
     return updatedBusiness;
   }
+
+  async deleteBusiness(businessId: string) {
+    console.log('Deleting business:', businessId);
+    
+    try {
+      // Check if business exists
+      const businesses = await this.databaseService.query(
+        'SELECT id FROM "Business" WHERE id = $1',
+        [businessId]
+      );
+
+      if (businesses.length === 0) {
+        throw new NotFoundException(`Business with ID ${businessId} not found`);
+      }
+
+      // Delete the business (related records should cascade delete if properly configured)
+      await this.databaseService.query(
+        'DELETE FROM "Business" WHERE id = $1',
+        [businessId]
+      );
+
+      return { id: businessId };
+    } catch (error) {
+      console.error('Error deleting business:', error);
+      throw error;
+    }
+  }
 }

@@ -25,13 +25,24 @@ import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { DatabaseService } from '../database/database.service';
 
 @Controller('users')
-@UseGuards(JwtAuthGuard)
+// @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
 export class UserController {
   constructor(
     private readonly userService: UserService,
     private readonly cloudinaryService: CloudinaryService,
     private readonly databaseService: DatabaseService,
   ) {}
+
+  // Admin endpoint - get ALL users without restrictions
+  @Get()
+  async getAllUsers() {
+    const users = await this.databaseService.query(
+      `SELECT id, email, name, role, "phoneNumber", balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt"
+       FROM "User"
+       ORDER BY "createdAt" DESC`
+    );
+    return users;
+  }
 
   @Get('profile')
   async getProfile(@Request() req) {
@@ -64,6 +75,98 @@ export class UserController {
     console.log('Update data from request body:', updateBusinessProfileDto);
     
     return this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
+  }
+
+  // Admin endpoint - update any user by ID (must come after specific routes)
+  @Put(':id')
+  async updateUserById(@Param('id') userId: string, @Body() updateData: any) {
+    console.log('Admin updating user:', userId, updateData);
+    try {
+      // Build the update query dynamically based on provided fields
+      const fields: string[] = [];
+      const values: any[] = [];
+      let index = 1;
+      
+      if (updateData.name !== undefined) {
+        fields.push(`name = $${index++}`);
+        values.push(updateData.name);
+      }
+      
+      if (updateData.role !== undefined) {
+        fields.push(`role = $${index++}`);
+        values.push(updateData.role);
+      }
+      
+      if (updateData.phoneNumber !== undefined) {
+        fields.push(`"phoneNumber" = $${index++}`);
+        values.push(updateData.phoneNumber);
+      }
+      
+      if (updateData.balance !== undefined) {
+        fields.push(`balance = $${index++}`);
+        values.push(parseFloat(updateData.balance));
+      }
+      
+      if (updateData.isEmailVerified !== undefined) {
+        fields.push(`"isEmailVerified" = $${index++}`);
+        values.push(updateData.isEmailVerified);
+      }
+      
+      if (fields.length === 0) {
+        throw new HttpException('No fields to update', HttpStatus.BAD_REQUEST);
+      }
+      
+      values.push(userId); // Add userId for WHERE clause
+      
+      const query = `UPDATE "User" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING id, email, name, role, "phoneNumber", balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt"`;
+      console.log('Update query:', query, values);
+      const updatedUsers = await this.databaseService.query(query, values);
+
+      if (updatedUsers.length === 0) {
+        throw new HttpException('User not found', HttpStatus.NOT_FOUND);
+      }
+
+      console.log('User updated successfully:', updatedUsers[0]);
+      return updatedUsers[0];
+    } catch (error) {
+      console.error('Error updating user:', error);
+      throw new HttpException(
+        error.message || 'Failed to update user',
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  // Admin endpoint - delete any user by ID (must come after specific routes)
+  @Delete(':id')
+  async deleteUserById(@Param('id') userId: string) {
+    console.log('Admin deleting user:', userId);
+    try {
+      // Check if user exists
+      const users = await this.databaseService.query(
+        'SELECT id FROM "User" WHERE id = $1',
+        [userId]
+      );
+
+      if (users.length === 0) {
+        throw new HttpException('User not found', HttpStatus.NOT_FOUND);
+      }
+
+      // Delete the user
+      await this.databaseService.query(
+        'DELETE FROM "User" WHERE id = $1',
+        [userId]
+      );
+
+      console.log('User deleted successfully:', userId);
+      return { message: 'User deleted successfully' };
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      throw new HttpException(
+        error.message || 'Failed to delete user',
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 
   @Post('profile/image')

@@ -1,6 +1,5 @@
 generator client {
   provider = "prisma-client-js"
-  output   = "../generated/prisma"
 }
 
 datasource db {
@@ -31,6 +30,7 @@ model User {
   transactions                     Transaction[]
   VerificationToken                VerificationToken[]
   userPreferences                  UserPreferences?
+  SupportMessage                   SupportMessage[]
 
   @@index([email], map: "idx_user_email")
   @@index([role], map: "idx_user_role")
@@ -246,7 +246,7 @@ model VerificationToken {
   expiresAt DateTime  @db.Timestamptz(6)
   used      Boolean?  @default(false)
   createdAt DateTime? @default(now()) @db.Timestamptz(6)
-  User      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "VerificationToken_userid_fkey")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "VerificationToken_userid_fkey")
 
   @@index([token], map: "idx_verification_token")
 }
@@ -264,4 +264,22 @@ model UserPreferences {
   
   @@index([userId], map: "idx_user_preferences_user")
   @@unique([userId], map: "unique_user_preferences_userId")
+}
+
+model SupportMessage {
+  id        String    @id @default(dbgenerated("('support_'::text || gen_random_uuid())"))
+  userId    String
+  message   String
+  timestamp DateTime? @default(now()) @db.Timestamptz(6)
+  isRead    Boolean?  @default(false)
+  priority  String?   @default("normal")
+  createdAt DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime? @default(now()) @db.Timestamptz(6)
+  
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "SupportMessage_userid_fkey")
+  
+  @@index([userId], map: "idx_support_user")
+  @@index([isRead], map: "idx_support_is_read")
+  @@index([priority], map: "idx_support_priority")
+  @@index([createdAt], map: "idx_support_created_at")
 }

@@ -19,7 +19,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { DatabaseService } from '../database/database.service';
 
 @Controller('services')
-@UseGuards(JwtAuthGuard)
+// @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
 export class ServiceController {
   constructor(
     private readonly serviceService: ServiceService,

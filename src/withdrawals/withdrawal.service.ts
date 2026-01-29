@@ -8,6 +8,26 @@ export class WithdrawalService {
   constructor(private readonly databaseService: DatabaseService) {}
 
   /**
+   * Get all withdrawals for admin
+   */
+  async findAll() {
+    this.logger.log('Getting all withdrawals for admin');
+    const withdrawals = await this.databaseService.query(
+      `SELECT w.*, b.name as "businessName"
+       FROM "Withdrawal" w
+       JOIN "Business" b ON w."businessId" = b.id
+       ORDER BY w."createdAt" DESC`
+    );
+    
+    return withdrawals.map(w => ({
+      ...w,
+      business: {
+        name: w.businessName
+      }
+    }));
+  }
+
+  /**
    * Create a new withdrawal request
    */
   async createWithdrawal(businessId: string, withdrawalData: {

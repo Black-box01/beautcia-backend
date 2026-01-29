@@ -5,6 +5,31 @@ import { DatabaseService } from '../database/database.service';
 export class ReviewsService {
   constructor(private readonly databaseService: DatabaseService) {}
 
+  async findAll() {
+    const reviews = await this.databaseService.query(
+      `SELECT r.*, 
+              u.name as "clientName", u.email as "clientEmail",
+              b.name as "businessName", b.email as "businessEmail", b.phone as "businessPhone",
+              s.name as "serviceName"
+       FROM "Review" r
+       LEFT JOIN "User" u ON r."clientId" = u.id
+       LEFT JOIN "Business" b ON r."businessId" = b.id
+       LEFT JOIN "Service" s ON r."serviceId" = s.id
+       ORDER BY r.timestamp DESC`
+    );
+
+    return reviews.map(review => ({
+      ...review,
+      client: review.clientName ? { name: review.clientName, email: review.clientEmail } : null,
+      business: review.businessName ? { 
+        name: review.businessName, 
+        email: review.businessEmail, 
+        phone: review.businessPhone 
+      } : null,
+      service: review.serviceName ? { name: review.serviceName } : null
+    }));
+  }
+
   async createBusinessReview(clientId: string, businessId: string, rating: number, comment?: string) {
     // Validate rating
     if (rating < 1 || rating > 5) {
