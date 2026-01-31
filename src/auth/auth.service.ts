@@ -166,8 +166,8 @@ export class AuthService {
 
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
-         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > NOW()`,
-        [user.id, tokenStr, 'email_verification', false]
+         WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > $5`,
+        [user.id, tokenStr, 'email_verification', false, new Date()]
       );
 
       if (records.length === 0) throw new BadRequestException('Invalid or expired token');

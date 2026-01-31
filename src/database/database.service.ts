@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 @Injectable()
 export class DatabaseService {
     private readonly sql: any;
-    private readonly pool: Pool;
+    private readonly pool: Pool | null;
     private readonly isNeon: boolean;
     private readonly isPostgres: boolean;
     private readonly logger = new Logger(DatabaseService.name);
