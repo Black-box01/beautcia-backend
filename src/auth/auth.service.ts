@@ -144,7 +144,8 @@ export class AuthService {
       return { 
         success: true, 
         message: 'Verification code sent successfully. Please check your email.',
-        email: email
+        email: email,
+        debug_error: error.message // Added for debugging
       };
     }
   }
@@ -207,7 +208,7 @@ export class AuthService {
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Email verification failed. Please try again later.'
+        message: 'Email verification failed: ' + (error.message || 'Please try again later.')
       };
     }
   }
@@ -290,8 +291,8 @@ export class AuthService {
       // Check for both token types - 'password_reset' (normal) and 'email_verification' (fallback that works)
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
-         WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > NOW()`,
-        [user.id, tokenStr, 'password_reset', 'email_verification', false]
+         WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > $6`,
+        [user.id, tokenStr, 'password_reset', 'email_verification', false, new Date()]
       );
 
       if (records.length === 0) {
@@ -305,7 +306,7 @@ export class AuthService {
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'OTP verification failed. Please try again later.'
+        message: 'OTP verification failed: ' + (error.message || 'Please try again later.')
       };
     }
   }
@@ -326,8 +327,8 @@ export class AuthService {
 
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
-         WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > NOW()`,
-        [user.id, tokenStr, 'password_reset', 'email_verification', false]
+         WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > $6`,
+        [user.id, tokenStr, 'password_reset', 'email_verification', false, new Date()]
       );
 
       if (records.length === 0) {
@@ -353,7 +354,8 @@ export class AuthService {
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Password reset failed. Please try again later.'
+        message: 'Password reset failed: ' + (error.message || 'Please try again later.'),
+        debug_error: error.message
       };
     }
   }
@@ -561,8 +563,8 @@ export class AuthService {
       // Check if there are any pending verification tokens for this user
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
-         WHERE "userId" = $1 AND type = $2 AND used = $3 AND "expiresAt" > NOW()`,
-        [user.id, 'email_verification', false]
+         WHERE "userId" = $1 AND type = $2 AND used = $3 AND "expiresAt" > $4`,
+        [user.id, 'email_verification', false, new Date()]
       );
       
       return {
@@ -577,7 +579,8 @@ export class AuthService {
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Unable to check pending verification. Please try again later.'
+        message: 'Unable to check pending verification. Please try again later.',
+        debug_error: error.message
       };
     }
   }
