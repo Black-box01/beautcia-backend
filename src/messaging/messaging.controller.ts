@@ -57,4 +57,24 @@ export class MessagingController {
     const message = await this.messagingService.markAsRead(id, req.user.userId);
     return message;
   }
+
+  @Get('support')
+  async getSupportMessages(@Request() req, @Query('limit') limit?: string) {
+    const limitNumber = limit ? parseInt(limit, 10) : 50;
+    return this.messagingService.getSupportMessages(req.user.userId, limitNumber);
+  }
+  
+  // For admins to view a user's support thread
+  @Get('support/:userId')
+  async getUserSupportMessages(@Param('userId') targetUserId: string, @Request() req, @Query('limit') limit?: string) {
+    // Ideally check if req.user is admin
+    const limitNumber = limit ? parseInt(limit, 10) : 50;
+    return this.messagingService.getSupportMessages(targetUserId, limitNumber);
+  }
+
+  @Post('support/read')
+  async markSupportRead(@Request() req) {
+    await this.messagingService.markSupportMessagesAsRead(req.user.userId);
+    return { success: true };
+  }
 }

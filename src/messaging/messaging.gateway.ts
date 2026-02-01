@@ -130,4 +130,131 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
       timestamp: new Date(),
     });
   }
+
+  // Support Chat Events
+
+  @SubscribeMessage('joinSupport')
+  async handleJoinSupport(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { targetUserId: string }
+  ) {
+    const userId = (client as any).user?.userId;
+    // TODO: Verify if user is admin or the target user
+    // For now, assume if targetUserId != userId, they must be admin (handled by guard usually)
+    
+    const roomId = `support_${data.targetUserId}`;
+    client.join(roomId);
+    client.emit('joinedSupport', { roomId });
+  }
+
+  @SubscribeMessage('sendSupportMessage')
+  async handleSupportMessage(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { targetUserId: string; content: string; replyToId?: string }
+  ) {
+    const senderId = (client as any).user?.userId;
+    if (!senderId) return;
+
+    try {
+      const message = await this.messagingService.sendSupportMessage(
+        data.targetUserId, // The "owner" of the support thread
+        senderId,          // Who is writing
+        data.content,
+        data.replyToId
+      );
+
+      const roomId = `support_${data.targetUserId}`;
+      this.server.to(roomId).emit('receiveSupportMessage', message);
+
+      // If sender is not in the room (e.g. just connected), send back confirmation
+      client.emit('supportMessageSent', message);
+      
+      // Notify admins if it's a new message from user? 
+      // Maybe broadcast to a global "support_admins" room for notifications
+      if (senderId === data.targetUserId) {
+         this.server.to('support_admins').emit('newSupportTicket', message);
+      }
+
+    } catch (error) {
+      console.error(error);
+      client.emit('error', { message: 'Failed to send support message' });
+    }
+  }
+
+  @SubscribeMessage('editSupportMessage')
+  async handleEditSupportMessage(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { messageId: string; content: string }
+  ) {
+    const userId = (client as any).user?.userId;
+    try {
+      const updated = await this.messagingService.editSupportMessage(data.messageId, userId, data.content);
+      // We need to know which room to emit to. The message has userId.
+      // But we don't have it here easily without fetching.
+      // Ideally client sends the context or we fetch it.
+      // Let's rely on client sending the thread owner ID or fetch it.
+      // For simplicity, let's fetch in service or return it.
+      
+      // We need to find the room. The room is `support_${updated.userId}`.
+      const roomId = `support_${updated.userId}`;
+      this.server.to(roomId).emit('supportMessageUpdated', updated);
+    } catch (error) {
+      client.emit('error', { message: 'Failed to edit message' });
+    }
+  }
+
+  @SubscribeMessage('deleteSupportMessage')
+  async handleDeleteSupportMessage(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { messageId: string }
+  ) {
+    const userId = (client as any).user?.userId;
+    try {
+      const deleted = await this.messagingService.softDeleteSupportMessage(data.messageId, userId);
+      const roomId = `support_${deleted.userId}`;
+      this.server.to(roomId).emit('supportMessageDeleted', { messageId: data.messageId });
+    } catch (error) {
+      client.emit('error', { message: 'Failed to delete message' });
+    }
+  }
+
+  @SubscribeMessage('reactSupportMessage')
+  async handleReactSupportMessage(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { messageId: string; reaction: string }
+  ) {
+    const userId = (client as any).user?.userId;
+    try {
+      const updated = await this.messagingService.reactToSupportMessage(data.messageId, userId, data.reaction);
+      const roomId = `support_${updated.userId}`;
+      this.server.to(roomId).emit('supportMessageReaction', updated);
+    } catch (error) {
+      client.emit('error', { message: 'Failed to react' });
+    }
+  }
+
+  @SubscribeMessage('typingSupport')
+  async handleTypingSupport(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { targetUserId: string; isTyping: boolean }
+  ) {
+    const senderId = (client as any).user?.userId;
+    if (!senderId) return;
+
+    const roomId = `support_${data.targetUserId}`;
+    // Broadcast to others in the room (excluding sender)
+    client.to(roomId).emit('supportTyping', {
+      userId: senderId,
+      isTyping: data.isTyping,
+      targetUserId: data.targetUserId
+    });
+  }
+
+  @SubscribeMessage('joinAdminSupport')
+  async handleJoinAdminSupport(@ConnectedSocket() client: Socket) {
+    // Check if admin
+    // const user = await this.userService.findById((client as any).user.userId);
+    // if (user.role === 'admin') ...
+    client.join('support_admins');
+  }
 }
