@@ -150,7 +150,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('sendSupportMessage')
   async handleSupportMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { targetUserId: string; content: string; replyToId?: string }
+    @MessageBody() data: { targetUserId: string; content: string; replyToId?: string; clientMessageId?: string }
   ) {
     const senderId = (client as any).user?.userId;
     if (!senderId) return;
@@ -163,21 +163,23 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         data.replyToId
       );
 
+      const messageWithClientId = { ...message, clientMessageId: data.clientMessageId };
+
       const roomId = `support_${data.targetUserId}`;
-      this.server.to(roomId).emit('receiveSupportMessage', message);
+      this.server.to(roomId).emit('receiveSupportMessage', messageWithClientId);
 
       // If sender is not in the room (e.g. just connected), send back confirmation
-      client.emit('supportMessageSent', message);
+      client.emit('supportMessageSent', messageWithClientId);
       
       // Notify admins if it's a new message from user? 
       // Maybe broadcast to a global "support_admins" room for notifications
       if (senderId === data.targetUserId) {
-         this.server.to('support_admins').emit('newSupportTicket', message);
+         this.server.to('support_admins').emit('newSupportTicket', messageWithClientId);
       }
 
     } catch (error) {
       console.error(error);
-      client.emit('error', { message: 'Failed to send support message' });
+      client.emit('error', { message: 'Failed to send support message', clientMessageId: data.clientMessageId });
     }
   }
 
