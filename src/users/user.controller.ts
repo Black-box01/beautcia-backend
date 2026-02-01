@@ -45,29 +45,34 @@ export class UserController {
   }
 
   @Get('profile')
+  @UseGuards(JwtAuthGuard)
   async getProfile(@Request() req) {
     return this.userService.findOneById(req.user.userId);
   }
 
   @Put('profile')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async updateProfile(@Request() req, @Body() updateProfileDto: UpdateProfileDto) {
     return this.userService.updateProfile(req.user.userId, updateProfileDto);
   }
 
   @Put('profile/column')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async updateUserColumn(@Request() req, @Body() updateData: UpdateColumnDto) {
     return this.userService.updateUserColumn(req.user.userId, updateData);
   }
 
   @Post('business')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async createBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
     return this.userService.createBusinessProfile(req.user.userId, updateBusinessProfileDto);
   }
 
   @Put('business')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async updateBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
     console.log('Received update business profile request');

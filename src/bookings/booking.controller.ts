@@ -74,6 +74,7 @@ export class BookingController {
   }
 
   @Get('my-bookings')
+  @UseGuards(JwtAuthGuard)
   async findAllForClient(@Request() req) {
     return this.bookingService.findAllForClient(req.user.userId);
   }
@@ -126,11 +127,13 @@ export class BookingController {
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard)
   async findOne(@Param('id') id: string, @Request() req) {
     return this.bookingService.findOne(id, req.user.userId);
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard)
   async create(@Body() createBookingDto: CreateBookingDto, @Request() req) {
     console.log('Received booking creation request:', createBookingDto);
     console.log('User ID:', req.user.userId);
