@@ -36,6 +36,7 @@ async function testSupportMessages() {
     const newMessage = await prisma.supportMessage.create({
       data: {
         userId: testUser.id,
+        senderId: testUser.id,
         message: 'This is a test support message from the user.',
         priority: 'normal'
       },

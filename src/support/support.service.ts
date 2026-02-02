@@ -9,9 +9,10 @@ export class SupportService {
     return await this.prisma.supportMessage.create({
       data: {
         userId,
+        senderId: userId,
         message,
         priority,
-      },
+      } as any,
       include: {
         user: {
           select: {
