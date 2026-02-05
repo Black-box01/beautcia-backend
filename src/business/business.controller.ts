@@ -74,6 +74,7 @@ export class BusinessController {
   }
 
   @Get('my-business')
+  @UseGuards(JwtAuthGuard)
   async getMyBusiness(@Request() req) {
     console.log('Get my business request received');
     console.log('User from request:', req.user);

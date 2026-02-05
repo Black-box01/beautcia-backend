@@ -237,6 +237,7 @@ export class UserController {
   }
 
   @Post('business/image')
+  @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor('image'))
   async uploadBusinessImage(@Request() req, @UploadedFile() file: any) {
     if (!file) {
