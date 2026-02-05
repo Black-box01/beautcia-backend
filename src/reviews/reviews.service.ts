@@ -15,55 +15,72 @@ export class ReviewsService {
        LEFT JOIN "User" u ON r."clientId" = u.id
        LEFT JOIN "Business" b ON r."businessId" = b.id
        LEFT JOIN "Service" s ON r."serviceId" = s.id
-       ORDER BY r.timestamp DESC`
+       ORDER BY r.timestamp DESC`,
     );
 
-    return reviews.map(review => ({
+    return reviews.map((review) => ({
       ...review,
-      client: review.clientName ? { name: review.clientName, email: review.clientEmail } : null,
-      business: review.businessName ? { 
-        name: review.businessName, 
-        email: review.businessEmail, 
-        phone: review.businessPhone 
-      } : null,
-      service: review.serviceName ? { name: review.serviceName } : null
+      client: review.clientName
+        ? { name: review.clientName, email: review.clientEmail }
+        : null,
+      business: review.businessName
+        ? {
+            name: review.businessName,
+            email: review.businessEmail,
+            phone: review.businessPhone,
+          }
+        : null,
+      service: review.serviceName ? { name: review.serviceName } : null,
     }));
   }
 
-  async createBusinessReview(clientId: string, businessId: string, rating: number, comment?: string) {
+  async createBusinessReview(
+    clientId: string,
+    businessId: string,
+    rating: number,
+    comment?: string,
+  ) {
     // Validate rating
     if (rating < 1 || rating > 5) {
       throw new Error('Rating must be between 1 and 5');
     }
-    
+
     // Check if client has booked with this business
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "businessId" = $2 AND status = $3',
-      [clientId, businessId, 'completed']
+      [clientId, businessId, 'completed'],
     );
 
     if (bookings.length === 0) {
-      throw new Error('Client must have a completed booking with this business to leave a review');
+      throw new Error(
+        'Client must have a completed booking with this business to leave a review',
+      );
     }
 
     const newReviews = await this.databaseService.query(
       `INSERT INTO "Review" (id, rating, comment, "clientId", "businessId", timestamp) 
        VALUES ($1, $2, $3, $4, $5, NOW()) 
        RETURNING *`,
-      [(await import('uuid')).v4(), rating, comment || null, clientId, businessId]
+      [
+        (await import('uuid')).v4(),
+        rating,
+        comment || null,
+        clientId,
+        businessId,
+      ],
     );
 
     const review = newReviews[0];
-    
+
     // Get client and business details
     const clients = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
-      [review.clientId]
+      [review.clientId],
     );
-    
+
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [review.businessId]
+      [review.businessId],
     );
 
     // Update business rating
@@ -72,20 +89,25 @@ export class ReviewsService {
     return {
       ...review,
       client: clients.length > 0 ? clients[0] : null,
-      business: businesses.length > 0 ? businesses[0] : null
+      business: businesses.length > 0 ? businesses[0] : null,
     };
   }
 
-  async createServiceReview(clientId: string, serviceId: string, rating: number, comment?: string) {
+  async createServiceReview(
+    clientId: string,
+    serviceId: string,
+    rating: number,
+    comment?: string,
+  ) {
     // Validate rating
     if (rating < 1 || rating > 5) {
       throw new Error('Rating must be between 1 and 5');
     }
-    
+
     // Check if client has booked this service
     const services = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE id = $1',
-      [serviceId]
+      [serviceId],
     );
 
     if (services.length === 0) {
@@ -93,46 +115,55 @@ export class ReviewsService {
     }
 
     const service = services[0];
-    
+
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "serviceId" = $2 AND status = $3',
-      [clientId, serviceId, 'completed']
+      [clientId, serviceId, 'completed'],
     );
 
     if (bookings.length === 0) {
-      throw new Error('Client must have a completed booking for this service to leave a review');
+      throw new Error(
+        'Client must have a completed booking for this service to leave a review',
+      );
     }
 
     const newReviews = await this.databaseService.query(
       `INSERT INTO "Review" (id, rating, comment, "clientId", "serviceId", "businessId", timestamp) 
        VALUES ($1, $2, $3, $4, $5, $6, NOW()) 
        RETURNING *`,
-      [(await import('uuid')).v4(), rating, comment || null, clientId, serviceId, service.businessId]
+      [
+        (await import('uuid')).v4(),
+        rating,
+        comment || null,
+        clientId,
+        serviceId,
+        service.businessId,
+      ],
     );
 
     const review = newReviews[0];
-    
+
     // Get related data
     const clients = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
-      [review.clientId]
+      [review.clientId],
     );
-    
+
     const servicesData = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE id = $1',
-      [review.serviceId]
+      [review.serviceId],
     );
-    
+
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [review.businessId]
+      [review.businessId],
     );
 
     return {
       ...review,
       client: clients.length > 0 ? clients[0] : null,
       service: servicesData.length > 0 ? servicesData[0] : null,
-      business: businesses.length > 0 ? businesses[0] : null
+      business: businesses.length > 0 ? businesses[0] : null,
     };
   }
 
@@ -146,7 +177,7 @@ export class ReviewsService {
        LEFT JOIN "Service" s ON r."serviceId" = s.id
        WHERE r."businessId" = $1
        ORDER BY r.timestamp DESC`,
-      [businessId]
+      [businessId],
     );
 
     // Add related data
@@ -157,14 +188,16 @@ export class ReviewsService {
           client: {
             id: review.clientId,
             email: review.clientEmail,
-            name: review.clientName
+            name: review.clientName,
           },
-          service: review.serviceId ? {
-            id: review.serviceId,
-            name: review.serviceName
-          } : null
+          service: review.serviceId
+            ? {
+                id: review.serviceId,
+                name: review.serviceName,
+              }
+            : null,
         };
-      })
+      }),
     );
 
     return reviewsWithDetails;
@@ -180,7 +213,7 @@ export class ReviewsService {
        JOIN "Business" b ON r."businessId" = b.id
        WHERE r."serviceId" = $1
        ORDER BY r.timestamp DESC`,
-      [serviceId]
+      [serviceId],
     );
 
     // Add related data
@@ -191,14 +224,14 @@ export class ReviewsService {
           client: {
             id: review.clientId,
             email: review.clientEmail,
-            name: review.clientName
+            name: review.clientName,
           },
           business: {
             id: review.businessId,
-            name: review.businessName
-          }
+            name: review.businessName,
+          },
         };
-      })
+      }),
     );
 
     return reviewsWithDetails;
@@ -208,15 +241,15 @@ export class ReviewsService {
     // Calculate average rating from reviews
     const reviews = await this.databaseService.query(
       'SELECT * FROM "Review" WHERE "businessId" = $1',
-      [businessId]
+      [businessId],
     );
 
     if (reviews.length === 0) {
       const updatedBusinesses = await this.databaseService.query(
         'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-        [0, 0, businessId]
+        [0, 0, businessId],
       );
-      
+
       return updatedBusinesses[0];
     }
 
@@ -225,9 +258,9 @@ export class ReviewsService {
 
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-      [averageRating, reviews.length, businessId]
+      [averageRating, reviews.length, businessId],
     );
-    
+
     return updatedBusinesses[0];
   }
 
@@ -282,7 +315,7 @@ export class ReviewsService {
   async remove(id: string) {
     const result = await this.databaseService.query(
       'DELETE FROM "Review" WHERE id = $1 RETURNING *',
-      [id]
+      [id],
     );
 
     if (result.length === 0) {

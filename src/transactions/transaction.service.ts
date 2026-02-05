@@ -14,7 +14,9 @@ export class TransactionService {
    * @returns The updated user object
    */
   async addUserBalance(userId: string, amount: number) {
-    this.logger.log(`Adding funds to user ${userId} balance. Amount: ${amount}`);
+    this.logger.log(
+      `Adding funds to user ${userId} balance. Amount: ${amount}`,
+    );
 
     // Less strict validation - just check that we have an ID
     if (!userId || typeof userId !== 'string' || userId.length === 0) {
@@ -37,7 +39,7 @@ export class TransactionService {
          SET balance = COALESCE(balance, 0) + $1, "updatedAt" = NOW() 
          WHERE id = $2 
          RETURNING id, email, name, role, balance`,
-        [amount, userId]
+        [amount, userId],
       );
 
       if (users.length === 0) {
@@ -52,7 +54,7 @@ export class TransactionService {
         `INSERT INTO "Transaction" ("userId", "amount", "type", "status", "description", "createdAt", "updatedAt")
          VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
          RETURNING *`,
-        [userId, amount, 'credit', 'completed', `Added ₦${amount} to balance`]
+        [userId, amount, 'credit', 'completed', `Added ₦${amount} to balance`],
       );
 
       this.logger.log(`Transaction recorded with ID: ${transactions[0].id}`);
@@ -65,7 +67,7 @@ export class TransactionService {
       return {
         success: true,
         user: updatedUser,
-        transaction: transactions[0]
+        transaction: transactions[0],
       };
     } catch (error) {
       this.logger.error('Error adding funds to user balance:', error);
@@ -94,7 +96,7 @@ export class TransactionService {
        WHERE "userId" = $1 
        ORDER BY "createdAt" DESC 
        LIMIT $2`,
-      [userId, limit]
+      [userId, limit],
     );
 
     return transactions;

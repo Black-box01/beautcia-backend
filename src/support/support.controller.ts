@@ -27,7 +27,7 @@ export class SupportController {
     return await this.supportService.createSupportMessage(
       req.user.userId,
       message,
-      priority
+      priority,
     );
   }
 
@@ -43,7 +43,7 @@ export class SupportController {
     return await this.supportService.getUserSupportMessages(
       req.user.userId,
       pageNum,
-      limitNum
+      limitNum,
     );
   }
 
@@ -70,13 +70,14 @@ export class SupportController {
 
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
-    const isReadBool = isRead !== undefined ? isRead.toLowerCase() === 'true' : undefined;
-    
+    const isReadBool =
+      isRead !== undefined ? isRead.toLowerCase() === 'true' : undefined;
+
     return await this.supportService.getAllSupportMessages(
       pageNum,
       limitNum,
       isReadBool,
-      priority
+      priority,
     );
   }
 
@@ -87,21 +88,18 @@ export class SupportController {
     if (!['admin', 'support'].includes(req.user.role)) {
       throw new Error('Unauthorized: Admin access required');
     }
-    
+
     return await this.supportService.getUnreadCount();
   }
 
   @Get('admin/message/:id')
   @UseGuards(JwtAuthGuard)
-  async getMessageById(
-    @Request() req,
-    @Param('id') id: string,
-  ) {
+  async getMessageById(@Request() req, @Param('id') id: string) {
     // Check if user is admin/support staff
     if (!['admin', 'support'].includes(req.user.role)) {
       throw new Error('Unauthorized: Admin access required');
     }
-    
+
     return await this.supportService.getSupportMessageById(id);
   }
 
@@ -117,21 +115,21 @@ export class SupportController {
     if (!['admin', 'support'].includes(req.user.role)) {
       throw new Error('Unauthorized: Admin access required');
     }
-    
-    return await this.supportService.updateSupportMessage(id, { isRead, priority });
+
+    return await this.supportService.updateSupportMessage(id, {
+      isRead,
+      priority,
+    });
   }
 
   @Delete('admin/message/:id')
   @UseGuards(JwtAuthGuard)
-  async deleteMessage(
-    @Request() req,
-    @Param('id') id: string,
-  ) {
+  async deleteMessage(@Request() req, @Param('id') id: string) {
     // Check if user is admin/support staff
     if (!['admin', 'support'].includes(req.user.role)) {
       throw new Error('Unauthorized: Admin access required');
     }
-    
+
     return await this.supportService.deleteSupportMessage(id);
   }
 }

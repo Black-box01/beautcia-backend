@@ -36,7 +36,7 @@ describe('BusinessService', () => {
           description: 'A test business',
         },
       ];
-      
+
       (databaseService.query as jest.Mock).mockResolvedValue(result);
 
       expect(await service.findAll()).toBe(result);
@@ -52,7 +52,7 @@ describe('BusinessService', () => {
           description: 'A test business',
         },
       ];
-      
+
       (databaseService.query as jest.Mock).mockResolvedValue(result);
 
       expect(await service.findOne('1')).toEqual({
@@ -61,14 +61,16 @@ describe('BusinessService', () => {
         services: [],
         staff: [],
         reviews: [],
-        balance: 0
+        balance: 0,
       });
     });
 
     it('should throw an error if business is not found', async () => {
       (databaseService.query as jest.Mock).mockResolvedValue([]);
 
-      await expect(service.findOne('1')).rejects.toThrow('Business with ID 1 not found');
+      await expect(service.findOne('1')).rejects.toThrow(
+        'Business with ID 1 not found',
+      );
     });
   });
 });

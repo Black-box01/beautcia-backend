@@ -10,7 +10,7 @@ export class ServiceService {
   async create(businessId: string, createServiceDto: CreateServiceDto) {
     // Remove businessId from DTO if it exists and use the parameter instead
     const { businessId: dtoBusinessId, ...serviceData } = createServiceDto;
-    
+
     const newServices = await this.databaseService.query(
       `INSERT INTO "Service" (id, name, description, category, price, duration, "imageUrl", "onSitePrice", "homeServicePrice", "businessId", "createdAt", "updatedAt") 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()) 
@@ -25,21 +25,21 @@ export class ServiceService {
         serviceData.imageUrl || null,
         serviceData.onSitePrice || null,
         serviceData.homeServicePrice || null,
-        businessId
-      ]
+        businessId,
+      ],
     );
 
     const service = newServices[0];
-    
+
     // Get business details
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [service.businessId]
+      [service.businessId],
     );
 
     return {
       ...service,
-      business: businesses.length > 0 ? businesses[0] : null
+      business: businesses.length > 0 ? businesses[0] : null,
     };
   }
 
@@ -47,7 +47,7 @@ export class ServiceService {
     const services = await this.databaseService.query(
       `SELECT s.*, b.name as "businessName" 
        FROM "Service" s 
-       JOIN "Business" b ON s."businessId" = b.id`
+       JOIN "Business" b ON s."businessId" = b.id`,
     );
 
     // Add related data
@@ -55,20 +55,20 @@ export class ServiceService {
       services.map(async (service) => {
         const businesses = await this.databaseService.query(
           'SELECT * FROM "Business" WHERE id = $1',
-          [service.businessId]
+          [service.businessId],
         );
-        
+
         const bookings = await this.databaseService.query(
           'SELECT * FROM "Booking" WHERE "serviceId" = $1',
-          [service.id]
+          [service.id],
         );
-        
+
         return {
           ...service,
           business: businesses.length > 0 ? businesses[0] : null,
-          bookings
+          bookings,
         };
-      })
+      }),
     );
 
     return servicesWithDetails;
@@ -80,7 +80,7 @@ export class ServiceService {
        FROM "Service" s 
        JOIN "Business" b ON s."businessId" = b.id 
        WHERE s."businessId" = $1`,
-      [businessId]
+      [businessId],
     );
 
     // Add related data
@@ -88,20 +88,20 @@ export class ServiceService {
       services.map(async (service) => {
         const businesses = await this.databaseService.query(
           'SELECT * FROM "Business" WHERE id = $1',
-          [service.businessId]
+          [service.businessId],
         );
-        
+
         const bookings = await this.databaseService.query(
           'SELECT * FROM "Booking" WHERE "serviceId" = $1',
-          [service.id]
+          [service.id],
         );
-        
+
         return {
           ...service,
           business: businesses.length > 0 ? businesses[0] : null,
-          bookings
+          bookings,
         };
-      })
+      }),
     );
 
     return servicesWithDetails;
@@ -113,7 +113,7 @@ export class ServiceService {
        FROM "Service" s 
        JOIN "Business" b ON s."businessId" = b.id 
        WHERE s.id = $1`,
-      [id]
+      [id],
     );
 
     if (services.length === 0) {
@@ -121,23 +121,23 @@ export class ServiceService {
     }
 
     const service = services[0];
-    
+
     // Get business details
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [service.businessId]
+      [service.businessId],
     );
-    
+
     // Get bookings
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE "serviceId" = $1',
-      [service.id]
+      [service.id],
     );
 
     return {
       ...service,
       business: businesses.length > 0 ? businesses[0] : null,
-      bookings
+      bookings,
     };
   }
 
@@ -147,59 +147,59 @@ export class ServiceService {
       const fields: string[] = [];
       const values: any[] = [];
       let index = 1;
-      
+
       if (updateServiceDto.name !== undefined) {
         fields.push(`name = $${index++}`);
         values.push(updateServiceDto.name);
       }
-      
+
       if (updateServiceDto.description !== undefined) {
         fields.push(`description = $${index++}`);
         values.push(updateServiceDto.description);
       }
-      
+
       if (updateServiceDto.category !== undefined) {
         fields.push(`category = $${index++}`);
         values.push(updateServiceDto.category);
       }
-      
+
       if (updateServiceDto.price !== undefined) {
         fields.push(`price = $${index++}`);
         values.push(updateServiceDto.price);
       }
-      
+
       if (updateServiceDto.duration !== undefined) {
         fields.push(`duration = $${index++}`);
         values.push(updateServiceDto.duration);
       }
-      
+
       if (updateServiceDto.imageUrl !== undefined) {
         fields.push(`"imageUrl" = $${index++}`);
         values.push(updateServiceDto.imageUrl);
       }
-      
+
       if (updateServiceDto.onSitePrice !== undefined) {
         fields.push(`"onSitePrice" = $${index++}`);
         values.push(updateServiceDto.onSitePrice);
       }
-      
+
       if (updateServiceDto.homeServicePrice !== undefined) {
         fields.push(`"homeServicePrice" = $${index++}`);
         values.push(updateServiceDto.homeServicePrice);
       }
-      
+
       if ((updateServiceDto as any).businessId !== undefined) {
         fields.push(`"businessId" = $${index++}`);
         values.push((updateServiceDto as any).businessId);
       }
-      
+
       if (fields.length === 0) {
         // If no fields to update, just fetch the service
         return await this.findOne(id);
       }
-      
+
       values.push(id); // Add id for WHERE clause
-      
+
       const query = `UPDATE "Service" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
       const updatedServices = await this.databaseService.query(query, values);
 
@@ -208,16 +208,16 @@ export class ServiceService {
       }
 
       const service = updatedServices[0];
-      
+
       // Get business details
       const businesses = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [service.businessId]
+        [service.businessId],
       );
 
       return {
         ...service,
-        business: businesses.length > 0 ? businesses[0] : null
+        business: businesses.length > 0 ? businesses[0] : null,
       };
     } catch (error) {
       throw new NotFoundException(`Service with ID ${id} not found`);
@@ -228,7 +228,7 @@ export class ServiceService {
     try {
       const deletedServices = await this.databaseService.query(
         'DELETE FROM "Service" WHERE id = $1 RETURNING *',
-        [id]
+        [id],
       );
 
       if (deletedServices.length === 0) {
@@ -248,7 +248,7 @@ export class ServiceService {
        JOIN "Business" b ON s."businessId" = b.id 
        WHERE s."businessId" = $1 
        AND (s.name ILIKE $2 OR s.description ILIKE $2 OR s.category ILIKE $2)`,
-      [businessId, `%${query}%`]
+      [businessId, `%${query}%`],
     );
 
     // Add business details
@@ -256,14 +256,14 @@ export class ServiceService {
       services.map(async (service) => {
         const businesses = await this.databaseService.query(
           'SELECT * FROM "Business" WHERE id = $1',
-          [service.businessId]
+          [service.businessId],
         );
-        
+
         return {
           ...service,
-          business: businesses.length > 0 ? businesses[0] : null
+          business: businesses.length > 0 ? businesses[0] : null,
         };
-      })
+      }),
     );
 
     return servicesWithBusiness;
@@ -278,7 +278,15 @@ export class ServiceService {
     limit?: number;
     offset?: number;
   }) {
-    const { businessId, category, query, minPrice, maxPrice, limit = 20, offset = 0 } = options;
+    const {
+      businessId,
+      category,
+      query,
+      minPrice,
+      maxPrice,
+      limit = 20,
+      offset = 0,
+    } = options;
 
     let sqlQuery = `SELECT s.*, b.name as "businessName" 
                     FROM "Service" s 
@@ -303,7 +311,9 @@ export class ServiceService {
 
     // Text search
     if (query) {
-      conditions.push(`(s.name ILIKE $${valueIndex} OR s.description ILIKE $${valueIndex})`);
+      conditions.push(
+        `(s.name ILIKE $${valueIndex} OR s.description ILIKE $${valueIndex})`,
+      );
       values.push(`%${query}%`);
       valueIndex++;
     }
@@ -335,14 +345,14 @@ export class ServiceService {
       services.map(async (service) => {
         const businesses = await this.databaseService.query(
           'SELECT * FROM "Business" WHERE id = $1',
-          [service.businessId]
+          [service.businessId],
         );
-        
+
         return {
           ...service,
-          business: businesses.length > 0 ? businesses[0] : null
+          business: businesses.length > 0 ? businesses[0] : null,
         };
-      })
+      }),
     );
 
     return servicesWithBusiness;

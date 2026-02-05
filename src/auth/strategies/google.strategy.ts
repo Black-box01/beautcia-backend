@@ -12,8 +12,11 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
   ) {
     super({
       clientID: configService.get<string>('GOOGLE_CLIENT_ID') || 'placeholder',
-      clientSecret: configService.get<string>('GOOGLE_CLIENT_SECRET') || 'placeholder',
-      callbackURL: configService.get<string>('GOOGLE_CALLBACK_URL') || 'http://localhost:3001/auth/google/callback',
+      clientSecret:
+        configService.get<string>('GOOGLE_CLIENT_SECRET') || 'placeholder',
+      callbackURL:
+        configService.get<string>('GOOGLE_CALLBACK_URL') ||
+        'http://localhost:3001/auth/google/callback',
       scope: ['email', 'profile'],
     });
   }
@@ -34,11 +37,11 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
 
     // Check if user already exists with this Google ID
     let user = await this.authService.findUserByOAuthProvider('google', id);
-    
+
     if (!user) {
       // Check if user exists with this email
       user = await this.authService.findUserByEmail(emails[0].value);
-      
+
       if (!user) {
         // Create new user
         user = await this.authService.createOAuthUser({
@@ -51,11 +54,22 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
         });
       } else {
         // Link existing user to Google account
-        await this.authService.linkOAuthAccount(user.id, 'google', id, accessToken, refreshToken);
+        await this.authService.linkOAuthAccount(
+          user.id,
+          'google',
+          id,
+          accessToken,
+          refreshToken,
+        );
       }
     } else {
       // Update tokens
-      await this.authService.updateOAuthTokens(user.id, 'google', accessToken, refreshToken);
+      await this.authService.updateOAuthTokens(
+        user.id,
+        'google',
+        accessToken,
+        refreshToken,
+      );
     }
 
     // Check if user exists before accessing properties

@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { DatabaseService } from '../database/database.service';
@@ -23,7 +27,7 @@ export class AuthService {
       // Check if user already exists
       const existingUsers = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [registerDto.email]
+        [registerDto.email],
       );
 
       if (existingUsers.length > 0) {
@@ -32,7 +36,7 @@ export class AuthService {
 
       // Generate UUID
       const { v4: uuidv4 } = await import('uuid');
-      
+
       // Hash password
       const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
@@ -41,7 +45,14 @@ export class AuthService {
         `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
          RETURNING id, email, name, role`,
-        [uuidv4(), registerDto.email, hashedPassword, registerDto.name, registerDto.role || 'client', false]
+        [
+          uuidv4(),
+          registerDto.email,
+          hashedPassword,
+          registerDto.name,
+          registerDto.role || 'client',
+          false,
+        ],
       );
 
       const user = users[0];
@@ -63,21 +74,25 @@ export class AuthService {
       // Return success response with user data for frontend navigation
       return {
         success: true,
-        message: 'Registration successful. Please check your email for verification code.',
+        message:
+          'Registration successful. Please check your email for verification code.',
         user: {
           id: user.id,
           email: user.email,
           name: user.name,
-          role: user.role
+          role: user.role,
         },
-        requiresEmailVerification: true
+        requiresEmailVerification: true,
       };
     } catch (error) {
       console.error('Registration error:', error);
+      if (error instanceof ConflictException) {
+        throw error;
+      }
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Registration failed. Please try again later.'
+        message: 'Registration failed. Please try again later.',
       };
     }
   }
@@ -87,13 +102,13 @@ export class AuthService {
     try {
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [email]
+        [email],
       );
-      
+
       if (users.length === 0) throw new NotFoundException('User not found');
-      
+
       const user = users[0];
-      
+
       // 6-digit numeric OTP
       const token = String(Math.floor(100000 + Math.random() * 900000));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
@@ -104,7 +119,7 @@ export class AuthService {
       await this.databaseService.query(
         `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [uuidv4(), user.id, token, 'email_verification', expiresAt, false]
+        [uuidv4(), user.id, token, 'email_verification', expiresAt, false],
       );
 
       // Send token via email with better formatting
@@ -133,19 +148,21 @@ export class AuthService {
         // This prevents the entire registration process from failing if email sending fails
       }
 
-      return { 
-        success: true, 
-        message: 'Verification code sent successfully. Please check your email.',
-        email: user.email
+      return {
+        success: true,
+        message:
+          'Verification code sent successfully. Please check your email.',
+        email: user.email,
       };
     } catch (error) {
       console.error('Send email verification OTP error:', error);
       // Return success even if there's an internal error to avoid revealing system information
-      return { 
-        success: true, 
-        message: 'Verification code sent successfully. Please check your email.',
+      return {
+        success: true,
+        message:
+          'Verification code sent successfully. Please check your email.',
         email: email,
-        debug_error: error.message // Added for debugging
+        debug_error: error.message, // Added for debugging
       };
     }
   }
@@ -154,11 +171,11 @@ export class AuthService {
     try {
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [email]
+        [email],
       );
-      
+
       if (users.length === 0) throw new NotFoundException('User not found');
-      
+
       const user = users[0];
 
       // Ensure token is treated as string for comparison
@@ -167,21 +184,22 @@ export class AuthService {
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
          WHERE "userId" = $1 AND token = $2 AND type = $3 AND used = $4 AND "expiresAt" > $5`,
-        [user.id, tokenStr, 'email_verification', false, new Date()]
+        [user.id, tokenStr, 'email_verification', false, new Date()],
       );
 
-      if (records.length === 0) throw new BadRequestException('Invalid or expired token');
+      if (records.length === 0)
+        throw new BadRequestException('Invalid or expired token');
 
       const record = records[0];
 
       await this.databaseService.query(
         'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
-        [true, record.id]
+        [true, record.id],
       );
-      
+
       await this.databaseService.query(
         'UPDATE "User" SET "isEmailVerified" = $1, "updatedAt" = NOW() WHERE id = $2',
-        [true, user.id]
+        [true, user.id],
       );
 
       // Generate JWT token for automatic login after verification
@@ -201,14 +219,16 @@ export class AuthService {
           name: user.name,
           role: user.role,
         },
-        token: tokenJwt
+        token: tokenJwt,
       };
     } catch (error) {
       console.error('Confirm email OTP error:', error);
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Email verification failed: ' + (error.message || 'Please try again later.')
+        message:
+          'Email verification failed: ' +
+          (error.message || 'Please try again later.'),
       };
     }
   }
@@ -217,14 +237,14 @@ export class AuthService {
     try {
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [email]
+        [email],
       );
-      
+
       if (users.length === 0) {
         // Return success even if user doesn't exist to avoid email enumeration attacks
         return { success: true };
       }
-      
+
       const user = users[0];
 
       // 6-digit numeric OTP
@@ -237,7 +257,7 @@ export class AuthService {
       await this.databaseService.query(
         `INSERT INTO "VerificationToken" (id, "userId", token, type, "expiresAt", used, "createdAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [uuidv4(), user.id, token, 'password_reset', expiresAt, false]
+        [uuidv4(), user.id, token, 'password_reset', expiresAt, false],
       );
 
       try {
@@ -278,11 +298,11 @@ export class AuthService {
     try {
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [email]
+        [email],
       );
-      
+
       if (users.length === 0) throw new NotFoundException('User not found');
-      
+
       const user = users[0];
 
       // Ensure token is treated as string for comparison
@@ -292,7 +312,14 @@ export class AuthService {
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
          WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > $6`,
-        [user.id, tokenStr, 'password_reset', 'email_verification', false, new Date()]
+        [
+          user.id,
+          tokenStr,
+          'password_reset',
+          'email_verification',
+          false,
+          new Date(),
+        ],
       );
 
       if (records.length === 0) {
@@ -306,7 +333,9 @@ export class AuthService {
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'OTP verification failed: ' + (error.message || 'Please try again later.')
+        message:
+          'OTP verification failed: ' +
+          (error.message || 'Please try again later.'),
       };
     }
   }
@@ -315,11 +344,11 @@ export class AuthService {
     try {
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [email]
+        [email],
       );
-      
+
       if (users.length === 0) throw new NotFoundException('User not found');
-      
+
       const user = users[0];
 
       // Ensure token is treated as string for comparison
@@ -328,7 +357,14 @@ export class AuthService {
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
          WHERE "userId" = $1 AND token = $2 AND (type = $3 OR type = $4) AND used = $5 AND "expiresAt" > $6`,
-        [user.id, tokenStr, 'password_reset', 'email_verification', false, new Date()]
+        [
+          user.id,
+          tokenStr,
+          'password_reset',
+          'email_verification',
+          false,
+          new Date(),
+        ],
       );
 
       if (records.length === 0) {
@@ -337,15 +373,15 @@ export class AuthService {
 
       const record = records[0];
       const hashed = await bcrypt.hash(newPassword, 10);
-      
+
       await this.databaseService.query(
         'UPDATE "User" SET password = $1 WHERE id = $2',
-        [hashed, record.userId]
+        [hashed, record.userId],
       );
-      
+
       await this.databaseService.query(
         'UPDATE "VerificationToken" SET used = $1 WHERE id = $2',
-        [true, record.id]
+        [true, record.id],
       );
 
       return { success: true };
@@ -354,8 +390,10 @@ export class AuthService {
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Password reset failed: ' + (error.message || 'Please try again later.'),
-        debug_error: error.message
+        message:
+          'Password reset failed: ' +
+          (error.message || 'Please try again later.'),
+        debug_error: error.message,
       };
     }
   }
@@ -365,7 +403,7 @@ export class AuthService {
       // Find user by email
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [loginDto.email]
+        [loginDto.email],
       );
 
       if (users.length === 0) {
@@ -376,11 +414,16 @@ export class AuthService {
 
       // Check if email is verified
       if (!user.isEmailVerified) {
-        throw new UnauthorizedException('Please verify your email before logging in. Check your email for the verification code.');
+        throw new UnauthorizedException(
+          'Please verify your email before logging in. Check your email for the verification code.',
+        );
       }
 
       // Check password
-      const isPasswordValid = await bcrypt.compare(loginDto.password, user.password);
+      const isPasswordValid = await bcrypt.compare(
+        loginDto.password,
+        user.password,
+      );
 
       if (!isPasswordValid) {
         throw new UnauthorizedException('Invalid credentials');
@@ -411,16 +454,18 @@ export class AuthService {
         throw error;
       }
       // Return a more generic error response to avoid exposing internal details
-      throw new UnauthorizedException('Login failed. Please check your credentials and try again.');
+      throw new UnauthorizedException(
+        'Login failed. Please check your credentials and try again.',
+      );
     }
   }
 
   async validateUser(userId: string) {
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
-      [userId]
+      [userId],
     );
-    
+
     return users.length > 0 ? users[0] : null;
   }
 
@@ -430,7 +475,7 @@ export class AuthService {
       `SELECT u.* FROM "OAuthProvider" op 
        JOIN "User" u ON op."userId" = u.id 
        WHERE op.provider = $1 AND op."providerId" = $2`,
-      [provider, providerId]
+      [provider, providerId],
     );
 
     return records.length > 0 ? records[0] : null;
@@ -439,9 +484,9 @@ export class AuthService {
   async findUserByEmail(email: string) {
     const users = await this.databaseService.query(
       'SELECT * FROM "User" WHERE email = $1',
-      [email]
+      [email],
     );
-    
+
     return users.length > 0 ? users[0] : null;
   }
 
@@ -455,19 +500,19 @@ export class AuthService {
   }) {
     // Check if user already exists with this email
     let user = await this.findUserByEmail(oauthData.email);
-    
+
     if (!user) {
       // Generate UUID
       const { v4: uuidv4 } = await import('uuid');
-      
+
       // Create new user
       const users = await this.databaseService.query(
         `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
          RETURNING *`,
-        [uuidv4(), oauthData.email, '', oauthData.name, 'client', true]
+        [uuidv4(), oauthData.email, '', oauthData.name, 'client', true],
       );
-      
+
       user = users[0];
     }
 
@@ -485,8 +530,8 @@ export class AuthService {
         oauthData.providerId,
         oauthData.accessToken,
         oauthData.refreshToken,
-        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) // 1 year from now
-      ]
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year from now
+      ],
     );
 
     return user;
@@ -512,8 +557,8 @@ export class AuthService {
         providerId,
         accessToken,
         refreshToken,
-        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) // 1 year from now
-      ]
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year from now
+      ],
     );
   }
 
@@ -532,8 +577,8 @@ export class AuthService {
         refreshToken,
         new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year from now
         userId,
-        provider
-      ]
+        provider,
+      ],
     );
   }
 
@@ -551,36 +596,38 @@ export class AuthService {
     try {
       const users = await this.databaseService.query(
         'SELECT * FROM "User" WHERE email = $1',
-        [email]
+        [email],
       );
-      
+
       if (users.length === 0) {
         throw new NotFoundException('User not found');
       }
-      
+
       const user = users[0];
-      
+
       // Check if there are any pending verification tokens for this user
       const records = await this.databaseService.query(
         `SELECT * FROM "VerificationToken" 
          WHERE "userId" = $1 AND type = $2 AND used = $3 AND "expiresAt" > $4`,
-        [user.id, 'email_verification', false, new Date()]
+        [user.id, 'email_verification', false, new Date()],
       );
-      
+
       return {
         hasPendingVerification: records.length > 0,
         email: user.email,
-        message: records.length > 0 
-          ? 'Pending verification found. Please enter the OTP sent to your email.'
-          : 'No pending verification found. Please request a new OTP.'
+        message:
+          records.length > 0
+            ? 'Pending verification found. Please enter the OTP sent to your email.'
+            : 'No pending verification found. Please request a new OTP.',
       };
     } catch (error) {
       console.error('Check pending verification error:', error);
       // Return a more generic error response to avoid exposing internal details
       return {
         success: false,
-        message: 'Unable to check pending verification. Please try again later.',
-        debug_error: error.message
+        message:
+          'Unable to check pending verification. Please try again later.',
+        debug_error: error.message,
       };
     }
   }

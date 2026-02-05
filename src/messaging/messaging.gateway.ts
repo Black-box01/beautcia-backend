@@ -18,7 +18,9 @@ import { MessagingService } from './messaging.service';
   },
 })
 @UseGuards(JwtAuthGuard)
-export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class MessagingGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   constructor(private readonly messagingService: MessagingService) {}
 
   @WebSocketServer()
@@ -32,7 +34,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (userId) {
       this.connectedUsers.set(userId, client.id);
       console.log(`User ${userId} connected with socket ${client.id}`);
-      
+
       // Notify others that user is online
       client.broadcast.emit('userOnline', { userId });
     }
@@ -44,7 +46,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (userId) {
       this.connectedUsers.delete(userId);
       console.log(`User ${userId} disconnected`);
-      
+
       // Notify others that user is offline
       client.broadcast.emit('userOffline', { userId });
     }
@@ -53,10 +55,10 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('sendMessage')
   async handleMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { recipientId: string; content: string }
+    @MessageBody() data: { recipientId: string; content: string },
   ) {
     const senderId = (client as any).user?.userId;
-    
+
     if (!senderId) {
       client.emit('error', { message: 'Unauthorized' });
       return;
@@ -72,7 +74,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
 
       // Check if recipient is online
       const recipientSocketId = this.connectedUsers.get(data.recipientId);
-      
+
       if (recipientSocketId) {
         // Send message to recipient
         this.server.to(recipientSocketId).emit('receiveMessage', message);
@@ -88,7 +90,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('joinRoom')
   async handleJoinRoom(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { roomId: string }
+    @MessageBody() data: { roomId: string },
   ) {
     client.join(data.roomId);
     client.emit('joinedRoom', { roomId: data.roomId });
@@ -97,7 +99,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('leaveRoom')
   async handleLeaveRoom(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { roomId: string }
+    @MessageBody() data: { roomId: string },
   ) {
     client.leave(data.roomId);
     client.emit('leftRoom', { roomId: data.roomId });
@@ -106,10 +108,10 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('sendRoomMessage')
   async handleRoomMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { roomId: string; content: string }
+    @MessageBody() data: { roomId: string; content: string },
   ) {
     const senderId = (client as any).user?.userId;
-    
+
     if (!senderId) {
       client.emit('error', { message: 'Unauthorized' });
       return;
@@ -136,12 +138,12 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('joinSupport')
   async handleJoinSupport(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { targetUserId: string }
+    @MessageBody() data: { targetUserId: string },
   ) {
     const userId = (client as any).user?.userId;
     // TODO: Verify if user is admin or the target user
     // For now, assume if targetUserId != userId, they must be admin (handled by guard usually)
-    
+
     const roomId = `support_${data.targetUserId}`;
     client.join(roomId);
     client.emit('joinedSupport', { roomId });
@@ -150,7 +152,13 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('sendSupportMessage')
   async handleSupportMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { targetUserId: string; content: string; replyToId?: string; clientMessageId?: string }
+    @MessageBody()
+    data: {
+      targetUserId: string;
+      content: string;
+      replyToId?: string;
+      clientMessageId?: string;
+    },
   ) {
     const senderId = (client as any).user?.userId;
     if (!senderId) return;
@@ -158,45 +166,56 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     try {
       const message = await this.messagingService.sendSupportMessage(
         data.targetUserId, // The "owner" of the support thread
-        senderId,          // Who is writing
+        senderId, // Who is writing
         data.content,
-        data.replyToId
+        data.replyToId,
       );
 
-      const messageWithClientId = { ...message, clientMessageId: data.clientMessageId };
+      const messageWithClientId = {
+        ...message,
+        clientMessageId: data.clientMessageId,
+      };
 
       const roomId = `support_${data.targetUserId}`;
       this.server.to(roomId).emit('receiveSupportMessage', messageWithClientId);
 
       // If sender is not in the room (e.g. just connected), send back confirmation
       client.emit('supportMessageSent', messageWithClientId);
-      
-      // Notify admins if it's a new message from user? 
+
+      // Notify admins if it's a new message from user?
       // Maybe broadcast to a global "support_admins" room for notifications
       if (senderId === data.targetUserId) {
-         this.server.to('support_admins').emit('newSupportTicket', messageWithClientId);
+        this.server
+          .to('support_admins')
+          .emit('newSupportTicket', messageWithClientId);
       }
-
     } catch (error) {
       console.error(error);
-      client.emit('error', { message: 'Failed to send support message', clientMessageId: data.clientMessageId });
+      client.emit('error', {
+        message: 'Failed to send support message',
+        clientMessageId: data.clientMessageId,
+      });
     }
   }
 
   @SubscribeMessage('editSupportMessage')
   async handleEditSupportMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { messageId: string; content: string }
+    @MessageBody() data: { messageId: string; content: string },
   ) {
     const userId = (client as any).user?.userId;
     try {
-      const updated = await this.messagingService.editSupportMessage(data.messageId, userId, data.content);
+      const updated = await this.messagingService.editSupportMessage(
+        data.messageId,
+        userId,
+        data.content,
+      );
       // We need to know which room to emit to. The message has userId.
       // But we don't have it here easily without fetching.
       // Ideally client sends the context or we fetch it.
       // Let's rely on client sending the thread owner ID or fetch it.
       // For simplicity, let's fetch in service or return it.
-      
+
       // We need to find the room. The room is `support_${updated.userId}`.
       const roomId = `support_${updated.userId}`;
       this.server.to(roomId).emit('supportMessageUpdated', updated);
@@ -208,13 +227,18 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('deleteSupportMessage')
   async handleDeleteSupportMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { messageId: string }
+    @MessageBody() data: { messageId: string },
   ) {
     const userId = (client as any).user?.userId;
     try {
-      const deleted = await this.messagingService.softDeleteSupportMessage(data.messageId, userId);
+      const deleted = await this.messagingService.softDeleteSupportMessage(
+        data.messageId,
+        userId,
+      );
       const roomId = `support_${deleted.userId}`;
-      this.server.to(roomId).emit('supportMessageDeleted', { messageId: data.messageId });
+      this.server
+        .to(roomId)
+        .emit('supportMessageDeleted', { messageId: data.messageId });
     } catch (error) {
       client.emit('error', { message: 'Failed to delete message' });
     }
@@ -223,11 +247,15 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('reactSupportMessage')
   async handleReactSupportMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { messageId: string; reaction: string }
+    @MessageBody() data: { messageId: string; reaction: string },
   ) {
     const userId = (client as any).user?.userId;
     try {
-      const updated = await this.messagingService.reactToSupportMessage(data.messageId, userId, data.reaction);
+      const updated = await this.messagingService.reactToSupportMessage(
+        data.messageId,
+        userId,
+        data.reaction,
+      );
       const roomId = `support_${updated.userId}`;
       this.server.to(roomId).emit('supportMessageReaction', updated);
     } catch (error) {
@@ -238,7 +266,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('typingSupport')
   async handleTypingSupport(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { targetUserId: string; isTyping: boolean }
+    @MessageBody() data: { targetUserId: string; isTyping: boolean },
   ) {
     const senderId = (client as any).user?.userId;
     if (!senderId) return;
@@ -248,7 +276,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     client.to(roomId).emit('supportTyping', {
       userId: senderId,
       isTyping: data.isTyping,
-      targetUserId: data.targetUserId
+      targetUserId: data.targetUserId,
     });
   }
 

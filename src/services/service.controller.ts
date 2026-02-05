@@ -23,7 +23,7 @@ import { DatabaseService } from '../database/database.service';
 export class ServiceController {
   constructor(
     private readonly serviceService: ServiceService,
-    private readonly databaseService: DatabaseService
+    private readonly databaseService: DatabaseService,
   ) {}
 
   @Get()
@@ -58,7 +58,7 @@ export class ServiceController {
     @Query('offset') offset?: string,
   ) {
     const filterOptions: any = {};
-    
+
     if (businessId) filterOptions.businessId = businessId;
     if (category) filterOptions.category = category;
     if (query) filterOptions.query = query;
@@ -66,7 +66,7 @@ export class ServiceController {
     if (maxPrice) filterOptions.maxPrice = parseFloat(maxPrice);
     if (limit) filterOptions.limit = parseInt(limit, 10);
     if (offset) filterOptions.offset = parseInt(offset, 10);
-    
+
     return this.serviceService.filterServices(filterOptions);
   }
 
@@ -85,7 +85,7 @@ export class ServiceController {
     // Check if user owns the business
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [businessId]
+      [businessId],
     );
 
     const isAdmin = !req.user || !req.user.userId;
@@ -114,11 +114,11 @@ export class ServiceController {
        FROM "Service" s
        JOIN "Business" b ON s."businessId" = b.id
        WHERE s.id = $1`,
-      [id]
+      [id],
     );
 
     const isAdmin = !req.user || !req.user.userId; // No user ID in request usually means admin dashboard call
-    
+
     if (services.length === 0) {
       throw new Error('Service not found');
     }
@@ -138,7 +138,7 @@ export class ServiceController {
        FROM "Service" s
        JOIN "Business" b ON s."businessId" = b.id
        WHERE s.id = $1`,
-      [id]
+      [id],
     );
 
     const isAdmin = !req.user || !req.user.userId;

@@ -20,13 +20,17 @@ import { DatabaseModule } from '../database/database.module';
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => {
         // Get JWT secret from environment variables with a fallback
-        const jwtSecret = configService.get<string>('JWT_SECRET') || 'fallback_secret_key_for_development';
-        
+        const jwtSecret =
+          configService.get<string>('JWT_SECRET') ||
+          'fallback_secret_key_for_development';
+
         // Log a warning if we're using the fallback secret
         if (!configService.get<string>('JWT_SECRET')) {
-          console.warn('WARNING: Using fallback JWT secret in JwtModule. Please set JWT_SECRET environment variable in production.');
+          console.warn(
+            'WARNING: Using fallback JWT secret in JwtModule. Please set JWT_SECRET environment variable in production.',
+          );
         }
-        
+
         return {
           secret: jwtSecret,
           signOptions: { expiresIn: '1d' }, // 1 day

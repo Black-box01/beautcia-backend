@@ -5,11 +5,15 @@ import { DatabaseService } from '../database/database.service';
 export class ImagesService {
   constructor(private readonly databaseService: DatabaseService) {}
 
-  async associateBusinessImage(businessId: string, userId: string, imageUrl: string) {
+  async associateBusinessImage(
+    businessId: string,
+    userId: string,
+    imageUrl: string,
+  ) {
     // Check if user owns the business
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [businessId]
+      [businessId],
     );
 
     if (businesses.length === 0) {
@@ -17,7 +21,7 @@ export class ImagesService {
     }
 
     const business = businesses[0];
-    
+
     if (business.ownerId !== userId) {
       throw new Error('Unauthorized to associate image with this business');
     }
@@ -27,14 +31,18 @@ export class ImagesService {
     return { imageUrl };
   }
 
-  async associateServiceImage(serviceId: string, userId: string, imageUrl: string) {
+  async associateServiceImage(
+    serviceId: string,
+    userId: string,
+    imageUrl: string,
+  ) {
     // Check if user owns the business that owns the service
     const services = await this.databaseService.query(
       `SELECT s.*, b."ownerId" as "businessOwnerId"
        FROM "Service" s
        JOIN "Business" b ON s."businessId" = b.id
        WHERE s.id = $1`,
-      [serviceId]
+      [serviceId],
     );
 
     if (services.length === 0) {
@@ -42,7 +50,7 @@ export class ImagesService {
     }
 
     const service = services[0];
-    
+
     if (service.businessOwnerId !== userId) {
       throw new Error('Unauthorized to associate image with this service');
     }
@@ -59,7 +67,7 @@ export class ImagesService {
        FROM "Staff" s
        JOIN "Business" b ON s."businessId" = b.id
        WHERE s.id = $1`,
-      [staffId]
+      [staffId],
     );
 
     if (staff.length === 0) {
@@ -67,7 +75,7 @@ export class ImagesService {
     }
 
     const staffMember = staff[0];
-    
+
     if (staffMember.businessOwnerId !== userId) {
       throw new Error('Unauthorized to associate image with this staff member');
     }

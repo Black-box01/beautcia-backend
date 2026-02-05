@@ -23,7 +23,7 @@ import { DatabaseService } from '../database/database.service';
 export class BookingController {
   constructor(
     private readonly bookingService: BookingService,
-    private readonly databaseService: DatabaseService
+    private readonly databaseService: DatabaseService,
   ) {}
 
   // Admin endpoint - get ALL bookings without restrictions
@@ -40,36 +40,44 @@ export class BookingController {
        LEFT JOIN "Business" bus ON b."businessId" = bus.id
        LEFT JOIN "Service" srv ON b."serviceId" = srv.id
        LEFT JOIN "Staff" st ON b."staffId" = st.id
-       ORDER BY b."createdAt" DESC`
+       ORDER BY b."createdAt" DESC`,
     );
-    
+
     // Structure the data for the frontend
-    return bookings.map(booking => ({
+    return bookings.map((booking) => ({
       ...booking,
-      client: booking.clientId ? {
-        id: booking.clientId,
-        name: booking.clientName,
-        email: booking.clientEmail,
-        role: booking.clientRole
-      } : null,
-      business: booking.businessId ? {
-        id: booking.businessId,
-        name: booking.businessName,
-        email: booking.businessEmail,
-        phone: booking.businessPhone,
-        address: booking.businessAddress
-      } : null,
-      service: booking.serviceId ? {
-        id: booking.serviceId,
-        name: booking.serviceName,
-        price: booking.servicePrice,
-        category: booking.serviceCategory
-      } : null,
-      staff: booking.staffId ? {
-        id: booking.staffId,
-        name: booking.staffName,
-        title: booking.staffTitle
-      } : null
+      client: booking.clientId
+        ? {
+            id: booking.clientId,
+            name: booking.clientName,
+            email: booking.clientEmail,
+            role: booking.clientRole,
+          }
+        : null,
+      business: booking.businessId
+        ? {
+            id: booking.businessId,
+            name: booking.businessName,
+            email: booking.businessEmail,
+            phone: booking.businessPhone,
+            address: booking.businessAddress,
+          }
+        : null,
+      service: booking.serviceId
+        ? {
+            id: booking.serviceId,
+            name: booking.serviceName,
+            price: booking.servicePrice,
+            category: booking.serviceCategory,
+          }
+        : null,
+      staff: booking.staffId
+        ? {
+            id: booking.staffId,
+            name: booking.staffName,
+            title: booking.staffTitle,
+          }
+        : null,
     }));
   }
 
@@ -80,11 +88,14 @@ export class BookingController {
   }
 
   @Get('business/:businessId')
-  async findAllForBusiness(@Param('businessId') businessId: string, @Request() req) {
+  async findAllForBusiness(
+    @Param('businessId') businessId: string,
+    @Request() req,
+  ) {
     // Check if user owns the business
     const businesses = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [businessId]
+      [businessId],
     );
 
     const isAdmin = !req.user || !req.user.userId;
@@ -108,7 +119,7 @@ export class BookingController {
        FROM "Staff" s
        JOIN "Business" b ON s."businessId" = b.id
        WHERE s.id = $1`,
-      [staffId]
+      [staffId],
     );
 
     const isAdmin = !req.user || !req.user.userId;
@@ -118,8 +129,12 @@ export class BookingController {
     }
 
     const staffMember = staff[0];
-    
-    if (!isAdmin && staffMember.userId !== req.user.userId && staffMember.businessOwnerId !== req.user.userId) {
+
+    if (
+      !isAdmin &&
+      staffMember.userId !== req.user.userId &&
+      staffMember.businessOwnerId !== req.user.userId
+    ) {
       throw new Error('Unauthorized');
     }
 
@@ -154,10 +169,7 @@ export class BookingController {
   }
 
   @Put(':id/cancel')
-  async cancelBooking(
-    @Param('id') id: string,
-    @Request() req,
-  ) {
+  async cancelBooking(@Param('id') id: string, @Request() req) {
     const userId = req.user?.userId || 'admin';
     return this.bookingService.cancelBooking(id, userId);
   }
@@ -173,10 +185,7 @@ export class BookingController {
   }
 
   @Put(':id/complete')
-  async markAsCompleted(
-    @Param('id') id: string,
-    @Request() req,
-  ) {
+  async markAsCompleted(@Param('id') id: string, @Request() req) {
     const userId = req.user?.userId || 'admin';
     return this.bookingService.markAsCompleted(id, userId);
   }

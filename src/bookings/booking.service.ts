@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
@@ -8,18 +12,18 @@ import { EmailService } from '../email/email.service';
 export class BookingService {
   constructor(
     private readonly databaseService: DatabaseService,
-    private readonly emailService: EmailService
+    private readonly emailService: EmailService,
   ) {}
 
   async create(userId: string, createBookingDto: CreateBookingDto) {
     try {
       console.log('Creating booking for user:', userId);
       console.log('Booking data:', createBookingDto);
-      
+
       // First, get the service to find the business
       const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
-        [createBookingDto.serviceId]
+        [createBookingDto.serviceId],
       );
 
       if (services.length === 0) {
@@ -28,60 +32,62 @@ export class BookingService {
 
       const service = services[0];
       console.log('Found service:', service);
-      
+
       // Get business details
       const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [service.businessId]
+        [service.businessId],
       );
-      
+
       if (businesses.length === 0) {
         throw new NotFoundException('Business not found');
       }
-      
+
       const business = businesses[0];
       console.log('Found business:', business);
 
       // Get client details to check balance and contact information
       const userClients: any[] = await this.databaseService.query(
-        'SELECT *, "phoneNumber", "address" FROM "User" WHERE id = $1',
-        [userId]
+        'SELECT * FROM "User" WHERE id = $1',
+        [userId],
       );
-      
+
       if (userClients.length === 0) {
         throw new NotFoundException('Client not found');
       }
-      
+
       const client = userClients[0];
-      
+
       // Enhance notes with user contact information if available
       let enhancedNotes = createBookingDto.notes || '';
       const contactInfo: string[] = [];
-      
+
       if (client.phoneNumber) {
         contactInfo.push(`Phone: ${client.phoneNumber}`);
       }
-      
+
       if (client.address) {
         contactInfo.push(`Address: ${client.address}`);
       }
-      
+
       if (contactInfo.length > 0) {
         const contactInfoString = contactInfo.join(' | ');
-        enhancedNotes = enhancedNotes ? 
-          `${enhancedNotes}\nCustomer Contact: ${contactInfoString}` : 
-          `Customer Contact: ${contactInfoString}`;
+        enhancedNotes = enhancedNotes
+          ? `${enhancedNotes}\nCustomer Contact: ${contactInfoString}`
+          : `Customer Contact: ${contactInfoString}`;
       }
-      
+
       // If staff is specified, verify they belong to the business
       if (createBookingDto.staffId) {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [createBookingDto.staffId]
+          [createBookingDto.staffId],
         );
 
         if (staff.length === 0 || staff[0].businessId !== business.id) {
-          throw new BadRequestException('Staff does not belong to the business');
+          throw new BadRequestException(
+            'Staff does not belong to the business',
+          );
         }
       }
 
@@ -90,19 +96,27 @@ export class BookingService {
       if (isNaN(bookingDate.getTime())) {
         throw new BadRequestException('Invalid date format');
       }
-      
+
       console.log('Validated date:', bookingDate);
       // Convert date to ISO string for database insertion
       const bookingDateISO = bookingDate.toISOString();
-      
+
       // Determine the service price based on location preference
       let servicePrice = service.price;
-      if (createBookingDto.notes && createBookingDto.notes.includes('home') && service.homeServicePrice) {
+      if (
+        createBookingDto.notes &&
+        createBookingDto.notes.includes('home') &&
+        service.homeServicePrice
+      ) {
         servicePrice = service.homeServicePrice;
-      } else if (createBookingDto.notes && createBookingDto.notes.includes('onsite') && service.onSitePrice) {
+      } else if (
+        createBookingDto.notes &&
+        createBookingDto.notes.includes('onsite') &&
+        service.onSitePrice
+      ) {
         servicePrice = service.onSitePrice;
       }
-      
+
       // Check if payment is being made with user balance
       let paymentStatus = 'pending'; // Default payment status
       if (createBookingDto.paymentMethod === 'balance') {
@@ -110,27 +124,29 @@ export class BookingService {
         if (!client.balance || client.balance < servicePrice) {
           throw new BadRequestException('Insufficient balance for payment');
         }
-        
+
         // Deduct the amount from user's balance
         await this.databaseService.query(
           'UPDATE "User" SET "balance" = "balance" - $1 WHERE id = $2',
-          [servicePrice, userId]
+          [servicePrice, userId],
         );
-        
+
         // Set payment status to paid since payment is made with balance
         paymentStatus = 'paid_to_business'; // Mark as paid to business immediately
-        
+
         // Calculate payment amount (90% to business, 10% commission retained by platform)
         const businessPayment = servicePrice * 0.9; // 90% to business
         const commission = servicePrice * 0.1; // 10% commission
-        
+
         // Update business balance (add 90% of service price)
         await this.databaseService.query(
           'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-          [businessPayment, business.id]
+          [businessPayment, business.id],
         );
-        
-        console.log(`Deducted ₦${servicePrice} from user balance and added ₦${businessPayment} to business balance for booking`);
+
+        console.log(
+          `Deducted ₦${servicePrice} from user balance and added ₦${businessPayment} to business balance for booking`,
+        );
       }
 
       const newBookings: any[] = await this.databaseService.query(
@@ -148,34 +164,34 @@ export class BookingService {
           business.id,
           createBookingDto.staffId || null,
           new Date().toISOString(),
-          new Date().toISOString()
-        ]
+          new Date().toISOString(),
+        ],
       );
 
       const booking = newBookings[0];
       console.log('Created booking:', booking);
-      
+
       // Get related data
       const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [booking.clientId]
+        [booking.clientId],
       );
-      
+
       const servicesData: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
-        [booking.serviceId]
+        [booking.serviceId],
       );
-      
+
       const businessesData: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [booking.businessId]
+        [booking.businessId],
       );
-      
+
       let staffData = null;
       if (booking.staffId) {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [booking.staffId]
+          [booking.staffId],
         );
         staffData = staff.length > 0 ? staff[0] : null;
       }
@@ -185,11 +201,15 @@ export class BookingService {
         client: clients.length > 0 ? clients[0] : null,
         service: servicesData.length > 0 ? servicesData[0] : null,
         business: businessesData.length > 0 ? businessesData[0] : null,
-        staff: staffData
+        staff: staffData,
       };
 
       // Send notification to business owner
-      await this.sendBookingNotificationToBusinessOwner(result, business, clients[0]);
+      await this.sendBookingNotificationToBusinessOwner(
+        result,
+        business,
+        clients[0],
+      );
 
       return result;
     } catch (error) {
@@ -222,7 +242,7 @@ export class BookingService {
        LEFT JOIN "Staff" st ON b."staffId" = st.id
        WHERE b."clientId" = $1
        ORDER BY b.date ASC`,
-      [userId]
+      [userId],
     );
 
     // Add related data
@@ -234,7 +254,7 @@ export class BookingService {
             id: booking.clientId,
             email: booking.clientEmail,
             name: booking.clientName,
-            role: 'client'
+            role: 'client',
           },
           service: {
             id: booking.serviceId,
@@ -245,7 +265,7 @@ export class BookingService {
             duration: booking.serviceDuration,
             imageUrl: booking.serviceImageUrl,
             onSitePrice: booking.serviceOnSitePrice,
-            homeServicePrice: booking.serviceHomeServicePrice
+            homeServicePrice: booking.serviceHomeServicePrice,
           },
           business: {
             id: booking.businessId,
@@ -259,19 +279,21 @@ export class BookingService {
             location: booking.businessLocation,
             rating: booking.businessRating,
             reviewCount: booking.businessReviewCount,
-            profileImageUrl: booking.businessProfileImageUrl
+            profileImageUrl: booking.businessProfileImageUrl,
           },
-          staff: booking.staffId ? {
-            id: booking.staffId,
-            name: booking.staffName,
-            title: booking.staffTitle,
-            specialization: booking.staffSpecialization,
-            rating: booking.staffRating,
-            reviewCount: booking.staffReviewCount,
-            profileImageUrl: booking.staffProfileImageUrl
-          } : null
+          staff: booking.staffId
+            ? {
+                id: booking.staffId,
+                name: booking.staffName,
+                title: booking.staffTitle,
+                specialization: booking.staffSpecialization,
+                rating: booking.staffRating,
+                reviewCount: booking.staffReviewCount,
+                profileImageUrl: booking.staffProfileImageUrl,
+              }
+            : null,
         };
-      })
+      }),
     );
 
     return bookingsWithDetails;
@@ -292,7 +314,7 @@ export class BookingService {
        LEFT JOIN "Staff" st ON b."staffId" = st.id
        WHERE b."businessId" = $1
        ORDER BY b.date ASC`,
-      [businessId]
+      [businessId],
     );
 
     // Add related data
@@ -300,16 +322,16 @@ export class BookingService {
       bookings.map(async (booking) => {
         const businesses: any[] = await this.databaseService.query(
           'SELECT * FROM "Business" WHERE id = $1',
-          [booking.businessId]
+          [booking.businessId],
         );
-        
+
         return {
           ...booking,
           client: {
             id: booking.clientId,
             email: booking.clientEmail,
             name: booking.clientName,
-            role: 'client'
+            role: 'client',
           },
           service: {
             id: booking.serviceId,
@@ -320,15 +342,17 @@ export class BookingService {
             duration: booking.serviceDuration,
             imageUrl: booking.serviceImageUrl,
             onSitePrice: booking.serviceOnSitePrice,
-            homeServicePrice: booking.serviceHomeServicePrice
+            homeServicePrice: booking.serviceHomeServicePrice,
           },
           business: businesses.length > 0 ? businesses[0] : null,
-          staff: booking.staffId ? {
-            id: booking.staffId,
-            name: booking.staffName
-          } : null
+          staff: booking.staffId
+            ? {
+                id: booking.staffId,
+                name: booking.staffName,
+              }
+            : null,
         };
-      })
+      }),
     );
 
     return bookingsWithDetails;
@@ -349,7 +373,7 @@ export class BookingService {
        JOIN "Business" bus ON b."businessId" = bus.id
        WHERE b."staffId" = $1
        ORDER BY b.date ASC`,
-      [staffId]
+      [staffId],
     );
 
     // Add related data
@@ -357,16 +381,16 @@ export class BookingService {
       bookings.map(async (booking) => {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [booking.staffId]
+          [booking.staffId],
         );
-        
+
         return {
           ...booking,
           client: {
             id: booking.clientId,
             email: booking.clientEmail,
             name: booking.clientName,
-            role: 'client'
+            role: 'client',
           },
           service: {
             id: booking.serviceId,
@@ -377,15 +401,15 @@ export class BookingService {
             duration: booking.serviceDuration,
             imageUrl: booking.serviceImageUrl,
             onSitePrice: booking.serviceOnSitePrice,
-            homeServicePrice: booking.serviceHomeServicePrice
+            homeServicePrice: booking.serviceHomeServicePrice,
           },
           business: {
             id: booking.businessId,
-            name: booking.businessName
+            name: booking.businessName,
           },
-          staff: staff.length > 0 ? staff[0] : null
+          staff: staff.length > 0 ? staff[0] : null,
         };
-      })
+      }),
     );
 
     return bookingsWithDetails;
@@ -414,7 +438,7 @@ export class BookingService {
        JOIN "Business" bus ON b."businessId" = bus.id
        LEFT JOIN "Staff" st ON b."staffId" = st.id
        WHERE b.id = $1`,
-      [id]
+      [id],
     );
 
     if (bookings.length === 0) {
@@ -422,7 +446,7 @@ export class BookingService {
     }
 
     const booking = bookings[0];
-    
+
     // Check if user has permission to view this booking
     if (booking.clientId !== userId && booking.businessId !== userId) {
       // Check if user is the staff member
@@ -430,28 +454,28 @@ export class BookingService {
         throw new BadRequestException('Unauthorized to view this booking');
       }
     }
-    
+
     // Get related data
     const clients: any[] = await this.databaseService.query(
       'SELECT * FROM "User" WHERE id = $1',
-      [booking.clientId]
+      [booking.clientId],
     );
-    
+
     const services: any[] = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE id = $1',
-      [booking.serviceId]
+      [booking.serviceId],
     );
-    
+
     const businesses: any[] = await this.databaseService.query(
       'SELECT * FROM "Business" WHERE id = $1',
-      [booking.businessId]
+      [booking.businessId],
     );
-    
+
     let staffData = null;
     if (booking.staffId) {
       const staff: any[] = await this.databaseService.query(
         'SELECT * FROM "Staff" WHERE id = $1',
-        [booking.staffId]
+        [booking.staffId],
       );
       staffData = staff.length > 0 ? staff[0] : null;
     }
@@ -461,7 +485,7 @@ export class BookingService {
       client: clients.length > 0 ? clients[0] : null,
       service: services.length > 0 ? services[0] : null,
       business: businesses.length > 0 ? businesses[0] : null,
-      staff: staffData
+      staff: staffData,
     };
   }
 
@@ -472,7 +496,7 @@ export class BookingService {
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
        WHERE b.id = $1`,
-      [id]
+      [id],
     );
 
     if (bookings.length === 0) {
@@ -480,27 +504,31 @@ export class BookingService {
     }
 
     const booking = bookings[0];
-    
+
     // Check if user has permission to update the booking
     // Business owner can update all fields
     // Client can only update recurring appointment settings
     const isBusinessOwner = booking.businessOwnerId === userId;
     const isClient = booking.clientId === userId;
     const isAdmin = userId === 'admin';
-    
+
     // Determine if only recurring appointment fields are being updated
-    const hasRecurringFieldsOnly = 
-      (updateBookingDto.isRecurring !== undefined || 
-       updateBookingDto.recurrenceInterval !== undefined || 
-       updateBookingDto.recurrenceEndDate !== undefined || 
-       updateBookingDto.recurrencePattern !== undefined) &&
-      !updateBookingDto.date && 
-      !updateBookingDto.status && 
-      !updateBookingDto.notes && 
+    const hasRecurringFieldsOnly =
+      (updateBookingDto.isRecurring !== undefined ||
+        updateBookingDto.recurrenceInterval !== undefined ||
+        updateBookingDto.recurrenceEndDate !== undefined ||
+        updateBookingDto.recurrencePattern !== undefined) &&
+      !updateBookingDto.date &&
+      !updateBookingDto.status &&
+      !updateBookingDto.notes &&
       !updateBookingDto.staffId;
-    
+
     // Allow admin, business owner, or client (only recurring fields)
-    if (!isAdmin && !isBusinessOwner && (!isClient || !hasRecurringFieldsOnly)) {
+    if (
+      !isAdmin &&
+      !isBusinessOwner &&
+      (!isClient || !hasRecurringFieldsOnly)
+    ) {
       throw new BadRequestException('Unauthorized to update this booking');
     }
 
@@ -508,7 +536,7 @@ export class BookingService {
     if (updateBookingDto.staffId) {
       const staff: any[] = await this.databaseService.query(
         'SELECT * FROM "Staff" WHERE id = $1',
-        [updateBookingDto.staffId]
+        [updateBookingDto.staffId],
       );
 
       if (staff.length === 0 || staff[0].businessId !== booking.businessId) {
@@ -521,84 +549,87 @@ export class BookingService {
       const fields: string[] = [];
       const values: any[] = [];
       let index = 1;
-      
+
       if (updateBookingDto.date !== undefined) {
         fields.push(`date = $${index++}`);
         values.push(new Date(updateBookingDto.date));
       }
-      
+
       if (updateBookingDto.status !== undefined) {
         fields.push(`status = $${index++}`);
         values.push(updateBookingDto.status);
       }
-      
+
       if (updateBookingDto.notes !== undefined) {
         fields.push(`notes = $${index++}`);
         values.push(updateBookingDto.notes);
       }
-      
+
       if (updateBookingDto.staffId !== undefined) {
         fields.push(`"staffId" = $${index++}`);
         values.push(updateBookingDto.staffId);
       }
-      
+
       if (updateBookingDto.isRecurring !== undefined) {
         fields.push(`"isRecurring" = $${index++}`);
         values.push(updateBookingDto.isRecurring);
       }
-      
+
       if (updateBookingDto.recurrenceInterval !== undefined) {
         fields.push(`"recurrenceInterval" = $${index++}`);
         values.push(updateBookingDto.recurrenceInterval);
       }
-      
+
       if (updateBookingDto.recurrenceEndDate !== undefined) {
         fields.push(`"recurrenceEndDate" = $${index++}`);
         values.push(updateBookingDto.recurrenceEndDate);
       }
-      
+
       if (updateBookingDto.recurrencePattern !== undefined) {
         fields.push(`"recurrencePattern" = $${index++}`);
         values.push(updateBookingDto.recurrencePattern);
       }
-      
+
       if (fields.length === 0) {
         // If no fields to update, just fetch the booking
         return await this.findOne(id, userId);
       }
-      
+
       values.push(id); // Add id for WHERE clause
-      
+
       const query = `UPDATE "Booking" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING *`;
-      const updatedBookings: any[] = await this.databaseService.query(query, values);
+      const updatedBookings: any[] = await this.databaseService.query(
+        query,
+        values,
+      );
 
       if (updatedBookings.length === 0) {
         throw new NotFoundException(`Booking with ID ${id} not found`);
       }
 
       const updatedBooking = updatedBookings[0];
-      
+
       // Get related data
       const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [updatedBooking.clientId]
+        [updatedBooking.clientId],
       );
-      
+
       const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
-        [updatedBooking.serviceId]
+        [updatedBooking.serviceId],
       );
-      
+
       const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [updatedBooking.businessId]
+        [updatedBooking.businessId],
       );
-      
+
       let staffData = null;
       if (updatedBooking.staffId) {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [updatedBooking.staffId]
+          [updatedBooking.staffId],
         );
         staffData = staff.length > 0 ? staff[0] : null;
       }
@@ -608,11 +639,14 @@ export class BookingService {
         client: clients.length > 0 ? clients[0] : null,
         service: services.length > 0 ? services[0] : null,
         business: businesses.length > 0 ? businesses[0] : null,
-        staff: staffData
+        staff: staffData,
       };
     } catch (error) {
       // Re-throw the original error if it's already an instance of our expected exceptions
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
       // For unexpected errors, log them and throw a more generic error
@@ -638,7 +672,7 @@ export class BookingService {
        JOIN "Service" s ON b."serviceId" = s.id
        LEFT JOIN "Staff" st ON b."staffId" = st.id
        WHERE b.id = $1`,
-      [id]
+      [id],
     );
 
     if (bookings.length === 0) {
@@ -646,22 +680,24 @@ export class BookingService {
     }
 
     const booking = bookings[0];
-    
+
     // Check if user has permission to update status
     const isBusinessOwner = booking.businessOwnerId === userId;
     const isClient = booking.clientId === userId;
     const isStaff = booking.staffId === userId;
 
     const isAdmin = userId === 'admin';
-    
+
     if (!isAdmin && !isBusinessOwner && !isClient && !isStaff) {
-      throw new BadRequestException('Unauthorized to update this booking status');
+      throw new BadRequestException(
+        'Unauthorized to update this booking status',
+      );
     }
 
     try {
       const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
-        [status, id]
+        [status, id],
       );
 
       if (updatedBookings.length === 0) {
@@ -669,28 +705,28 @@ export class BookingService {
       }
 
       const updatedBooking = updatedBookings[0];
-      
+
       // Get related data
       const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [updatedBooking.clientId]
+        [updatedBooking.clientId],
       );
-      
+
       const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
-        [updatedBooking.serviceId]
+        [updatedBooking.serviceId],
       );
-      
+
       const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [updatedBooking.businessId]
+        [updatedBooking.businessId],
       );
-      
+
       let staffData = null;
       if (updatedBooking.staffId) {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [updatedBooking.staffId]
+          [updatedBooking.staffId],
         );
         staffData = staff.length > 0 ? staff[0] : null;
       }
@@ -700,16 +736,21 @@ export class BookingService {
         client: clients.length > 0 ? clients[0] : null,
         service: services.length > 0 ? services[0] : null,
         business: businesses.length > 0 ? businesses[0] : null,
-        staff: staffData
+        staff: staffData,
       };
     } catch (error) {
       // Re-throw the original error if it's already an instance of our expected exceptions
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
       // For unexpected errors, log them and throw a more generic error
       console.error('Unexpected error in updateStatus:', error);
-      throw new Error('Failed to update booking status due to an unexpected error');
+      throw new Error(
+        'Failed to update booking status due to an unexpected error',
+      );
     }
   }
 
@@ -720,7 +761,7 @@ export class BookingService {
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
        WHERE b.id = $1`,
-      [id]
+      [id],
     );
 
     if (bookings.length === 0) {
@@ -728,7 +769,7 @@ export class BookingService {
     }
 
     const booking = bookings[0];
-    
+
     // Only business owner can delete the booking
     if (userId !== 'admin' && booking.businessOwnerId !== userId) {
       throw new BadRequestException('Unauthorized to delete this booking');
@@ -737,7 +778,7 @@ export class BookingService {
     try {
       const deletedBookings: any[] = await this.databaseService.query(
         'DELETE FROM "Booking" WHERE id = $1 RETURNING *',
-        [id]
+        [id],
       );
 
       if (deletedBookings.length === 0) {
@@ -747,7 +788,10 @@ export class BookingService {
       return deletedBookings[0];
     } catch (error) {
       // Re-throw the original error if it's already an instance of our expected exceptions
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
       // For unexpected errors, log them and throw a more generic error
@@ -771,7 +815,7 @@ export class BookingService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          WHERE b.id = $1`,
-        [id]
+        [id],
       );
 
       if (bookings.length === 0) {
@@ -779,7 +823,7 @@ export class BookingService {
       }
 
       const booking = bookings[0];
-      
+
       // Only client can cancel their own booking
       if (userId !== 'admin' && booking.clientId !== userId) {
         throw new BadRequestException('Unauthorized to cancel this booking');
@@ -795,37 +839,51 @@ export class BookingService {
       const currentDate = new Date();
       const timeDiff = bookingDate.getTime() - currentDate.getTime();
       const hoursDiff = timeDiff / (1000 * 60 * 60);
-      
+
       if (hoursDiff < 24) {
-        throw new BadRequestException('Bookings cannot be cancelled within 24 hours of the appointment');
+        throw new BadRequestException(
+          'Bookings cannot be cancelled within 24 hours of the appointment',
+        );
       }
 
       // Calculate refund amount (90% of service price, 10% commission retained)
       let servicePrice = booking.servicePrice;
-      if (booking.notes && booking.notes.includes('home service') && booking.serviceHomeServicePrice) {
+      if (
+        booking.notes &&
+        booking.notes.includes('home service') &&
+        booking.serviceHomeServicePrice
+      ) {
         servicePrice = booking.serviceHomeServicePrice;
-      } else if (booking.notes && booking.notes.includes('on-site service') && booking.serviceOnSitePrice) {
+      } else if (
+        booking.notes &&
+        booking.notes.includes('on-site service') &&
+        booking.serviceOnSitePrice
+      ) {
         servicePrice = booking.serviceOnSitePrice;
-      } else if (booking.notes && booking.notes.includes('home') && booking.serviceHomeServicePrice) {
+      } else if (
+        booking.notes &&
+        booking.notes.includes('home') &&
+        booking.serviceHomeServicePrice
+      ) {
         // Handle the case where note just says "Location preference: home"
         servicePrice = booking.serviceHomeServicePrice;
       }
-      
+
       const refundAmount = servicePrice * 0.9; // 90% refund
       const commission = servicePrice * 0.1; // 10% commission
-      
+
       // Update business balance (deduct the full service price)
       await this.databaseService.query(
         'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
-        [servicePrice, booking.businessId]
+        [servicePrice, booking.businessId],
       );
-      
+
       // Update client balance (add 90% refund)
       // First check if the balance column exists in the User table
       try {
         await this.databaseService.query(
           'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
-          [refundAmount, booking.clientId]
+          [refundAmount, booking.clientId],
         );
       } catch (balanceError) {
         // Log more detailed error information
@@ -834,12 +892,17 @@ export class BookingService {
           code: balanceError.code,
           detail: balanceError.detail,
           hint: balanceError.hint,
-          position: balanceError.position
+          position: balanceError.position,
         });
-        
+
         // Check if it's specifically a "column does not exist" error
-        if (balanceError.message && balanceError.message.includes('column "balance" does not exist')) {
-          console.warn('User balance column does not exist, skipping balance update');
+        if (
+          balanceError.message &&
+          balanceError.message.includes('column "balance" does not exist')
+        ) {
+          console.warn(
+            'User balance column does not exist, skipping balance update',
+          );
           // You might want to implement an alternative way to track refunds here
         } else {
           // Re-throw the error if it's not related to the missing column
@@ -850,7 +913,7 @@ export class BookingService {
       // Update booking status to cancelled
       const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET "status" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
-        ['cancelled', id]
+        ['cancelled', id],
       );
 
       if (updatedBookings.length === 0) {
@@ -858,28 +921,28 @@ export class BookingService {
       }
 
       const updatedBooking = updatedBookings[0];
-      
+
       // Get related data for response
       const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [updatedBooking.clientId]
+        [updatedBooking.clientId],
       );
-      
+
       const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
-        [updatedBooking.serviceId]
+        [updatedBooking.serviceId],
       );
-      
+
       const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [updatedBooking.businessId]
+        [updatedBooking.businessId],
       );
-      
+
       let staffData = null;
       if (updatedBooking.staffId) {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [updatedBooking.staffId]
+          [updatedBooking.staffId],
         );
         staffData = staff.length > 0 ? staff[0] : null;
       }
@@ -889,51 +952,67 @@ export class BookingService {
         client: clients.length > 0 ? clients[0] : null,
         service: services.length > 0 ? services[0] : null,
         business: businesses.length > 0 ? businesses[0] : null,
-        staff: staffData
+        staff: staffData,
       };
 
       // Send cancellation notifications
-      await this.sendCancellationNotification(result, booking, refundAmount, commission);
+      await this.sendCancellationNotification(
+        result,
+        booking,
+        refundAmount,
+        commission,
+      );
 
       return result;
     } catch (error) {
       // Log the actual error for debugging
       console.error('Error in cancelBooking:', error);
-      
+
       // Re-throw the original error if it's already an instance of our expected exceptions
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
-      
+
       // For unexpected errors, log them and throw a more generic error
       console.error('Unexpected error in cancelBooking:', error);
       throw new Error('Failed to cancel booking due to an unexpected error');
     }
   }
 
-  private async sendCancellationNotification(booking: any, originalBooking: any, refundAmount: number, commission: number) {
+  private async sendCancellationNotification(
+    booking: any,
+    originalBooking: any,
+    refundAmount: number,
+    commission: number,
+  ) {
     try {
       // Get business owner details
       const owners: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [originalBooking.businessOwnerId]
+        [originalBooking.businessOwnerId],
       );
 
       if (owners.length > 0) {
         const owner = owners[0];
-        
+
         // Send email notification to business owner
         const bookingDate = new Date(booking.date);
         const formattedDate = bookingDate.toLocaleDateString();
-        const formattedTime = bookingDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        
+        const formattedTime = bookingDate.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
         const bookingDetails = {
           serviceName: originalBooking.serviceName,
           date: formattedDate,
           time: formattedTime,
           clientName: originalBooking.clientName,
           refundAmount: refundAmount.toFixed(2),
-          commission: commission.toFixed(2)
+          commission: commission.toFixed(2),
         };
 
         await this.emailService.sendEmail(
@@ -956,7 +1035,7 @@ export class BookingService {
             <br>
             <p>Best regards,<br>The Beautcia Team</p>
           </div>
-          `
+          `,
         );
 
         // Send push notification to business owner if they have a push token
@@ -964,13 +1043,13 @@ export class BookingService {
           await this.sendPushNotification(
             owner.pushToken,
             'Booking Cancelled',
-            `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}`
+            `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}`,
           );
         }
 
         // Send in-app message notification to business owner
         const messageContent = `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}. Refund amount: ₦${bookingDetails.refundAmount}, Commission retained: ₦${bookingDetails.commission}`;
-        
+
         // Generate UUID for message ID
         let messageId: string;
         try {
@@ -979,25 +1058,41 @@ export class BookingService {
         } catch (uuidError) {
           // Fallback to timestamp-based ID if uuid import fails
           messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-          console.warn('Failed to import uuid, using fallback ID generation:', uuidError);
+          console.warn(
+            'Failed to import uuid, using fallback ID generation:',
+            uuidError,
+          );
         }
-        
+
         await this.databaseService.query(
           `INSERT INTO "Message" (id, content, "senderId", "receiverId", "timestamp", "isRead") 
            VALUES ($1, $2, $3, $4, NOW(), $5) 
            RETURNING *`,
-          [messageId, messageContent, originalBooking.clientId, owner.id, false]
+          [
+            messageId,
+            messageContent,
+            originalBooking.clientId,
+            owner.id,
+            false,
+          ],
         );
       }
     } catch (error) {
-      console.error('Failed to send cancellation notification to business owner:', error);
+      console.error(
+        'Failed to send cancellation notification to business owner:',
+        error,
+      );
     }
   }
 
   /**
    * Send push notification using Expo
    */
-  private async sendPushNotification(pushToken: string, title: string, body: string) {
+  private async sendPushNotification(
+    pushToken: string,
+    title: string,
+    body: string,
+  ) {
     try {
       const response = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
@@ -1022,27 +1117,34 @@ export class BookingService {
     }
   }
 
-  private async sendBookingNotificationToBusinessOwner(booking: any, business: any, client: any) {
+  private async sendBookingNotificationToBusinessOwner(
+    booking: any,
+    business: any,
+    client: any,
+  ) {
     try {
       // Get business owner details
       const owners: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [business.ownerId]
+        [business.ownerId],
       );
 
       if (owners.length > 0) {
         const owner = owners[0];
-        
+
         // Send email notification to business owner
         const bookingDate = new Date(booking.date);
         const formattedDate = bookingDate.toLocaleDateString();
-        const formattedTime = bookingDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        
+        const formattedTime = bookingDate.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
         const bookingDetails = {
           serviceName: booking.service?.name || 'Service',
           date: formattedDate,
           time: formattedTime,
-          clientName: client?.name || 'Client'
+          clientName: client?.name || 'Client',
         };
 
         await this.emailService.sendEmail(
@@ -1063,7 +1165,7 @@ export class BookingService {
             <br>
             <p>Best regards,<br>The Beautcia Team</p>
           </div>
-          `
+          `,
         );
       }
     } catch (error) {
@@ -1085,7 +1187,7 @@ export class BookingService {
        JOIN "User" u ON b."clientId" = u.id
        JOIN "Service" s ON b."serviceId" = s.id
        WHERE b.id = $1`,
-      [id]
+      [id],
     );
 
     if (bookings.length === 0) {
@@ -1093,47 +1195,65 @@ export class BookingService {
     }
 
     const booking = bookings[0];
-    
+
     // Only business owner can mark booking as completed
     if (userId !== 'admin' && booking.businessOwnerId !== userId) {
-      throw new BadRequestException('Unauthorized to mark this booking as completed');
+      throw new BadRequestException(
+        'Unauthorized to mark this booking as completed',
+      );
     }
 
     // Check if booking can be marked as completed (must be confirmed status)
     if (booking.status !== 'confirmed') {
-      throw new BadRequestException('Booking must be confirmed before marking as completed');
+      throw new BadRequestException(
+        'Booking must be confirmed before marking as completed',
+      );
     }
 
     // Check if payment has already been processed
     if (booking.paymentStatus === 'paid_to_business') {
-      throw new BadRequestException('Payment has already been processed for this booking');
+      throw new BadRequestException(
+        'Payment has already been processed for this booking',
+      );
     }
 
     try {
       // Calculate payment amount (90% to business, 10% commission retained by platform)
       let servicePrice = booking.servicePrice;
-      if (booking.notes && booking.notes.includes('home service') && booking.serviceHomeServicePrice) {
+      if (
+        booking.notes &&
+        booking.notes.includes('home service') &&
+        booking.serviceHomeServicePrice
+      ) {
         servicePrice = booking.serviceHomeServicePrice;
-      } else if (booking.notes && booking.notes.includes('on-site service') && booking.serviceOnSitePrice) {
+      } else if (
+        booking.notes &&
+        booking.notes.includes('on-site service') &&
+        booking.serviceOnSitePrice
+      ) {
         servicePrice = booking.serviceOnSitePrice;
-      } else if (booking.notes && booking.notes.includes('home') && booking.serviceHomeServicePrice) {
+      } else if (
+        booking.notes &&
+        booking.notes.includes('home') &&
+        booking.serviceHomeServicePrice
+      ) {
         // Handle the case where note just says "Location preference: home"
         servicePrice = booking.serviceHomeServicePrice;
       }
 
       const businessPayment = servicePrice * 0.9; // 90% to business
       const commission = servicePrice * 0.1; // 10% commission
-      
+
       // Update business balance (add 90% of service price)
       await this.databaseService.query(
         'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-        [businessPayment, booking.businessId]
+        [businessPayment, booking.businessId],
       );
 
       // Update booking status to completed and payment status to paid_to_business
       const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET status = $1, "paymentStatus" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-        ['completed', 'paid_to_business', id]
+        ['completed', 'paid_to_business', id],
       );
 
       if (updatedBookings.length === 0) {
@@ -1141,28 +1261,28 @@ export class BookingService {
       }
 
       const updatedBooking = updatedBookings[0];
-      
+
       // Get related data for response
       const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [updatedBooking.clientId]
+        [updatedBooking.clientId],
       );
-      
+
       const services: any[] = await this.databaseService.query(
         'SELECT * FROM "Service" WHERE id = $1',
-        [updatedBooking.serviceId]
+        [updatedBooking.serviceId],
       );
-      
+
       const businesses: any[] = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
-        [updatedBooking.businessId]
+        [updatedBooking.businessId],
       );
-      
+
       let staffData = null;
       if (updatedBooking.staffId) {
         const staff: any[] = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE id = $1',
-          [updatedBooking.staffId]
+          [updatedBooking.staffId],
         );
         staffData = staff.length > 0 ? staff[0] : null;
       }
@@ -1172,47 +1292,65 @@ export class BookingService {
         client: clients.length > 0 ? clients[0] : null,
         service: services.length > 0 ? services[0] : null,
         business: businesses.length > 0 ? businesses[0] : null,
-        staff: staffData
+        staff: staffData,
       };
 
       // Send completion notification to client
-      await this.sendCompletionNotification(result, booking, businessPayment, commission);
+      await this.sendCompletionNotification(
+        result,
+        booking,
+        businessPayment,
+        commission,
+      );
 
       return result;
     } catch (error) {
       // Re-throw the original error if it's already an instance of our expected exceptions
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
       // For unexpected errors, log them and throw a more generic error
       console.error('Unexpected error in markAsCompleted:', error);
-      throw new Error('Failed to mark booking as completed due to an unexpected error');
+      throw new Error(
+        'Failed to mark booking as completed due to an unexpected error',
+      );
     }
   }
 
-  private async sendCompletionNotification(booking: any, originalBooking: any, businessPayment: number, commission: number) {
+  private async sendCompletionNotification(
+    booking: any,
+    originalBooking: any,
+    businessPayment: number,
+    commission: number,
+  ) {
     try {
       // Get client details
       const clients: any[] = await this.databaseService.query(
         'SELECT * FROM "User" WHERE id = $1',
-        [originalBooking.clientId]
+        [originalBooking.clientId],
       );
 
       if (clients.length > 0) {
         const client = clients[0];
-        
+
         // Send email notification to client
         const bookingDate = new Date(booking.date);
         const formattedDate = bookingDate.toLocaleDateString();
-        const formattedTime = bookingDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        
+        const formattedTime = bookingDate.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
         const bookingDetails = {
           serviceName: originalBooking.serviceName,
           date: formattedDate,
           time: formattedTime,
           businessName: originalBooking.businessName,
           businessPayment: businessPayment.toFixed(2),
-          commission: commission.toFixed(2)
+          commission: commission.toFixed(2),
         };
 
         await this.emailService.sendEmail(
@@ -1234,7 +1372,7 @@ export class BookingService {
             <br>
             <p>Best regards,<br>The Beautcia Team</p>
           </div>
-          `
+          `,
         );
 
         // Send push notification to client if they have a push token
@@ -1242,7 +1380,7 @@ export class BookingService {
           await this.sendPushNotification(
             client.pushToken,
             'Service Completed',
-            `Your service for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been completed`
+            `Your service for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been completed`,
           );
         }
       }
@@ -1250,5 +1388,4 @@ export class BookingService {
       console.error('Failed to send completion notification to client:', error);
     }
   }
-
 }

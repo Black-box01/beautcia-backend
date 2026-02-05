@@ -1,4 +1,11 @@
-import { IsOptional, IsString, IsEmail, MinLength, IsBoolean, IsEnum } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsEmail,
+  MinLength,
+  IsBoolean,
+  IsEnum,
+} from 'class-validator';
 
 export class UpdateColumnDto {
   @IsOptional()

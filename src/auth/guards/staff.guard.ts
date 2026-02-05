@@ -1,4 +1,9 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 
 @Injectable()
@@ -12,7 +17,9 @@ export class StaffGuard implements CanActivate {
 
     // Check if user is a staff member
     if (user.role !== 'staff') {
-      throw new ForbiddenException('Only staff members can perform this action');
+      throw new ForbiddenException(
+        'Only staff members can perform this action',
+      );
     }
 
     // Check if user is the staff member they're trying to access
@@ -23,11 +30,13 @@ export class StaffGuard implements CanActivate {
 
     const staff = await this.databaseService.query(
       'SELECT * FROM "Staff" WHERE id = $1',
-      [staffId]
+      [staffId],
     );
 
     if (staff.length === 0 || staff[0].userId !== user.userId) {
-      throw new ForbiddenException('You are not authorized to access this staff member');
+      throw new ForbiddenException(
+        'You are not authorized to access this staff member',
+      );
     }
 
     return true;

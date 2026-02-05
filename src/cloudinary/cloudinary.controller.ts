@@ -30,18 +30,30 @@ export class CloudinaryController {
   ) {
     // Upload image to Cloudinary
     const uploadResult = await this.cloudinaryService.uploadImage(file);
-    
+
     // If type and id are provided, associate the image with the entity
     if (type && id) {
       switch (type) {
         case 'business':
-          await this.imagesService.associateBusinessImage(id, req.user.userId, uploadResult.url);
+          await this.imagesService.associateBusinessImage(
+            id,
+            req.user.userId,
+            uploadResult.url,
+          );
           break;
         case 'service':
-          await this.imagesService.associateServiceImage(id, req.user.userId, uploadResult.url);
+          await this.imagesService.associateServiceImage(
+            id,
+            req.user.userId,
+            uploadResult.url,
+          );
           break;
         case 'staff':
-          await this.imagesService.associateStaffImage(id, req.user.userId, uploadResult.url);
+          await this.imagesService.associateStaffImage(
+            id,
+            req.user.userId,
+            uploadResult.url,
+          );
           break;
       }
     }

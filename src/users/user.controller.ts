@@ -39,7 +39,7 @@ export class UserController {
     const users = await this.databaseService.query(
       `SELECT id, email, name, role, balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt"
        FROM "User"
-       ORDER BY "createdAt" DESC`
+       ORDER BY "createdAt" DESC`,
     );
     return users;
   }
@@ -53,7 +53,10 @@ export class UserController {
   @Put('profile')
   @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
-  async updateProfile(@Request() req, @Body() updateProfileDto: UpdateProfileDto) {
+  async updateProfile(
+    @Request() req,
+    @Body() updateProfileDto: UpdateProfileDto,
+  ) {
     return this.userService.updateProfile(req.user.userId, updateProfileDto);
   }
 
@@ -67,19 +70,31 @@ export class UserController {
   @Post('business')
   @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
-  async createBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
-    return this.userService.createBusinessProfile(req.user.userId, updateBusinessProfileDto);
+  async createBusinessProfile(
+    @Request() req,
+    @Body() updateBusinessProfileDto: UpdateBusinessProfileDto,
+  ) {
+    return this.userService.createBusinessProfile(
+      req.user.userId,
+      updateBusinessProfileDto,
+    );
   }
 
   @Put('business')
   @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
-  async updateBusinessProfile(@Request() req, @Body() updateBusinessProfileDto: UpdateBusinessProfileDto) {
+  async updateBusinessProfile(
+    @Request() req,
+    @Body() updateBusinessProfileDto: UpdateBusinessProfileDto,
+  ) {
     console.log('Received update business profile request');
     console.log('User ID from request:', req.user.userId);
     console.log('Update data from request body:', updateBusinessProfileDto);
-    
-    return this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
+
+    return this.userService.updateBusinessProfile(
+      req.user.userId,
+      updateBusinessProfileDto,
+    );
   }
 
   // Admin endpoint - update any user by ID (must come after specific routes)
@@ -91,7 +106,7 @@ export class UserController {
       const fields: string[] = [];
       const values: any[] = [];
       let index = 1;
-      
+
       if (updateData.name !== undefined) {
         fields.push(`name = $${index++}`);
         values.push(updateData.name);
@@ -101,25 +116,25 @@ export class UserController {
         fields.push(`email = $${index++}`);
         values.push(updateData.email);
       }
-      
+
       if (updateData.role !== undefined) {
         fields.push(`role = $${index++}`);
         values.push(updateData.role);
       }
-      
-      if (updateData.phoneNumber !== undefined) {
-        fields.push(`"phoneNumber" = $${index++}`);
-        values.push(updateData.phoneNumber);
-      }
-      
+
+      // phoneNumber column does not exist on User table
+
       if (updateData.balance !== undefined) {
         fields.push(`balance = $${index++}`);
         values.push(parseFloat(updateData.balance));
       }
-      
+
       if (updateData.isEmailVerified !== undefined) {
         fields.push(`"isEmailVerified" = $${index++}`);
-        values.push(updateData.isEmailVerified === true || updateData.isEmailVerified === 'true');
+        values.push(
+          updateData.isEmailVerified === true ||
+            updateData.isEmailVerified === 'true',
+        );
       }
 
       if (updateData.profileImageUrl !== undefined) {
@@ -131,14 +146,14 @@ export class UserController {
         fields.push(`"pushToken" = $${index++}`);
         values.push(updateData.pushToken);
       }
-      
+
       if (fields.length === 0) {
         throw new HttpException('No fields to update', HttpStatus.BAD_REQUEST);
       }
-      
+
       values.push(userId); // Add userId for WHERE clause
-      
-      const query = `UPDATE "User" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING id, email, name, role, "phoneNumber", balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt"`;
+
+      const query = `UPDATE "User" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${index} RETURNING id, email, name, role, balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt"`;
       console.log('Update query:', query, values);
       const updatedUsers = await this.databaseService.query(query, values);
 
@@ -165,7 +180,7 @@ export class UserController {
       // Check if user exists
       const users = await this.databaseService.query(
         'SELECT id FROM "User" WHERE id = $1',
-        [userId]
+        [userId],
       );
 
       if (users.length === 0) {
@@ -173,10 +188,9 @@ export class UserController {
       }
 
       // Delete the user
-      await this.databaseService.query(
-        'DELETE FROM "User" WHERE id = $1',
-        [userId]
-      );
+      await this.databaseService.query('DELETE FROM "User" WHERE id = $1', [
+        userId,
+      ]);
 
       console.log('User deleted successfully:', userId);
       return { message: 'User deleted successfully' };
@@ -199,13 +213,16 @@ export class UserController {
     try {
       // Upload image to Cloudinary
       const uploadResult = await this.cloudinaryService.uploadImage(file);
-      
+
       // Update user profile with image URL
       const updateProfileDto = new UpdateProfileDto();
       updateProfileDto.profileImageUrl = uploadResult.url;
-      
-      const updatedUser = await this.userService.updateProfile(req.user.userId, updateProfileDto);
-      
+
+      const updatedUser = await this.userService.updateProfile(
+        req.user.userId,
+        updateProfileDto,
+      );
+
       return {
         message: 'Profile image uploaded successfully',
         profileImageUrl: uploadResult.url,
@@ -228,39 +245,50 @@ export class UserController {
 
     try {
       console.log('Starting business image upload for user:', req.user.userId);
-      
+
       // Upload image to Cloudinary
       const uploadResult = await this.cloudinaryService.uploadImage(file);
       console.log('Cloudinary upload result:', uploadResult.url);
-      
+
       // Check if user already has a business by querying the database directly
       const existingBusinesses = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE "ownerId" = $1',
-        [req.user.userId]
+        [req.user.userId],
       );
-      
+
       console.log('Existing businesses found:', existingBusinesses.length);
-      
+
       // If user doesn't have a business yet, create a minimal business profile first
       if (existingBusinesses.length === 0) {
-        console.log('No existing business found, creating new business profile');
+        console.log(
+          'No existing business found, creating new business profile',
+        );
         // Create a minimal business profile with a default name
         const minimalBusinessData = new UpdateBusinessProfileDto();
         minimalBusinessData.businessName = 'New Business'; // Default name that will be updated later
-        
-        await this.userService.createBusinessProfile(req.user.userId, minimalBusinessData);
+
+        await this.userService.createBusinessProfile(
+          req.user.userId,
+          minimalBusinessData,
+        );
       }
-      
+
       // Update business profile with image URL
       const updateBusinessProfileDto = new UpdateBusinessProfileDto();
       updateBusinessProfileDto.profileImageUrl = uploadResult.url;
-      
-      console.log('Updating business profile with image URL:', uploadResult.url);
-      
-      const updatedBusiness = await this.userService.updateBusinessProfile(req.user.userId, updateBusinessProfileDto);
-      
+
+      console.log(
+        'Updating business profile with image URL:',
+        uploadResult.url,
+      );
+
+      const updatedBusiness = await this.userService.updateBusinessProfile(
+        req.user.userId,
+        updateBusinessProfileDto,
+      );
+
       console.log('Updated business result:', updatedBusiness);
-      
+
       return {
         message: 'Business image uploaded successfully',
         profileImageUrl: uploadResult.url,
@@ -277,15 +305,12 @@ export class UserController {
 
   // New endpoint for handling push tokens
   @Post(':userId/push-token')
-  async savePushToken(
-    @Request() req,
-    @Body('pushToken') pushToken: string
-  ) {
+  async savePushToken(@Request() req, @Body('pushToken') pushToken: string) {
     // Validate that the user ID in the request matches the authenticated user
     if (req.user.userId !== req.params.userId) {
       throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
     }
-    
+
     return this.userService.savePushToken(req.user.userId, pushToken);
   }
 
@@ -310,37 +335,37 @@ export class UserController {
     if (req.user.userId !== userId) {
       throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
     }
-    
+
     return this.userService.getUserPreferences(userId);
   }
 
   // Create or update user preferences
   @Put(':userId/preferences')
   async updateUserPreferences(
-    @Request() req, 
-    @Param('userId') userId: string, 
-    @Body() preferencesData: any
+    @Request() req,
+    @Param('userId') userId: string,
+    @Body() preferencesData: any,
   ) {
     // Validate that the user ID in the request matches the authenticated user
     if (req.user.userId !== userId) {
       throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
     }
-    
+
     return this.userService.updateUserPreferences(userId, preferencesData);
   }
 
   // Create user preferences (alternative endpoint)
   @Post(':userId/preferences')
   async createUserPreferences(
-    @Request() req, 
-    @Param('userId') userId: string, 
-    @Body() preferencesData: any
+    @Request() req,
+    @Param('userId') userId: string,
+    @Body() preferencesData: any,
   ) {
     // Validate that the user ID in the request matches the authenticated user
     if (req.user.userId !== userId) {
       throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
     }
-    
+
     return this.userService.updateUserPreferences(userId, preferencesData);
   }
 }

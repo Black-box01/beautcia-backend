@@ -18,7 +18,7 @@ import { BusinessOwnerGuard } from '../auth/guards/business-owner.guard';
 // @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
 export class WithdrawalController {
   private readonly logger = new Logger(WithdrawalController.name);
-  
+
   constructor(private readonly withdrawalService: WithdrawalService) {}
 
   @Get()
@@ -31,7 +31,8 @@ export class WithdrawalController {
   @UseGuards(BusinessOwnerGuard)
   async createWithdrawal(
     @Param('businessId') businessId: string,
-    @Body() withdrawalData: {
+    @Body()
+    withdrawalData: {
       amount: number;
       accountName: string;
       accountNumber: string;
@@ -42,7 +43,7 @@ export class WithdrawalController {
     this.logger.log(`Creating withdrawal request for business ${businessId}`);
     this.logger.log(`User data: ${JSON.stringify(req.user)}`);
     this.logger.log(`Withdrawal data: ${JSON.stringify(withdrawalData)}`);
-    
+
     this.logger.log(`Authorized withdrawal request for business ${businessId}`);
     return this.withdrawalService.createWithdrawal(businessId, withdrawalData);
   }
@@ -54,8 +55,10 @@ export class WithdrawalController {
     @Request() req,
   ) {
     this.logger.log(`Getting withdrawals for business ${businessId}`);
-    
-    this.logger.log(`Authorized access to withdrawals for business ${businessId}`);
+
+    this.logger.log(
+      `Authorized access to withdrawals for business ${businessId}`,
+    );
     return this.withdrawalService.getBusinessWithdrawals(businessId);
   }
 
@@ -65,14 +68,14 @@ export class WithdrawalController {
     @Request() req,
   ) {
     this.logger.log(`Approving withdrawal ${withdrawalId}`);
-    
+
     // This endpoint should only be accessible by admins
     // Add admin validation here based on your auth implementation
     /* if (!req.user.isAdmin) {
       this.logger.warn(`Non-admin user attempted to approve withdrawal. User: ${JSON.stringify(req.user)}`);
       throw new UnauthorizedException('Only administrators can approve withdrawals');
     } */
-    
+
     this.logger.log(`Admin user approved withdrawal ${withdrawalId}`);
     return this.withdrawalService.approveWithdrawal(withdrawalId);
   }
@@ -83,7 +86,7 @@ export class WithdrawalController {
     @Request() req,
   ) {
     this.logger.log(`Declining withdrawal ${withdrawalId}`);
-    
+
     this.logger.log(`Admin user declined withdrawal ${withdrawalId}`);
     return this.withdrawalService.declineWithdrawal(withdrawalId);
   }

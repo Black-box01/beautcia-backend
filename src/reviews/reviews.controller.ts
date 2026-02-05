@@ -43,7 +43,12 @@ export class ReviewsController {
     @Body('comment') comment: string,
     @Request() req,
   ) {
-    return this.reviewsService.createBusinessReview(req.user.userId, businessId, rating, comment);
+    return this.reviewsService.createBusinessReview(
+      req.user.userId,
+      businessId,
+      rating,
+      comment,
+    );
   }
 
   @Post('service/:serviceId')
@@ -54,7 +59,12 @@ export class ReviewsController {
     @Body('comment') comment: string,
     @Request() req,
   ) {
-    return this.reviewsService.createServiceReview(req.user.userId, serviceId, rating, comment);
+    return this.reviewsService.createServiceReview(
+      req.user.userId,
+      serviceId,
+      rating,
+      comment,
+    );
   }
 
   @Put(':id')

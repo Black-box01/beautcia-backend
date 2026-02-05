@@ -18,7 +18,7 @@ export class TransactionController {
 
   constructor(
     private readonly transactionService: TransactionService,
-    private readonly databaseService: DatabaseService
+    private readonly databaseService: DatabaseService,
   ) {}
 
   // Admin endpoint - get ALL transactions without restrictions
@@ -28,22 +28,21 @@ export class TransactionController {
       `SELECT t.*, u.name as "userName", u.email as "userEmail"
        FROM "Transaction" t
        LEFT JOIN "User" u ON t."userId" = u.id
-       ORDER BY t."createdAt" DESC`
+       ORDER BY t."createdAt" DESC`,
     );
     return transactions;
   }
 
   @Post('add-funds')
   @UseGuards(JwtAuthGuard)
-  async addFunds(
-    @Request() req,
-    @Body('amount') amount: number
-  ) {
-    this.logger.log(`Add funds request received for user ${req.user?.userId}. Amount: ${amount}`);
+  async addFunds(@Request() req, @Body('amount') amount: number) {
+    this.logger.log(
+      `Add funds request received for user ${req.user?.userId}. Amount: ${amount}`,
+    );
 
     // Get user ID from JWT or allow unauthenticated requests
     const userId = req.user?.userId;
-    
+
     if (!userId) {
       throw new BadRequestException('User authentication required');
     }
@@ -54,7 +53,10 @@ export class TransactionController {
     }
 
     try {
-      const result = await this.transactionService.addUserBalance(userId, amount);
+      const result = await this.transactionService.addUserBalance(
+        userId,
+        amount,
+      );
       return result;
     } catch (error) {
       this.logger.error('Error adding funds:', error);
@@ -65,16 +67,19 @@ export class TransactionController {
   @Get('history')
   @UseGuards(JwtAuthGuard)
   async getTransactionHistory(@Request() req) {
-    this.logger.log(`Transaction history request received for user ${req.user?.userId}`);
-    
+    this.logger.log(
+      `Transaction history request received for user ${req.user?.userId}`,
+    );
+
     const userId = req.user?.userId;
-    
+
     if (!userId) {
       throw new BadRequestException('User authentication required');
     }
-    
+
     try {
-      const transactions = await this.transactionService.getUserTransactions(userId);
+      const transactions =
+        await this.transactionService.getUserTransactions(userId);
       return { transactions };
     } catch (error) {
       this.logger.error('Error fetching transaction history:', error);

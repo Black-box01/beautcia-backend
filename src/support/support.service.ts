@@ -5,7 +5,11 @@ import { PrismaService } from '../prisma/prisma.service';
 export class SupportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createSupportMessage(userId: string, message: string, priority: string = 'normal') {
+  async createSupportMessage(
+    userId: string,
+    message: string,
+    priority: string = 'normal',
+  ) {
     return await this.prisma.supportMessage.create({
       data: {
         userId,
@@ -19,13 +23,18 @@ export class SupportService {
             id: true,
             name: true,
             email: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
   }
 
-  async getAllSupportMessages(page: number = 1, limit: number = 10, isRead?: boolean, priority?: string) {
+  async getAllSupportMessages(
+    page: number = 1,
+    limit: number = 10,
+    isRead?: boolean,
+    priority?: string,
+  ) {
     const skip = (page - 1) * limit;
 
     const whereClause: any = {};
@@ -45,16 +54,16 @@ export class SupportService {
               id: true,
               name: true,
               email: true,
-            }
-          }
+            },
+          },
         },
         orderBy: {
-          createdAt: 'desc'
+          createdAt: 'desc',
         },
         skip,
         take: limit,
       }),
-      this.prisma.supportMessage.count({ where: whereClause })
+      this.prisma.supportMessage.count({ where: whereClause }),
     ]);
 
     return {
@@ -65,7 +74,11 @@ export class SupportService {
     };
   }
 
-  async getUserSupportMessages(userId: string, page: number = 1, limit: number = 10) {
+  async getUserSupportMessages(
+    userId: string,
+    page: number = 1,
+    limit: number = 10,
+  ) {
     const skip = (page - 1) * limit;
 
     const [messages, totalCount] = await Promise.all([
@@ -74,7 +87,7 @@ export class SupportService {
           userId,
         },
         orderBy: {
-          createdAt: 'desc'
+          createdAt: 'desc',
         },
         skip,
         take: limit,
@@ -82,8 +95,8 @@ export class SupportService {
       this.prisma.supportMessage.count({
         where: {
           userId,
-        }
-      })
+        },
+      }),
     ]);
 
     return {
@@ -103,13 +116,16 @@ export class SupportService {
             id: true,
             name: true,
             email: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
   }
 
-  async updateSupportMessage(id: string, data: { isRead?: boolean; priority?: string }) {
+  async updateSupportMessage(
+    id: string,
+    data: { isRead?: boolean; priority?: string },
+  ) {
     return await this.prisma.supportMessage.update({
       where: { id },
       data,
@@ -119,23 +135,23 @@ export class SupportService {
             id: true,
             name: true,
             email: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
   }
 
   async deleteSupportMessage(id: string) {
     return await this.prisma.supportMessage.delete({
-      where: { id }
+      where: { id },
     });
   }
 
   async getUnreadCount() {
     return await this.prisma.supportMessage.count({
       where: {
-        isRead: false
-      }
+        isRead: false,
+      },
     });
   }
 
@@ -143,8 +159,8 @@ export class SupportService {
     return await this.prisma.supportMessage.count({
       where: {
         userId,
-        isRead: false
-      }
+        isRead: false,
+      },
     });
   }
 }

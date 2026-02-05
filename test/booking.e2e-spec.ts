@@ -101,7 +101,8 @@ describe('BookingController (e2e)', () => {
   });
 
   it('/bookings (POST) - should create a booking', () => {
-    return request.default(app.getHttpServer())
+    return request
+      .default(app.getHttpServer())
       .post('/bookings')
       .set('Authorization', `Bearer ${clientToken}`)
       .send({
@@ -128,11 +129,12 @@ describe('BookingController (e2e)', () => {
       },
     });
 
-    return request.default(app.getHttpServer())
+    return request
+      .default(app.getHttpServer())
       .get('/bookings/my-bookings')
       .set('Authorization', `Bearer ${clientToken}`)
       .expect(200)
-      .expect(res => {
+      .expect((res) => {
         expect(res.body).toHaveLength(1);
         expect(res.body[0].serviceId).toBe(serviceId);
       });
@@ -155,11 +157,12 @@ describe('BookingController (e2e)', () => {
       },
     });
 
-    return request.default(app.getHttpServer())
+    return request
+      .default(app.getHttpServer())
       .get(`/bookings/${booking.id}`)
       .set('Authorization', `Bearer ${clientToken}`)
       .expect(200)
-      .expect(res => {
+      .expect((res) => {
         expect(res.body.id).toBe(booking.id);
       });
   });

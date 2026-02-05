@@ -1,6 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express';
+import {
+  ExpressAdapter,
+  NestExpressApplication,
+} from '@nestjs/platform-express';
 import express from 'express';
 import { join } from 'path';
 
@@ -17,26 +20,28 @@ async function getOrCreateApp() {
       PORT: process.env.PORT,
       HOST: process.env.HOST,
     });
-    
+
     // Check if required environment variables are set
     if (!process.env.DATABASE_URL) {
       console.error('ERROR: DATABASE_URL environment variable is not set!');
     }
-    
+
     if (!process.env.JWT_SECRET) {
-      console.warn('WARNING: JWT_SECRET environment variable is not set! Using fallback value.');
+      console.warn(
+        'WARNING: JWT_SECRET environment variable is not set! Using fallback value.',
+      );
     }
-    
+
     const expressApp = express();
-    
+
     // Serve static files from the public directory
     expressApp.use(express.static(join(__dirname, 'public')));
-    
+
     const app = await NestFactory.create<NestExpressApplication>(
       AppModule,
       new ExpressAdapter(expressApp),
     );
-    
+
     // Enable CORS so the Expo app and Admin dashboard can reach this API
     app.enableCors({
       origin: [
@@ -53,7 +58,7 @@ async function getOrCreateApp() {
 
     // Enable shutdown hooks for scheduled tasks
     app.enableShutdownHooks();
-    
+
     await app.init();
     cachedApp = expressApp;
     console.log('NestJS app initialized successfully');
@@ -86,16 +91,18 @@ async function bootstrap() {
     PORT: process.env.PORT,
     HOST: process.env.HOST,
   });
-  
+
   // Check if required environment variables are set
   if (!process.env.DATABASE_URL) {
     console.error('ERROR: DATABASE_URL environment variable is not set!');
   }
-  
+
   if (!process.env.JWT_SECRET) {
-    console.warn('WARNING: JWT_SECRET environment variable is not set! Using fallback value.');
+    console.warn(
+      'WARNING: JWT_SECRET environment variable is not set! Using fallback value.',
+    );
   }
-  
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Enable CORS so the Expo app and Admin dashboard can reach this API
   app.enableCors({

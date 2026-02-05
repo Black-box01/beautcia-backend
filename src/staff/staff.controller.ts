@@ -40,7 +40,11 @@ export class StaffController {
 
   @Post('business/:businessId')
   @UsePipes(new ValidationPipe())
-  async create(@Param('businessId') businessId: string, @Body() data: any, @Request() req) {
+  async create(
+    @Param('businessId') businessId: string,
+    @Body() data: any,
+    @Request() req,
+  ) {
     // Check if user owns the business
     const business = await this.staffService.findBusinessById(businessId);
 
@@ -95,7 +99,11 @@ export class StaffController {
   }
 
   @Post(':id/assign/:userId')
-  async assignToUser(@Param('id') id: string, @Param('userId') userId: string, @Request() req) {
+  async assignToUser(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Request() req,
+  ) {
     // Check if user owns the business that the staff belongs to
     const staff = await this.staffService.findStaffWithBusiness(id);
 
@@ -115,9 +123,9 @@ export class StaffController {
   @Post(':id/image')
   @UseInterceptors(FileInterceptor('image'))
   async uploadStaffImage(
-    @Param('id') id: string, 
-    @UploadedFile() image: any, 
-    @Request() req
+    @Param('id') id: string,
+    @UploadedFile() image: any,
+    @Request() req,
   ) {
     // Check if user owns the business that the staff belongs to
     const staff = await this.staffService.findStaffWithBusiness(id);
@@ -138,10 +146,13 @@ export class StaffController {
 
     // Upload image to Cloudinary
     const uploadResult = await this.staffService.uploadStaffImage(image);
-    
+
     // Update staff profile with image URL
-    const updatedStaff = await this.staffService.updateStaffProfileImage(id, uploadResult.url);
-    
+    const updatedStaff = await this.staffService.updateStaffProfileImage(
+      id,
+      uploadResult.url,
+    );
+
     return {
       message: 'Staff image uploaded successfully',
       profileImageUrl: uploadResult.url,

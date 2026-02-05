@@ -30,7 +30,8 @@ describe('BusinessController (e2e)', () => {
   });
 
   it('/businesses (GET)', () => {
-    return request.default(app.getHttpServer())
+    return request
+      .default(app.getHttpServer())
       .get('/businesses')
       .expect(200)
       .expect([]);
@@ -57,10 +58,11 @@ describe('BusinessController (e2e)', () => {
       },
     });
 
-    return request.default(app.getHttpServer())
+    return request
+      .default(app.getHttpServer())
       .get('/businesses/top-rated')
       .expect(200)
-      .expect(res => {
+      .expect((res) => {
         expect(res.body).toHaveLength(1);
         expect(res.body[0].name).toBe('Test Business');
       });
@@ -87,10 +89,11 @@ describe('BusinessController (e2e)', () => {
       },
     });
 
-    return request.default(app.getHttpServer())
+    return request
+      .default(app.getHttpServer())
       .get('/businesses/search?q=test')
       .expect(200)
-      .expect(res => {
+      .expect((res) => {
         expect(res.body).toHaveLength(1);
         expect(res.body[0].name).toBe('Test Business');
       });

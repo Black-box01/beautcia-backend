@@ -11,14 +11,14 @@ type CloudinaryUploadResult = {
 export class BusinessService {
   constructor(
     private readonly databaseService: DatabaseService,
-    private readonly cloudinaryService: CloudinaryService
+    private readonly cloudinaryService: CloudinaryService,
   ) {}
 
   async findAll() {
     try {
       const businesses = await this.databaseService.query(
         `SELECT b.*, b."confirmed" 
-         FROM "Business" b`
+         FROM "Business" b`,
       );
 
       // Add related data and balance to each business
@@ -27,26 +27,26 @@ export class BusinessService {
           try {
             const services = await this.databaseService.query(
               'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const staff = await this.databaseService.query(
               'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const reviews = await this.databaseService.query(
               'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const bookings = await this.databaseService.query(
               'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const balance = await this.calculateBusinessBalance(business.id);
-            
+
             const result = {
               id: business.id,
               name: business.name,
@@ -75,18 +75,20 @@ export class BusinessService {
               accountName: business.accountName,
               accountNumber: business.accountNumber,
               bankName: business.bankName,
-              galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
+              galleryImages: business.galleryImages
+                ? JSON.parse(business.galleryImages)
+                : [], // Parse JSON string to array
               owner: {
                 id: business.ownerId,
-                role: 'business'
+                role: 'business',
               },
               services,
               staff,
               reviews,
               bookings,
-              balance
+              balance,
             };
-            
+
             return result;
           } catch (error) {
             console.error(`Error processing business ${business.id}:`, error);
@@ -106,10 +108,10 @@ export class BusinessService {
               staff: [],
               reviews: [],
               bookings: [],
-              balance: 0
+              balance: 0,
             };
           }
-        })
+        }),
       );
 
       return businessesWithDetails;
@@ -124,7 +126,7 @@ export class BusinessService {
       `SELECT b.*, b."confirmed" 
        FROM "Business" b 
        WHERE b.id = $1`,
-      [id]
+      [id],
     );
 
     if (businesses.length === 0) {
@@ -132,31 +134,31 @@ export class BusinessService {
     }
 
     const business = businesses[0];
-    
+
     const services = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
-    
+
     const staff = await this.databaseService.query(
       'SELECT * FROM "Staff" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
-    
+
     const reviews = await this.databaseService.query(
       'SELECT * FROM "Review" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
-    
+
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
-    
+
     // Calculate balance for the business
     const balance = await this.calculateBusinessBalance(business.id);
     console.log('Business balance:', balance);
-    
+
     const result = {
       ...business,
       confirmed: business.confirmed,
@@ -165,32 +167,37 @@ export class BusinessService {
       zipCode: business.zipCode,
       serviceAreas: business.serviceAreas,
       serviceArea: business.serviceArea,
-      galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
+      galleryImages: business.galleryImages
+        ? JSON.parse(business.galleryImages)
+        : [], // Parse JSON string to array
       owner: {
         id: business.ownerId,
-        role: 'business'
+        role: 'business',
       },
       services,
       staff,
       reviews,
       bookings,
-      balance
+      balance,
     };
-    
-    console.log('Final business data to return:', JSON.stringify(result, null, 2));
+
+    console.log(
+      'Final business data to return:',
+      JSON.stringify(result, null, 2),
+    );
     return result;
   }
 
   async findByOwner(userId: string) {
     console.log('Finding business by owner ID:', userId);
-    
+
     const businesses = await this.databaseService.query(
       `SELECT b.*, b."confirmed" 
        FROM "Business" b 
        WHERE b."ownerId" = $1`,
-      [userId]
+      [userId],
     );
-    
+
     console.log('Businesses found:', businesses);
 
     if (businesses.length === 0) {
@@ -200,35 +207,35 @@ export class BusinessService {
 
     const business = businesses[0];
     console.log('Selected business:', business);
-    
+
     const services = await this.databaseService.query(
       'SELECT * FROM "Service" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
     console.log('Services found:', services);
-    
+
     const staff = await this.databaseService.query(
       'SELECT * FROM "Staff" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
     console.log('Staff found:', staff);
-    
+
     const reviews = await this.databaseService.query(
       'SELECT * FROM "Review" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
     console.log('Reviews found:', reviews);
-    
+
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE "businessId" = $1',
-      [business.id]
+      [business.id],
     );
     console.log('Bookings found:', bookings);
-    
+
     // Calculate balance for the business
     const balance = await this.calculateBusinessBalance(business.id);
     console.log('Business balance:', balance);
-    
+
     const result = {
       id: business.id,
       name: business.name,
@@ -261,19 +268,24 @@ export class BusinessService {
       accountName: business.accountName,
       accountNumber: business.accountNumber,
       bankName: business.bankName,
-      galleryImages: business.galleryImages ? JSON.parse(business.galleryImages) : [], // Parse JSON string to array
+      galleryImages: business.galleryImages
+        ? JSON.parse(business.galleryImages)
+        : [], // Parse JSON string to array
       owner: {
         id: business.ownerId,
-        role: 'business'
+        role: 'business',
       },
       services,
       staff,
       reviews,
       bookings,
-      balance
+      balance,
     };
-    
-    console.log('Final business data to return:', JSON.stringify(result, null, 2));
+
+    console.log(
+      'Final business data to return:',
+      JSON.stringify(result, null, 2),
+    );
     return result;
   }
 
@@ -286,7 +298,14 @@ export class BusinessService {
     offset?: number;
   }) {
     try {
-      const { query, category, location, minRating, limit = 20, offset = 0 } = options;
+      const {
+        query,
+        category,
+        location,
+        minRating,
+        limit = 20,
+        offset = 0,
+      } = options;
 
       let sqlQuery = `SELECT b.* 
                       FROM "Business" b`;
@@ -296,7 +315,9 @@ export class BusinessService {
 
       // Build search conditions
       if (query) {
-        conditions.push(`(b.name ILIKE $${valueIndex} OR b.description ILIKE $${valueIndex} OR b.address ILIKE $${valueIndex} OR b.location ILIKE $${valueIndex})`);
+        conditions.push(
+          `(b.name ILIKE $${valueIndex} OR b.description ILIKE $${valueIndex} OR b.address ILIKE $${valueIndex} OR b.location ILIKE $${valueIndex})`,
+        );
         values.push(`%${query}%`);
         valueIndex++;
       }
@@ -328,26 +349,26 @@ export class BusinessService {
           try {
             const services = await this.databaseService.query(
               'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const staff = await this.databaseService.query(
               'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const reviews = await this.databaseService.query(
               'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const bookings = await this.databaseService.query(
               'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const balance = await this.calculateBusinessBalance(business.id);
-            
+
             const result = {
               id: business.id,
               name: business.name,
@@ -382,15 +403,15 @@ export class BusinessService {
               bankName: business.bankName,
               owner: {
                 id: business.ownerId,
-                role: 'business'
+                role: 'business',
               },
               services,
               staff,
               reviews,
               bookings,
-              balance
+              balance,
             };
-            
+
             return result;
           } catch (error) {
             console.error(`Error processing business ${business.id}:`, error);
@@ -410,10 +431,10 @@ export class BusinessService {
               staff: [],
               reviews: [],
               bookings: [],
-              balance: 0
+              balance: 0,
             };
           }
-        })
+        }),
       );
 
       return businessesWithDetails;
@@ -431,7 +452,14 @@ export class BusinessService {
     limit?: number;
     offset?: number;
   }) {
-    const { query, category, location, minRating, limit = 20, offset = 0 } = options;
+    const {
+      query,
+      category,
+      location,
+      minRating,
+      limit = 20,
+      offset = 0,
+    } = options;
 
     let sqlQuery = `SELECT b.*, b."confirmed" 
                     FROM "Business" b`;
@@ -441,7 +469,9 @@ export class BusinessService {
 
     // Build search conditions
     if (query) {
-      conditions.push(`(b.name ILIKE $${valueIndex} OR b.description ILIKE $${valueIndex} OR b.address ILIKE $${valueIndex} OR b.location ILIKE $${valueIndex})`);
+      conditions.push(
+        `(b.name ILIKE $${valueIndex} OR b.description ILIKE $${valueIndex} OR b.address ILIKE $${valueIndex} OR b.location ILIKE $${valueIndex})`,
+      );
       values.push(`%${query}%`);
       valueIndex++;
     }
@@ -472,26 +502,26 @@ export class BusinessService {
       businesses.map(async (business) => {
         const services = await this.databaseService.query(
           'SELECT * FROM "Service" WHERE "businessId" = $1',
-          [business.id]
+          [business.id],
         );
-        
+
         const staff = await this.databaseService.query(
           'SELECT * FROM "Staff" WHERE "businessId" = $1',
-          [business.id]
+          [business.id],
         );
-        
+
         const reviews = await this.databaseService.query(
           'SELECT * FROM "Review" WHERE "businessId" = $1',
-          [business.id]
+          [business.id],
         );
-        
+
         const bookings = await this.databaseService.query(
           'SELECT * FROM "Booking" WHERE "businessId" = $1',
-          [business.id]
+          [business.id],
         );
-        
+
         const balance = await this.calculateBusinessBalance(business.id);
-        
+
         const result = {
           id: business.id,
           name: business.name,
@@ -522,23 +552,26 @@ export class BusinessService {
           bankName: business.bankName,
           owner: {
             id: business.ownerId,
-            
-            role: 'business'
+
+            role: 'business',
           },
           services,
           staff,
           reviews,
           bookings,
-          balance
+          balance,
         };
-        
+
         console.log('Business profile data:', JSON.stringify(result, null, 2));
-        
+
         return result;
-      })
+      }),
     );
 
-    console.log('Filter and search results count:', businessesWithDetails.length);
+    console.log(
+      'Filter and search results count:',
+      businessesWithDetails.length,
+    );
     return businessesWithDetails;
   }
 
@@ -549,7 +582,7 @@ export class BusinessService {
          FROM "Business" b 
          ORDER BY b.rating DESC, b."reviewCount" DESC 
          LIMIT $1`,
-        [limit]
+        [limit],
       );
 
       // Add related data and balance to each business
@@ -558,26 +591,26 @@ export class BusinessService {
           try {
             const services = await this.databaseService.query(
               'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const staff = await this.databaseService.query(
               'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const reviews = await this.databaseService.query(
               'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const bookings = await this.databaseService.query(
               'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const balance = await this.calculateBusinessBalance(business.id);
-            
+
             const result = {
               id: business.id,
               name: business.name,
@@ -608,16 +641,16 @@ export class BusinessService {
               bankName: business.bankName,
               owner: {
                 id: business.ownerId,
-                
-                role: 'business'
+
+                role: 'business',
               },
               services,
               staff,
               reviews,
               bookings,
-              balance
+              balance,
             };
-            
+
             return result;
           } catch (error) {
             console.error(`Error processing business ${business.id}:`, error);
@@ -637,10 +670,10 @@ export class BusinessService {
               staff: [],
               reviews: [],
               bookings: [],
-              balance: 0
+              balance: 0,
             };
           }
-        })
+        }),
       );
 
       return businessesWithDetails;
@@ -658,7 +691,7 @@ export class BusinessService {
          JOIN "Service" s ON b.id = s."businessId" 
          WHERE s.category ILIKE $1 
          LIMIT $2`,
-        [`%${category}%`, limit]
+        [`%${category}%`, limit],
       );
 
       // Add related data and balance to each business
@@ -667,26 +700,26 @@ export class BusinessService {
           try {
             const services = await this.databaseService.query(
               'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const staff = await this.databaseService.query(
               'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const reviews = await this.databaseService.query(
               'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const bookings = await this.databaseService.query(
               'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id]
+              [business.id],
             );
-            
+
             const balance = await this.calculateBusinessBalance(business.id);
-            
+
             const result = {
               id: business.id,
               name: business.name,
@@ -717,16 +750,16 @@ export class BusinessService {
               bankName: business.bankName,
               owner: {
                 id: business.ownerId,
-                
-                role: 'business'
+
+                role: 'business',
               },
               services,
               staff,
               reviews,
               bookings,
-              balance
+              balance,
             };
-            
+
             return result;
           } catch (error) {
             console.error(`Error processing business ${business.id}:`, error);
@@ -746,10 +779,10 @@ export class BusinessService {
               staff: [],
               reviews: [],
               bookings: [],
-              balance: 0
+              balance: 0,
             };
           }
-        })
+        }),
       );
 
       return businessesWithDetails;
@@ -766,7 +799,7 @@ export class BusinessService {
     try {
       const businesses = await this.databaseService.query(
         'SELECT balance FROM "Business" WHERE id = $1',
-        [businessId]
+        [businessId],
       );
 
       if (businesses.length === 0) {
@@ -775,7 +808,11 @@ export class BusinessService {
 
       return businesses[0].balance || 0;
     } catch (error) {
-      console.error('Error calculating business balance for business ID:', businessId, error);
+      console.error(
+        'Error calculating business balance for business ID:',
+        businessId,
+        error,
+      );
       // Return 0 as fallback instead of throwing error
       return 0;
     }
@@ -785,15 +822,15 @@ export class BusinessService {
     // Calculate average rating from reviews
     const reviews = await this.databaseService.query(
       'SELECT * FROM "Review" WHERE "businessId" = $1',
-      [businessId]
+      [businessId],
     );
 
     if (reviews.length === 0) {
       const updatedBusinesses = await this.databaseService.query(
         'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-        [0, 0, businessId]
+        [0, 0, businessId],
       );
-      
+
       return updatedBusinesses[0];
     }
 
@@ -802,39 +839,42 @@ export class BusinessService {
 
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET rating = $1, "reviewCount" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-      [averageRating, reviews.length, businessId]
+      [averageRating, reviews.length, businessId],
     );
-    
+
     return updatedBusinesses[0];
   }
 
-  async updateBusinessProfile(businessId: string, profileData: {
-    name?: string;
-    description?: string;
-    address?: string;
-    city?: string;
-    state?: string;
-    zipCode?: string;
-    phone?: string;
-    email?: string;
-    website?: string;
-    location?: string;
-    serviceLocation?: string;
-    serviceAreas?: string;
-    serviceArea?: number;
-    idType?: string;
-    workDays?: string;
-    workHours?: any;
-    accountName?: string;
-    accountNumber?: string;
-    bankName?: string;
-    galleryImages?: string[]; // Add gallery images field
-    profileImageUrl?: string;
-    rating?: number;
-    reviewCount?: number;
-    balance?: number;
-    confirmed?: boolean;
-  }) {
+  async updateBusinessProfile(
+    businessId: string,
+    profileData: {
+      name?: string;
+      description?: string;
+      address?: string;
+      city?: string;
+      state?: string;
+      zipCode?: string;
+      phone?: string;
+      email?: string;
+      website?: string;
+      location?: string;
+      serviceLocation?: string;
+      serviceAreas?: string;
+      serviceArea?: number;
+      idType?: string;
+      workDays?: string;
+      workHours?: any;
+      accountName?: string;
+      accountNumber?: string;
+      bankName?: string;
+      galleryImages?: string[]; // Add gallery images field
+      profileImageUrl?: string;
+      rating?: number;
+      reviewCount?: number;
+      balance?: number;
+      confirmed?: boolean;
+    },
+  ) {
     const fields: string[] = [];
     const values: any[] = [];
     let valueIndex = 1;
@@ -845,61 +885,61 @@ export class BusinessService {
       values.push(profileData.name);
       valueIndex++;
     }
-    
+
     if (profileData.description !== undefined) {
       fields.push(`"description" = $${valueIndex}`);
       values.push(profileData.description);
       valueIndex++;
     }
-    
+
     if (profileData.address !== undefined) {
       fields.push(`"address" = $${valueIndex}`);
       values.push(profileData.address);
       valueIndex++;
     }
-    
+
     if (profileData.city !== undefined) {
       fields.push(`"city" = $${valueIndex}`);
       values.push(profileData.city);
       valueIndex++;
     }
-    
+
     if (profileData.state !== undefined) {
       fields.push(`"state" = $${valueIndex}`);
       values.push(profileData.state);
       valueIndex++;
     }
-    
+
     if (profileData.zipCode !== undefined) {
       fields.push(`"zipCode" = $${valueIndex}`);
       values.push(profileData.zipCode);
       valueIndex++;
     }
-    
+
     if (profileData.phone !== undefined) {
       fields.push(`"phone" = $${valueIndex}`);
       values.push(profileData.phone);
       valueIndex++;
     }
-    
+
     if (profileData.email !== undefined) {
       fields.push(`"email" = $${valueIndex}`);
       values.push(profileData.email);
       valueIndex++;
     }
-    
+
     if (profileData.website !== undefined) {
       fields.push(`"website" = $${valueIndex}`);
       values.push(profileData.website);
       valueIndex++;
     }
-    
+
     if (profileData.location !== undefined) {
       fields.push(`"location" = $${valueIndex}`);
       values.push(profileData.location);
       valueIndex++;
     }
-    
+
     if (profileData.serviceLocation !== undefined) {
       fields.push(`"serviceLocation" = $${valueIndex}`);
       values.push(profileData.serviceLocation);
@@ -941,7 +981,7 @@ export class BusinessService {
       values.push(profileData.workDays);
       valueIndex++;
     }
-    
+
     if (profileData.profileImageUrl !== undefined) {
       fields.push(`"profileImageUrl" = $${valueIndex}`);
       values.push(profileData.profileImageUrl);
@@ -974,9 +1014,10 @@ export class BusinessService {
 
     // Handle work hours as JSON string
     if (profileData.workHours !== undefined) {
-      const workHoursString = typeof profileData.workHours === 'string' 
-        ? profileData.workHours 
-        : JSON.stringify(profileData.workHours);
+      const workHoursString =
+        typeof profileData.workHours === 'string'
+          ? profileData.workHours
+          : JSON.stringify(profileData.workHours);
       fields.push(`"workHours" = $${valueIndex}`);
       values.push(workHoursString);
       valueIndex++;
@@ -1017,12 +1058,14 @@ export class BusinessService {
     const query = `UPDATE "Business" SET ${fields.join(', ')}, "updatedAt" = NOW() WHERE id = $${valueIndex} RETURNING *`;
 
     const updatedBusinesses = await this.databaseService.query(query, values);
-    
+
     // Parse galleryImages from JSON string to array like other methods do
     const updatedBusiness = updatedBusinesses[0];
     if (updatedBusiness && updatedBusiness.galleryImages) {
       try {
-        updatedBusiness.galleryImages = JSON.parse(updatedBusiness.galleryImages);
+        updatedBusiness.galleryImages = JSON.parse(
+          updatedBusiness.galleryImages,
+        );
       } catch (error) {
         console.error('Error parsing galleryImages:', error);
         updatedBusiness.galleryImages = [];
@@ -1030,47 +1073,58 @@ export class BusinessService {
     } else if (updatedBusiness) {
       updatedBusiness.galleryImages = [];
     }
-    
+
     return updatedBusiness;
   }
 
-  async setWorkHours(businessId: string, workHours: { [day: string]: { open: string; close: string } }) {
+  async setWorkHours(
+    businessId: string,
+    workHours: { [day: string]: { open: string; close: string } },
+  ) {
     // Less strict validation - just check that we have an ID
-    if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
+    if (
+      !businessId ||
+      typeof businessId !== 'string' ||
+      businessId.length === 0
+    ) {
       throw new Error('businessId is required');
     }
-    
+
     const workHoursString = JSON.stringify(workHours);
-    
+
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET "workHours" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
-      [workHoursString, businessId]
+      [workHoursString, businessId],
     );
-    
+
     return updatedBusinesses[0];
   }
 
   async getWorkHours(businessId: string) {
     // Less strict validation - just check that we have an ID
-    if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
+    if (
+      !businessId ||
+      typeof businessId !== 'string' ||
+      businessId.length === 0
+    ) {
       throw new Error('businessId is required');
     }
-    
+
     const businesses = await this.databaseService.query(
       'SELECT "workHours" FROM "Business" WHERE id = $1',
-      [businessId]
+      [businessId],
     );
-    
+
     if (businesses.length === 0) {
       throw new NotFoundException(`Business with ID ${businessId} not found`);
     }
-    
+
     const business = businesses[0];
-    
+
     if (!business.workHours) {
       return {};
     }
-    
+
     try {
       return JSON.parse(business.workHours);
     } catch (error) {
@@ -1079,24 +1133,34 @@ export class BusinessService {
     }
   }
 
-  async uploadIdImages(businessId: string, idType: string, frontImage: any, backImage: any, facialImage?: any) {
+  async uploadIdImages(
+    businessId: string,
+    idType: string,
+    frontImage: any,
+    backImage: any,
+    facialImage?: any,
+  ) {
     // Less strict validation - just check that we have an ID
-    if (!businessId || typeof businessId !== 'string' || businessId.length === 0) {
+    if (
+      !businessId ||
+      typeof businessId !== 'string' ||
+      businessId.length === 0
+    ) {
       throw new Error('businessId is required');
     }
-    
+
     // Debug logging to understand what we're receiving
     console.log('Received frontImage:', frontImage);
     console.log('Received backImage:', backImage);
     console.log('Received facialImage:', facialImage);
-    
+
     // Handle URI-based images (from mobile app) by passing them directly to Cloudinary service
     // The Cloudinary service will need to be updated to handle URI uploads
-    
+
     let frontUploadResult: CloudinaryUploadResult;
     let backUploadResult: CloudinaryUploadResult;
     let facialUploadResult: CloudinaryUploadResult | null = null;
-    
+
     // Check if frontImage is a URL (existing image) or a file object (new upload)
     if (typeof frontImage === 'string' && frontImage.startsWith('http')) {
       // Existing image URL, use it directly
@@ -1106,13 +1170,15 @@ export class BusinessService {
       // New file upload - validate it has the required properties
       console.log('Processing new front image upload:', frontImage);
       if (!frontImage.buffer && !frontImage.path && !frontImage.uri) {
-        throw new Error('Front image file format not supported. Must have buffer, path, or uri property.');
+        throw new Error(
+          'Front image file format not supported. Must have buffer, path, or uri property.',
+        );
       }
       frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
     } else {
       throw new Error('Front ID image is required');
     }
-    
+
     // Check if backImage is a URL (existing image) or a file object (new upload)
     if (typeof backImage === 'string' && backImage.startsWith('http')) {
       // Existing image URL, use it directly
@@ -1122,13 +1188,15 @@ export class BusinessService {
       // New file upload - validate it has the required properties
       console.log('Processing new back image upload:', backImage);
       if (!backImage.buffer && !backImage.path && !backImage.uri) {
-        throw new Error('Back image file format not supported. Must have buffer, path, or uri property.');
+        throw new Error(
+          'Back image file format not supported. Must have buffer, path, or uri property.',
+        );
       }
       backUploadResult = await this.cloudinaryService.uploadImage(backImage);
     } else {
       throw new Error('Back ID image is required');
     }
-    
+
     // Check if facialImage is provided and whether it's a URL or file object
     if (facialImage) {
       if (typeof facialImage === 'string' && facialImage.startsWith('http')) {
@@ -1139,23 +1207,32 @@ export class BusinessService {
         // New file upload - validate it has the required properties
         console.log('Processing new facial image upload:', facialImage);
         if (!facialImage.buffer && !facialImage.path && !facialImage.uri) {
-          throw new Error('Facial image file format not supported. Must have buffer, path, or uri property.');
+          throw new Error(
+            'Facial image file format not supported. Must have buffer, path, or uri property.',
+          );
         }
-        facialUploadResult = await this.cloudinaryService.uploadImage(facialImage);
+        facialUploadResult =
+          await this.cloudinaryService.uploadImage(facialImage);
       }
     }
-    
+
     // Update business record with image URLs and ID type
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET "idType" = $1, "idFrontUrl" = $2, "idBackUrl" = $3, "facialVerificationUrl" = $4, "updatedAt" = NOW() WHERE id = $5 RETURNING *',
-      [idType, frontUploadResult.url, backUploadResult.url, facialUploadResult ? facialUploadResult.url : null, businessId]
+      [
+        idType,
+        frontUploadResult.url,
+        backUploadResult.url,
+        facialUploadResult ? facialUploadResult.url : null,
+        businessId,
+      ],
     );
-    
+
     return {
       ...updatedBusinesses[0],
       idFrontUrl: frontUploadResult.url,
       idBackUrl: backUploadResult.url,
-      facialVerificationUrl: facialUploadResult ? facialUploadResult.url : null
+      facialVerificationUrl: facialUploadResult ? facialUploadResult.url : null,
     };
   }
 
@@ -1170,7 +1247,7 @@ export class BusinessService {
       const urlParts = imageUrl.split('/');
       const publicIdWithExtension = urlParts[urlParts.length - 1];
       const publicId = publicIdWithExtension.split('.')[0];
-      
+
       await this.cloudinaryService.deleteImage(publicId);
     } catch (error) {
       console.error('Error deleting image from Cloudinary:', error);
@@ -1184,7 +1261,7 @@ export class BusinessService {
   async getBusinessWithdrawals(businessId: string) {
     const withdrawals = await this.databaseService.query(
       'SELECT * FROM "Withdrawal" WHERE "businessId" = $1 ORDER BY "createdAt" DESC',
-      [businessId]
+      [businessId],
     );
 
     return withdrawals;
@@ -1193,19 +1270,21 @@ export class BusinessService {
   async updateBusinessConfirmation(businessId: string, confirmed: boolean) {
     const updatedBusinesses = await this.databaseService.query(
       'UPDATE "Business" SET "confirmed" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
-      [confirmed, businessId]
+      [confirmed, businessId],
     );
-    
+
     if (updatedBusinesses.length === 0) {
       throw new Error(`Business with ID ${businessId} not found`);
     }
-    
+
     const updatedBusiness = updatedBusinesses[0];
-    
+
     // Parse galleryImages from JSON string to array like other methods do
     if (updatedBusiness && updatedBusiness.galleryImages) {
       try {
-        updatedBusiness.galleryImages = JSON.parse(updatedBusiness.galleryImages);
+        updatedBusiness.galleryImages = JSON.parse(
+          updatedBusiness.galleryImages,
+        );
       } catch (error) {
         console.error('Error parsing galleryImages:', error);
         updatedBusiness.galleryImages = [];
@@ -1213,18 +1292,18 @@ export class BusinessService {
     } else if (updatedBusiness) {
       updatedBusiness.galleryImages = [];
     }
-    
+
     return updatedBusiness;
   }
 
   async deleteBusiness(businessId: string) {
     console.log('Deleting business:', businessId);
-    
+
     try {
       // Check if business exists
       const businesses = await this.databaseService.query(
         'SELECT id FROM "Business" WHERE id = $1',
-        [businessId]
+        [businessId],
       );
 
       if (businesses.length === 0) {
@@ -1232,10 +1311,9 @@ export class BusinessService {
       }
 
       // Delete the business (related records should cascade delete if properly configured)
-      await this.databaseService.query(
-        'DELETE FROM "Business" WHERE id = $1',
-        [businessId]
-      );
+      await this.databaseService.query('DELETE FROM "Business" WHERE id = $1', [
+        businessId,
+      ]);
 
       return { id: businessId };
     } catch (error) {

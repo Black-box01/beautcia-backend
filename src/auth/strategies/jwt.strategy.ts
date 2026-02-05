@@ -15,13 +15,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   constructor(private readonly configService: ConfigService) {
     // Get JWT secret from environment variables with a fallback
-    const jwtSecret = configService.get<string>('JWT_SECRET') || 'fallback_secret_key_for_development';
-    
+    const jwtSecret =
+      configService.get<string>('JWT_SECRET') ||
+      'fallback_secret_key_for_development';
+
     // Log a warning if we're using the fallback secret
     if (!configService.get<string>('JWT_SECRET')) {
-      console.warn('WARNING: Using fallback JWT secret. Please set JWT_SECRET environment variable in production.');
+      console.warn(
+        'WARNING: Using fallback JWT secret. Please set JWT_SECRET environment variable in production.',
+      );
     }
-    
+
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,

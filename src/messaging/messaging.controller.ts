@@ -29,7 +29,11 @@ export class MessagingController {
     @Query('limit') limit?: string,
   ) {
     const limitNumber = limit ? parseInt(limit, 10) : 50;
-    return this.messagingService.getConversation(req.user.userId, userId, limitNumber);
+    return this.messagingService.getConversation(
+      req.user.userId,
+      userId,
+      limitNumber,
+    );
   }
 
   @Get('unread-count')
@@ -61,12 +65,19 @@ export class MessagingController {
   @Get('support')
   async getSupportMessages(@Request() req, @Query('limit') limit?: string) {
     const limitNumber = limit ? parseInt(limit, 10) : 50;
-    return this.messagingService.getSupportMessages(req.user.userId, limitNumber);
+    return this.messagingService.getSupportMessages(
+      req.user.userId,
+      limitNumber,
+    );
   }
-  
+
   // For admins to view a user's support thread
   @Get('support/:userId')
-  async getUserSupportMessages(@Param('userId') targetUserId: string, @Request() req, @Query('limit') limit?: string) {
+  async getUserSupportMessages(
+    @Param('userId') targetUserId: string,
+    @Request() req,
+    @Query('limit') limit?: string,
+  ) {
     // Ideally check if req.user is admin
     const limitNumber = limit ? parseInt(limit, 10) : 50;
     return this.messagingService.getSupportMessages(targetUserId, limitNumber);

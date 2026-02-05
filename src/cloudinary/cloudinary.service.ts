@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { v2 as cloudinary, UploadApiResponse, DeleteApiResponse } from 'cloudinary';
+import {
+  v2 as cloudinary,
+  UploadApiResponse,
+  DeleteApiResponse,
+} from 'cloudinary';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as https from 'https';
@@ -23,14 +27,14 @@ export class CloudinaryService {
           reject(new Error('No file provided for upload'));
           return;
         }
-        
+
         // Debug logging to understand what we're receiving
         console.log('Cloudinary service received file:', file);
         console.log('File type:', typeof file);
         if (typeof file === 'object') {
           console.log('File keys:', Object.keys(file));
         }
-        
+
         // Check if file is a string URL (existing image)
         if (typeof file === 'string' && file.startsWith('http')) {
           // Return the existing URL directly
@@ -41,19 +45,19 @@ export class CloudinaryService {
           });
         }
         // Check if file is a string URI (mobile app URI)
-        else if (typeof file === 'string' && (file.startsWith('file://') || file.startsWith('/'))) {
+        else if (
+          typeof file === 'string' &&
+          (file.startsWith('file://') || file.startsWith('/'))
+        ) {
           console.log('Processing URI string:', file);
           // For URI uploads, we need to download the file first and then upload it
-          this.downloadAndUploadFromUri(file)
-            .then(resolve)
-            .catch(reject);
+          this.downloadAndUploadFromUri(file).then(resolve).catch(reject);
         }
         // Check if file has buffer property (multipart upload)
         else if (file.buffer) {
           console.log('Uploading file with buffer');
-          cloudinary.uploader.upload_stream(
-            { folder: 'beautcia' },
-            (error, result) => {
+          cloudinary.uploader
+            .upload_stream({ folder: 'beautcia' }, (error, result) => {
               if (error) {
                 reject(error);
               } else if (result) {
@@ -64,9 +68,9 @@ export class CloudinaryService {
               } else {
                 reject(new Error('Upload failed'));
               }
-            }
-          ).end(file.buffer);
-        } 
+            })
+            .end(file.buffer);
+        }
         // Check if file has path property (local file upload)
         else if (file.path) {
           console.log('Uploading file with path:', file.path);
@@ -84,21 +88,25 @@ export class CloudinaryService {
               } else {
                 reject(new Error('Upload failed'));
               }
-            }
+            },
           );
         }
         // Check if file has uri property (mobile app URI upload)
         else if (file.uri) {
           console.log('Uploading file with URI property:', file.uri);
           // For URI uploads, we need to download the file first and then upload it
-          this.downloadAndUploadFromUri(file.uri)
-            .then(resolve)
-            .catch(reject);
+          this.downloadAndUploadFromUri(file.uri).then(resolve).catch(reject);
         }
         // Unsupported file format
         else {
-          console.log('Unsupported file format. File must be a URL string, have buffer, path, or uri property.');
-          reject(new Error('Unsupported file format. File must be a URL string, have buffer, path, or uri property.'));
+          console.log(
+            'Unsupported file format. File must be a URL string, have buffer, path, or uri property.',
+          );
+          reject(
+            new Error(
+              'Unsupported file format. File must be a URL string, have buffer, path, or uri property.',
+            ),
+          );
         }
       } catch (error) {
         console.log('Error in uploadImage:', error);
@@ -107,7 +115,9 @@ export class CloudinaryService {
     });
   }
 
-  private async downloadAndUploadFromUri(uri: string): Promise<{ url: string; public_id: string }> {
+  private async downloadAndUploadFromUri(
+    uri: string,
+  ): Promise<{ url: string; public_id: string }> {
     return new Promise((resolve, reject) => {
       // Handle different URI types
       if (uri.startsWith('file://')) {
@@ -127,15 +137,14 @@ export class CloudinaryService {
             } else {
               reject(new Error('Upload failed'));
             }
-          }
+          },
         );
       } else if (uri.startsWith('http')) {
         // Remote URL - download first then upload
         this.downloadUriAsBuffer(uri)
-          .then(buffer => {
-            cloudinary.uploader.upload_stream(
-              { folder: 'beautcia' },
-              (error, result) => {
+          .then((buffer) => {
+            cloudinary.uploader
+              .upload_stream({ folder: 'beautcia' }, (error, result) => {
                 if (error) {
                   reject(error);
                 } else if (result) {
@@ -146,8 +155,8 @@ export class CloudinaryService {
                 } else {
                   reject(new Error('Upload failed'));
                 }
-              }
-            ).end(buffer);
+              })
+              .end(buffer);
           })
           .catch(reject);
       } else {
@@ -166,7 +175,7 @@ export class CloudinaryService {
             } else {
               reject(new Error('Upload failed'));
             }
-          }
+          },
         );
       }
     });
@@ -174,17 +183,19 @@ export class CloudinaryService {
 
   private async downloadUriAsBuffer(uri: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      https.get(uri, (response) => {
-        const chunks: any[] = [];
-        response.on('data', (chunk) => {
-          chunks.push(chunk);
+      https
+        .get(uri, (response) => {
+          const chunks: any[] = [];
+          response.on('data', (chunk) => {
+            chunks.push(chunk);
+          });
+          response.on('end', () => {
+            resolve(Buffer.concat(chunks));
+          });
+        })
+        .on('error', (error) => {
+          reject(error);
         });
-        response.on('end', () => {
-          resolve(Buffer.concat(chunks));
-        });
-      }).on('error', (error) => {
-        reject(error);
-      });
     });
   }
 

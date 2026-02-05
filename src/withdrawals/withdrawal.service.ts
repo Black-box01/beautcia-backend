@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException, UnauthorizedException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+  Logger,
+} from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
 @Injectable()
 export class WithdrawalService {
   private readonly logger = new Logger(WithdrawalService.name);
-  
+
   constructor(private readonly databaseService: DatabaseService) {}
 
   /**
@@ -16,33 +21,38 @@ export class WithdrawalService {
       `SELECT w.*, b.name as "businessName"
        FROM "Withdrawal" w
        JOIN "Business" b ON w."businessId" = b.id
-       ORDER BY w."createdAt" DESC`
+       ORDER BY w."createdAt" DESC`,
     );
-    
-    return withdrawals.map(w => ({
+
+    return withdrawals.map((w) => ({
       ...w,
       business: {
-        name: w.businessName
-      }
+        name: w.businessName,
+      },
     }));
   }
 
   /**
    * Create a new withdrawal request
    */
-  async createWithdrawal(businessId: string, withdrawalData: {
-    amount: number;
-    accountName: string;
-    accountNumber: string;
-    bankName: string;
-  }) {
-    this.logger.log(`Creating withdrawal for business ${businessId} with amount ${withdrawalData.amount}`);
-    
+  async createWithdrawal(
+    businessId: string,
+    withdrawalData: {
+      amount: number;
+      accountName: string;
+      accountNumber: string;
+      bankName: string;
+    },
+  ) {
+    this.logger.log(
+      `Creating withdrawal for business ${businessId} with amount ${withdrawalData.amount}`,
+    );
+
     // Validate business exists
     this.logger.log(`Validating business ${businessId} exists`);
     const business = await this.databaseService.query(
       'SELECT id, balance FROM "Business" WHERE id = $1',
-      [businessId]
+      [businessId],
     );
 
     if (business.length === 0) {
@@ -55,7 +65,9 @@ export class WithdrawalService {
 
     // Check if business has sufficient balance
     if (businessBalance < withdrawalData.amount) {
-      this.logger.warn(`Insufficient balance for withdrawal. Balance: ${businessBalance}, Requested: ${withdrawalData.amount}`);
+      this.logger.warn(
+        `Insufficient balance for withdrawal. Balance: ${businessBalance}, Requested: ${withdrawalData.amount}`,
+      );
       throw new Error('Insufficient balance for withdrawal');
     }
 
@@ -70,9 +82,16 @@ export class WithdrawalService {
         `INSERT INTO "Withdrawal" ("businessId", "amount", "accountName", "accountNumber", "bankName", "status", "createdAt", "updatedAt")
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
          RETURNING *`,
-        [businessId, withdrawalData.amount, withdrawalData.accountName, withdrawalData.accountNumber, withdrawalData.bankName, 'pending']
+        [
+          businessId,
+          withdrawalData.amount,
+          withdrawalData.accountName,
+          withdrawalData.accountNumber,
+          withdrawalData.bankName,
+          'pending',
+        ],
       );
-      
+
       this.logger.log(`Withdrawal record created with ID: ${withdrawal[0].id}`);
 
       this.logger.log('Updating business balance');
@@ -81,15 +100,15 @@ export class WithdrawalService {
         `UPDATE "Business" 
          SET balance = balance - $1 
          WHERE id = $2`,
-        [withdrawalData.amount, businessId]
+        [withdrawalData.amount, businessId],
       );
-      
+
       this.logger.log('Business balance updated successfully');
 
       // Commit transaction
       this.logger.log('Committing transaction');
       await this.databaseService.commitTransaction();
-      
+
       this.logger.log('Withdrawal created successfully');
       return withdrawal[0];
     } catch (error) {
@@ -108,10 +127,12 @@ export class WithdrawalService {
     this.logger.log(`Getting withdrawals for business ${businessId}`);
     const withdrawals = await this.databaseService.query(
       'SELECT * FROM "Withdrawal" WHERE "businessId" = $1 ORDER BY "createdAt" DESC',
-      [businessId]
+      [businessId],
     );
-    
-    this.logger.log(`Found ${withdrawals.length} withdrawals for business ${businessId}`);
+
+    this.logger.log(
+      `Found ${withdrawals.length} withdrawals for business ${businessId}`,
+    );
     return withdrawals;
   }
 
@@ -122,12 +143,14 @@ export class WithdrawalService {
     this.logger.log(`Getting withdrawal by ID: ${withdrawalId}`);
     const withdrawals = await this.databaseService.query(
       'SELECT * FROM "Withdrawal" WHERE id = $1',
-      [withdrawalId]
+      [withdrawalId],
     );
 
     if (withdrawals.length === 0) {
       this.logger.warn(`Withdrawal with ID ${withdrawalId} not found`);
-      throw new NotFoundException(`Withdrawal with ID ${withdrawalId} not found`);
+      throw new NotFoundException(
+        `Withdrawal with ID ${withdrawalId} not found`,
+      );
     }
 
     this.logger.log(`Withdrawal found: ${withdrawals[0].id}`);
@@ -139,12 +162,14 @@ export class WithdrawalService {
    */
   async approveWithdrawal(withdrawalId: string) {
     this.logger.log(`Approving withdrawal ${withdrawalId}`);
-    
+
     // Get withdrawal details
     const withdrawal = await this.getWithdrawalById(withdrawalId);
-    
+
     if (withdrawal.status !== 'pending') {
-      this.logger.warn(`Withdrawal is not in pending status. Current status: ${withdrawal.status}`);
+      this.logger.warn(
+        `Withdrawal is not in pending status. Current status: ${withdrawal.status}`,
+      );
       throw new Error('Withdrawal is not in pending status');
     }
 
@@ -160,7 +185,7 @@ export class WithdrawalService {
          SET status = $1, "updatedAt" = NOW() 
          WHERE id = $2 
          RETURNING *`,
-        ['approved', withdrawalId]
+        ['approved', withdrawalId],
       );
 
       // Note: Funds were already reserved when withdrawal was created
@@ -169,7 +194,7 @@ export class WithdrawalService {
       // Commit transaction
       this.logger.log('Committing transaction for approval');
       await this.databaseService.commitTransaction();
-      
+
       this.logger.log(`Withdrawal ${withdrawalId} approved successfully`);
       return updatedWithdrawal[0];
     } catch (error) {
@@ -186,12 +211,14 @@ export class WithdrawalService {
    */
   async declineWithdrawal(withdrawalId: string) {
     this.logger.log(`Declining withdrawal ${withdrawalId}`);
-    
+
     // Get withdrawal details
     const withdrawal = await this.getWithdrawalById(withdrawalId);
-    
+
     if (withdrawal.status !== 'pending') {
-      this.logger.warn(`Withdrawal is not in pending status. Current status: ${withdrawal.status}`);
+      this.logger.warn(
+        `Withdrawal is not in pending status. Current status: ${withdrawal.status}`,
+      );
       throw new Error('Withdrawal is not in pending status');
     }
 
@@ -207,7 +234,7 @@ export class WithdrawalService {
          SET status = $1, "updatedAt" = NOW() 
          WHERE id = $2 
          RETURNING *`,
-        ['declined', withdrawalId]
+        ['declined', withdrawalId],
       );
 
       this.logger.log('Returning funds to business balance');
@@ -216,13 +243,13 @@ export class WithdrawalService {
         `UPDATE "Business" 
          SET balance = balance + $1 
          WHERE id = $2`,
-        [withdrawal.amount, withdrawal.businessId]
+        [withdrawal.amount, withdrawal.businessId],
       );
 
       // Commit transaction
       this.logger.log('Committing transaction for decline');
       await this.databaseService.commitTransaction();
-      
+
       this.logger.log(`Withdrawal ${withdrawalId} declined successfully`);
       return updatedWithdrawal[0];
     } catch (error) {
@@ -239,7 +266,7 @@ export class WithdrawalService {
    */
   async update(id: string, data: any) {
     this.logger.log(`Admin updating withdrawal ${id}`);
-    
+
     const fields: string[] = [];
     const values: any[] = [];
     let index = 1;

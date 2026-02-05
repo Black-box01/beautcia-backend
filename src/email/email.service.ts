@@ -13,13 +13,13 @@ export class EmailService {
     const emailSecure = this.configService.get('EMAIL_SECURE') === 'true';
     const emailUser = this.configService.get('EMAIL_USER');
     const emailPass = this.configService.get('EMAIL_PASS');
-    
+
     console.log('Email configuration:', {
       host: emailHost,
       port: emailPort,
       secure: emailSecure,
       user: emailUser ? '***' : 'NOT_SET',
-      pass: emailPass ? '***' : 'NOT_SET'
+      pass: emailPass ? '***' : 'NOT_SET',
     });
 
     // Only create transporter if all required config is present
@@ -33,10 +33,10 @@ export class EmailService {
           pass: emailPass,
         },
         tls: {
-          rejectUnauthorized: false
-        }
+          rejectUnauthorized: false,
+        },
       });
-      
+
       // Verify the connection configuration
       this.transporter.verify((error, success) => {
         if (error) {
@@ -46,7 +46,9 @@ export class EmailService {
         }
       });
     } else {
-      console.warn('Email configuration incomplete - email sending will be disabled');
+      console.warn(
+        'Email configuration incomplete - email sending will be disabled',
+      );
     }
   }
 
@@ -58,9 +60,9 @@ export class EmailService {
       // This prevents the entire request from failing if email is not configured
       return { messageId: 'email_not_configured' };
     }
-    
+
     const emailFrom = this.configService.get('EMAIL_FROM');
-    
+
     const mailOptions = {
       from: emailFrom,
       to,
@@ -119,8 +121,10 @@ export class EmailService {
     const resetUrl = frontendUrl
       ? `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}`
       : null;
-    
-    const webLink = frontendUrl ? `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}` : null;
+
+    const webLink = frontendUrl
+      ? `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}`
+      : null;
 
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
