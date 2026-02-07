@@ -16,7 +16,10 @@ import {
 } from '@nestjs/common';
 import { BusinessService } from './business.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import {
+  FilesInterceptor,
+  FileFieldsInterceptor,
+} from '@nestjs/platform-express';
 import { Multer } from 'multer';
 
 @Controller('businesses')
@@ -192,14 +195,30 @@ export class BusinessController {
   }
 
   @Post('id-images/:id')
-  @UseInterceptors(FilesInterceptor('images', 3)) // Increased from 2 to 3 to accommodate facial image
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'frontImage', maxCount: 1 },
+        { name: 'backImage', maxCount: 1 },
+        { name: 'facialImage', maxCount: 1 },
+      ],
+      {
+        limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+      },
+    ),
+  )
   async uploadIdImages(
     @Param('id') id: string,
     @Body('idType') idType: string,
     @Body('existingFrontUrl') existingFrontUrl: string,
     @Body('existingBackUrl') existingBackUrl: string,
     @Body('existingFacialUrl') existingFacialUrl: string,
-    @UploadedFiles() images: Array<any>,
+    @UploadedFiles()
+    files: {
+      frontImage?: any[];
+      backImage?: any[];
+      facialImage?: any[];
+    },
   ) {
     // Less strict validation - just check that we have an ID
     if (!id || typeof id !== 'string' || id.length === 0) {
@@ -207,102 +226,59 @@ export class BusinessController {
     }
 
     // Debug logging to understand what we're receiving
-    console.log('Controller received images:', images);
+    console.log('Controller received files keys:', Object.keys(files || {}));
     console.log('Controller received existingFrontUrl:', existingFrontUrl);
     console.log('Controller received existingBackUrl:', existingBackUrl);
     console.log('Controller received existingFacialUrl:', existingFacialUrl);
 
-    // Handle the case where we might have existing images
     let frontImage, backImage, facialImage;
-    let validImages: any[] = []; // Declare validImages in outer scope
 
-    // Process images based on what we received
-    if (images && images.length > 0) {
-      // Filter out any null/undefined values from the images array
-      validImages = images.filter((img) => img !== null && img !== undefined);
-      console.log('Valid images after filtering:', validImages);
-
-      // When we receive uploaded images, they take precedence over existing URLs
-      // The frontend sends images in order: front, back, facial (when applicable)
-      if (validImages.length >= 1) {
-        frontImage = validImages[0]; // First uploaded image is front
-      } else {
-        frontImage = existingFrontUrl;
-      }
-
-      if (validImages.length >= 2) {
-        backImage = validImages[1]; // Second uploaded image is back
-      } else {
-        backImage = existingBackUrl;
-      }
-
-      if (validImages.length >= 3) {
-        facialImage = validImages[2]; // Third uploaded image is facial verification
-      } else {
-        facialImage = existingFacialUrl;
-      }
-
-      console.log('Mapping: Using uploaded images with existing URL fallbacks');
+    // Handle Front Image
+    if (files?.frontImage && files.frontImage.length > 0) {
+      frontImage = files.frontImage[0];
+      console.log('Using uploaded front image');
     } else {
-      // We only have existing URLs
       frontImage = existingFrontUrl;
-      backImage = existingBackUrl;
-      facialImage = existingFacialUrl;
-      console.log('Using only existing URLs');
+      console.log('Using existing front image URL');
     }
 
-    // Debug logging to understand what we're sending to the service
-    console.log('Sending to service - frontImage:', frontImage);
-    console.log('Sending to service - backImage:', backImage);
-    console.log('Sending to service - facialImage:', facialImage);
+    // Handle Back Image
+    if (files?.backImage && files.backImage.length > 0) {
+      backImage = files.backImage[0];
+      console.log('Using uploaded back image');
+    } else {
+      backImage = existingBackUrl;
+      console.log('Using existing back image URL');
+    }
+
+    // Handle Facial Image
+    if (files?.facialImage && files.facialImage.length > 0) {
+      facialImage = files.facialImage[0];
+      console.log('Using uploaded facial image');
+    } else {
+      facialImage = existingFacialUrl;
+      console.log('Using existing facial image URL');
+    }
 
     // Validate that we have the required images
     if (!frontImage || !backImage) {
       throw new Error('Both front and back images are required');
     }
 
-    // Additional validation to ensure we have proper image objects when needed
-    // Only validate if we're actually trying to upload new images
-    if (images && images.length > 0) {
-      // If we're uploading a front image, make sure it has the required properties
-      if (
-        validImages.length >= 1 &&
-        frontImage &&
-        typeof frontImage === 'object'
-      ) {
-        if (!frontImage.buffer && !frontImage.path && !frontImage.uri) {
+    // Validate image formats if they are file objects
+    const validateImageFile = (image: any, name: string) => {
+      if (image && typeof image === 'object') {
+        if (!image.buffer && !image.path && !image.uri) {
           throw new Error(
-            'Front image file format not supported. Must have buffer, path, or uri property.',
+            `${name} file format not supported. Must have buffer, path, or uri property.`,
           );
         }
       }
+    };
 
-      // If we're uploading a back image, make sure it has the required properties
-      if (
-        validImages.length >= 2 &&
-        backImage &&
-        typeof backImage === 'object'
-      ) {
-        if (!backImage.buffer && !backImage.path && !backImage.uri) {
-          throw new Error(
-            'Back image file format not supported. Must have buffer, path, or uri property.',
-          );
-        }
-      }
-
-      // If we're uploading a facial image, make sure it has the required properties
-      if (
-        validImages.length >= 3 &&
-        facialImage &&
-        typeof facialImage === 'object'
-      ) {
-        if (!facialImage.buffer && !facialImage.path && !facialImage.uri) {
-          throw new Error(
-            'Facial image file format not supported. Must have buffer, path, or uri property.',
-          );
-        }
-      }
-    }
+    validateImageFile(frontImage, 'Front image');
+    validateImageFile(backImage, 'Back image');
+    validateImageFile(facialImage, 'Facial image');
 
     return this.businessService.uploadIdImages(
       id,

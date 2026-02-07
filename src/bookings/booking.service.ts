@@ -694,6 +694,49 @@ export class BookingService {
       );
     }
 
+    // Handle refund if booking is being rejected
+    if (status === 'rejected' && booking.status !== 'rejected') {
+      // Calculate service price based on location preference
+      let servicePrice = booking.servicePrice;
+      if (
+        booking.notes &&
+        booking.notes.includes('home service') &&
+        booking.serviceHomeServicePrice
+      ) {
+        servicePrice = booking.serviceHomeServicePrice;
+      } else if (
+        booking.notes &&
+        booking.notes.includes('on-site service') &&
+        booking.serviceOnSitePrice
+      ) {
+        servicePrice = booking.serviceOnSitePrice;
+      } else if (
+        booking.notes &&
+        booking.notes.includes('home') &&
+        booking.serviceHomeServicePrice
+      ) {
+        servicePrice = booking.serviceHomeServicePrice;
+      }
+
+      // Check if payment was made to business (balance payment)
+      if (booking.paymentStatus === 'paid_to_business') {
+        const businessDeduction = servicePrice * 0.9;
+        const userRefund = servicePrice; // Full refund for rejection
+
+        // Debit Business
+        await this.databaseService.query(
+          'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
+          [businessDeduction, booking.businessId],
+        );
+
+        // Credit User
+        await this.databaseService.query(
+          'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+          [userRefund, booking.clientId],
+        );
+      }
+    }
+
     try {
       const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
@@ -1207,6 +1250,19 @@ export class BookingService {
     if (booking.status !== 'confirmed') {
       throw new BadRequestException(
         'Booking must be confirmed before marking as completed',
+      );
+    }
+
+    // Check time restriction (must be at least 2 hours after appointment time)
+    const bookingDate = new Date(booking.date);
+    const allowedCompletionTime = new Date(
+      bookingDate.getTime() + 2 * 60 * 60 * 1000,
+    ); // Date + 2 hours
+    const now = new Date();
+
+    if (now < allowedCompletionTime) {
+      throw new BadRequestException(
+        'Booking cannot be completed until 2 hours after the appointment time',
       );
     }
 
