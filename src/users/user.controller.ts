@@ -306,6 +306,7 @@ export class UserController {
 
   // New endpoint for handling push tokens
   @Post(':userId/push-token')
+  @UseGuards(JwtAuthGuard)
   async savePushToken(@Request() req, @Body('pushToken') pushToken: string) {
     // Validate that the user ID in the request matches the authenticated user
     if (req.user.userId !== req.params.userId) {
@@ -317,6 +318,7 @@ export class UserController {
 
   // New endpoint for deleting user account
   @Delete('profile')
+  @UseGuards(JwtAuthGuard)
   async deleteAccount(@Request() req) {
     try {
       const result = await this.userService.deleteAccount(req.user.userId);
@@ -331,6 +333,7 @@ export class UserController {
 
   // Get user preferences
   @Get(':userId/preferences')
+  @UseGuards(JwtAuthGuard)
   async getUserPreferences(@Request() req, @Param('userId') userId: string) {
     // Validate that the user ID in the request matches the authenticated user
     if (req.user.userId !== userId) {
@@ -342,6 +345,7 @@ export class UserController {
 
   // Create or update user preferences
   @Put(':userId/preferences')
+  @UseGuards(JwtAuthGuard)
   async updateUserPreferences(
     @Request() req,
     @Param('userId') userId: string,
@@ -357,6 +361,7 @@ export class UserController {
 
   // Create user preferences (alternative endpoint)
   @Post(':userId/preferences')
+  @UseGuards(JwtAuthGuard)
   async createUserPreferences(
     @Request() req,
     @Param('userId') userId: string,
