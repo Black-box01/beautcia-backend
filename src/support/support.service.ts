@@ -87,7 +87,7 @@ export class SupportService {
           userId,
         },
         orderBy: {
-          createdAt: 'desc',
+          createdAt: 'asc',
         },
         skip,
         take: limit,
@@ -159,7 +159,21 @@ export class SupportService {
     return await this.prisma.supportMessage.count({
       where: {
         userId,
+        senderId: { not: userId },
         isRead: false,
+      } as any,
+    });
+  }
+
+  async markMessagesAsRead(userId: string) {
+    return await this.prisma.supportMessage.updateMany({
+      where: {
+        userId,
+        senderId: { not: userId },
+        isRead: false,
+      } as any,
+      data: {
+        isRead: true,
       },
     });
   }

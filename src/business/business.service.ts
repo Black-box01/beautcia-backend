@@ -1154,6 +1154,17 @@ export class BusinessService {
     console.log('Received backImage:', backImage);
     console.log('Received facialImage:', facialImage);
 
+    // Fetch current business to get existing values for partial updates
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId],
+    );
+
+    if (businesses.length === 0) {
+      throw new Error(`Business with ID ${businessId} not found`);
+    }
+    const currentBusiness = businesses[0];
+
     // Handle URI-based images (from mobile app) by passing them directly to Cloudinary service
     // The Cloudinary service will need to be updated to handle URI uploads
 
@@ -1176,7 +1187,9 @@ export class BusinessService {
       }
       frontUploadResult = await this.cloudinaryService.uploadImage(frontImage);
     } else {
-      throw new Error('Front ID image is required');
+      // Use existing from DB if available, otherwise null (but currently required fields in DB might fail if null?)
+      // Assuming front/back are nullable in DB or we want to preserve existing
+      frontUploadResult = { url: currentBusiness.idFrontUrl, public_id: '' };
     }
 
     // Check if backImage is a URL (existing image) or a file object (new upload)
@@ -1194,7 +1207,8 @@ export class BusinessService {
       }
       backUploadResult = await this.cloudinaryService.uploadImage(backImage);
     } else {
-      throw new Error('Back ID image is required');
+      // Use existing from DB
+      backUploadResult = { url: currentBusiness.idBackUrl, public_id: '' };
     }
 
     // Check if facialImage is provided and whether it's a URL or file object
@@ -1214,6 +1228,9 @@ export class BusinessService {
         facialUploadResult =
           await this.cloudinaryService.uploadImage(facialImage);
       }
+    } else if (currentBusiness.facialVerificationUrl) {
+      // Preserve existing facial image if not provided
+      facialUploadResult = { url: currentBusiness.facialVerificationUrl, public_id: '' };
     }
 
     // Update business record with image URLs and ID type

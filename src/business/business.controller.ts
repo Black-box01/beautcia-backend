@@ -260,11 +260,6 @@ export class BusinessController {
       console.log('Using existing facial image URL');
     }
 
-    // Validate that we have the required images
-    if (!frontImage || !backImage) {
-      throw new Error('Both front and back images are required');
-    }
-
     // Validate image formats if they are file objects
     const validateImageFile = (image: any, name: string) => {
       if (image && typeof image === 'object') {
