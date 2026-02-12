@@ -21,6 +21,8 @@ import { HealthController } from './health.controller';
 import { WithdrawalModule } from './withdrawals/withdrawal.module';
 import { RedirectModule } from './redirect/redirect.module';
 import { TransactionModule } from './transactions/transaction.module';
+import { ReportsModule } from './reports/reports.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
 
 @Module({
   imports: [
@@ -44,6 +46,8 @@ import { TransactionModule } from './transactions/transaction.module';
     WithdrawalModule,
     RedirectModule,
     TransactionModule,
+    ReportsModule,
+    SchedulerModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

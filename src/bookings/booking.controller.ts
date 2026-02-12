@@ -81,6 +81,11 @@ export class BookingController {
     }));
   }
 
+  @Get('declined')
+  async findAllDeclined() {
+    return this.bookingService.findAllDeclined();
+  }
+
   @Get('my-bookings')
   @UseGuards(JwtAuthGuard)
   async findAllForClient(@Request() req) {
@@ -177,11 +182,11 @@ export class BookingController {
   @Put(':id/status')
   async updateStatus(
     @Param('id') id: string,
-    @Body('status') status: string,
+    @Body() body: { status: string; reason?: string },
     @Request() req,
   ) {
     const userId = req.user?.userId || 'admin';
-    return this.bookingService.updateStatus(id, userId, status);
+    return this.bookingService.updateStatus(id, userId, body.status, body.reason);
   }
 
   @Put(':id/complete')

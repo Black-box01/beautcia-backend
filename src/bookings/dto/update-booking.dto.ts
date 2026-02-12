@@ -8,6 +8,10 @@ export class UpdateBookingDto extends PartialType(CreateBookingDto) {
   status?: 'pending' | 'confirmed' | 'cancelled' | 'completed';
 
   @IsOptional()
+  @IsString()
+  reason?: string; // Reason for declining/cancelling
+
+  @IsOptional()
   @IsBoolean()
   isRecurring?: boolean;
 

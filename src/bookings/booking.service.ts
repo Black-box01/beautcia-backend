@@ -218,6 +218,22 @@ export class BookingService {
     }
   }
 
+  async findAllDeclined() {
+    const declinedAppointments = await this.databaseService.query(
+      `SELECT da.*,
+              b.date as "bookingDate",
+              bus.name as "businessName", bus.email as "businessEmail", bus.phone as "businessPhone",
+              u.name as "clientName", u.email as "clientEmail", u.phone as "clientPhone"
+       FROM "DeclinedAppointment" da
+       JOIN "Booking" b ON da."bookingId" = b.id
+       JOIN "Business" bus ON da."businessId" = bus.id
+       JOIN "User" u ON da."clientId" = u.id
+       ORDER BY da."createdAt" DESC`,
+    );
+
+    return declinedAppointments;
+  }
+
   async findAllForClient(userId: string) {
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
@@ -325,8 +341,16 @@ export class BookingService {
           [booking.businessId],
         );
 
+        // Check for pending reports
+        const reports = await this.databaseService.query(
+          'SELECT COUNT(*) as count FROM "Report" WHERE "bookingId" = $1 AND status = $2',
+          [booking.id, 'pending']
+        );
+        const hasPendingReport = parseInt(reports[0].count) > 0;
+
         return {
           ...booking,
+          hasPendingReport,
           client: {
             id: booking.clientId,
             email: booking.clientEmail,
@@ -655,7 +679,7 @@ export class BookingService {
     }
   }
 
-  async updateStatus(id: string, userId: string, status: string) {
+  async updateStatus(id: string, userId: string, status: string, reason?: string) {
     // First, get the booking to check permissions
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
@@ -737,6 +761,18 @@ export class BookingService {
       }
     }
 
+    // If attempting to complete, check for reports
+    if (status === 'completed') {
+      const reports = await this.databaseService.query(
+        'SELECT * FROM "Report" WHERE "bookingId" = $1 AND status = $2',
+        [id, 'pending']
+      );
+      
+      if (reports.length > 0) {
+        throw new BadRequestException('Cannot complete booking with pending reports. Please resolve reports first.');
+      }
+    }
+
     try {
       const updatedBookings: any[] = await this.databaseService.query(
         'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
@@ -748,6 +784,20 @@ export class BookingService {
       }
 
       const updatedBooking = updatedBookings[0];
+
+      // If status is cancelled/rejected and reason is provided, save it
+      if ((status === 'cancelled' || status === 'rejected') && reason) {
+        await this.databaseService.query(
+          `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", "reason")
+           VALUES ($1, $2, $3, $4)`,
+           [
+             updatedBooking.id,
+             updatedBooking.businessId,
+             updatedBooking.clientId,
+             reason
+           ]
+        );
+      }
 
       // Get related data
       const clients: any[] = await this.databaseService.query(
