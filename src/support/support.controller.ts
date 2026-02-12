@@ -96,7 +96,7 @@ export class SupportController {
     // Check if user is admin/support staff
     const userRole = req.user.role?.toLowerCase() || '';
     if (!['admin', 'support'].includes(userRole)) {
-      throw new Error('Unauthorized: Admin access required');
+      throw new ForbiddenException('Admin access required');
     }
 
     return await this.supportService.getUnreadCount();
@@ -108,7 +108,7 @@ export class SupportController {
     // Check if user is admin/support staff
     const userRole = req.user.role?.toLowerCase() || '';
     if (!['admin', 'support'].includes(userRole)) {
-      throw new Error('Unauthorized: Admin access required');
+      throw new ForbiddenException('Admin access required');
     }
 
     return await this.supportService.getSupportMessageById(id);
@@ -125,7 +125,7 @@ export class SupportController {
     // Check if user is admin/support staff
     const userRole = req.user.role?.toLowerCase() || '';
     if (!['admin', 'support'].includes(userRole)) {
-      throw new Error('Unauthorized: Admin access required');
+      throw new ForbiddenException('Admin access required');
     }
 
     return await this.supportService.updateSupportMessage(id, {
