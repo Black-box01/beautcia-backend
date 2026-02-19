@@ -88,6 +88,27 @@ export class SupportController {
     );
   }
 
+  @Post('admin/message')
+  @UseGuards(JwtAuthGuard)
+  async createAdminMessage(
+    @Request() req,
+    @Body('userId') userId: string,
+    @Body('message') message: string,
+    @Body('priority') priority: string = 'normal',
+  ) {
+    const userRole = req.user.role?.toLowerCase() || '';
+    if (!['admin', 'support'].includes(userRole)) {
+      throw new ForbiddenException('Admin access required');
+    }
+
+    return await this.supportService.createAdminSupportMessage(
+      userId,
+      req.user.userId,
+      message,
+      priority,
+    );
+  }
+
   @Get('admin/messages/unread-count')
   @UseGuards(JwtAuthGuard)
   async getUnreadCount(@Request() req) {

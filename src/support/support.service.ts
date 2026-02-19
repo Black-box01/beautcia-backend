@@ -29,6 +29,31 @@ export class SupportService {
     });
   }
 
+  async createAdminSupportMessage(
+    userId: string,
+    adminId: string,
+    message: string,
+    priority: string = 'normal',
+  ) {
+    return await this.prisma.supportMessage.create({
+      data: {
+        userId,
+        senderId: adminId,
+        message,
+        priority,
+      } as any,
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+  }
+
   async getAllSupportMessages(
     page: number = 1,
     limit: number = 10,
