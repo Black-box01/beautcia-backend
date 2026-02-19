@@ -7,22 +7,29 @@ import {
   Body,
   UseGuards,
   Request,
-  UnauthorizedException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { WithdrawalService } from './withdrawal.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { BusinessOwnerGuard } from '../auth/guards/business-owner.guard';
 
 @Controller('withdrawals')
-// @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
 export class WithdrawalController {
   private readonly logger = new Logger(WithdrawalController.name);
 
   constructor(private readonly withdrawalService: WithdrawalService) {}
 
   @Get()
-  async findAll() {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  async findAll(@Request() req) {
+    const userRole = req.user.role?.toLowerCase() || '';
+    if (!['admin', 'super_admin'].includes(userRole)) {
+      throw new ForbiddenException('Admin access required');
+    }
     this.logger.log('Admin: Getting all withdrawals');
     return this.withdrawalService.findAll();
   }
@@ -63,28 +70,49 @@ export class WithdrawalController {
   }
 
   @Post('approve/:withdrawalId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('super_admin')
   async approveWithdrawal(
     @Param('withdrawalId') withdrawalId: string,
     @Request() req,
   ) {
     this.logger.log(`Approving withdrawal ${withdrawalId}`);
 
-    // This endpoint should only be accessible by admins
-    // Add admin validation here based on your auth implementation
-    /* if (!req.user.isAdmin) {
-      this.logger.warn(`Non-admin user attempted to approve withdrawal. User: ${JSON.stringify(req.user)}`);
-      throw new UnauthorizedException('Only administrators can approve withdrawals');
-    } */
+    const userRole = req.user.role?.toLowerCase() || '';
+    if (userRole !== 'super_admin') {
+      this.logger.warn(
+        `Non-super admin user attempted to approve withdrawal. User: ${JSON.stringify(
+          req.user,
+        )}`,
+      );
+      throw new ForbiddenException(
+        'Only super administrators can approve withdrawals',
+      );
+    }
 
     this.logger.log(`Admin user approved withdrawal ${withdrawalId}`);
     return this.withdrawalService.approveWithdrawal(withdrawalId);
   }
 
   @Post('decline/:withdrawalId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('super_admin')
   async declineWithdrawal(
     @Param('withdrawalId') withdrawalId: string,
     @Request() req,
   ) {
+    const userRole = req.user.role?.toLowerCase() || '';
+    if (userRole !== 'super_admin') {
+      this.logger.warn(
+        `Non-super admin user attempted to decline withdrawal. User: ${JSON.stringify(
+          req.user,
+        )}`,
+      );
+      throw new ForbiddenException(
+        'Only super administrators can decline withdrawals',
+      );
+    }
+
     this.logger.log(`Declining withdrawal ${withdrawalId}`);
 
     this.logger.log(`Admin user declined withdrawal ${withdrawalId}`);
@@ -92,7 +120,24 @@ export class WithdrawalController {
   }
 
   @Put(':id')
-  async updateWithdrawal(@Param('id') id: string, @Body() data: any) {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('super_admin')
+  async updateWithdrawal(
+    @Param('id') id: string,
+    @Body() data: any,
+    @Request() req,
+  ) {
+    const userRole = req.user.role?.toLowerCase() || '';
+    if (userRole !== 'super_admin') {
+      this.logger.warn(
+        `Non-super admin user attempted to update withdrawal. User: ${JSON.stringify(
+          req.user,
+        )}`,
+      );
+      throw new ForbiddenException(
+        'Only super administrators can update withdrawals',
+      );
+    }
     return this.withdrawalService.update(id, data);
   }
 }
