@@ -1,4 +1,4 @@
-import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -27,7 +27,34 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: (req: any) => {
+        if (!req) return null;
+
+        // HTTP requests: Authorization header
+        const headerAuth =
+          req.headers?.authorization ||
+          req.handshake?.headers?.authorization ||
+          req.handshake?.headers?.Authorization;
+
+        if (
+          typeof headerAuth === 'string' &&
+          headerAuth.startsWith('Bearer ')
+        ) {
+          return headerAuth.slice(7);
+        }
+
+        // WebSocket auth: token sent in handshake auth
+        const authToken =
+          req.handshake?.auth?.token || req.auth?.token || req.headers?.token;
+
+        if (typeof authToken === 'string') {
+          return authToken.startsWith('Bearer ')
+            ? authToken.slice(7)
+            : authToken;
+        }
+
+        return null;
+      },
       ignoreExpiration: false,
       secretOrKey: jwtSecret,
     });
