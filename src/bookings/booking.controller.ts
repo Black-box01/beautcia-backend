@@ -186,7 +186,12 @@ export class BookingController {
     @Request() req,
   ) {
     const userId = req.user?.userId || 'admin';
-    return this.bookingService.updateStatus(id, userId, body.status, body.reason);
+    return this.bookingService.updateStatus(
+      id,
+      userId,
+      body.status,
+      body.reason,
+    );
   }
 
   @Put(':id/complete')

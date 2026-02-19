@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CreateReportDto } from './dto/create-report.dto';
 
@@ -30,15 +34,19 @@ export class ReportsService {
     // Validate reporting window: Start Time <= Now <= End Time + 30 mins
     const now = new Date();
     const startTime = new Date(booking.date);
-    const endTime = new Date(startTime.getTime() + (booking.duration * 60000));
-    const reportWindowEnd = new Date(endTime.getTime() + (30 * 60000));
+    const endTime = new Date(startTime.getTime() + booking.duration * 60000);
+    const reportWindowEnd = new Date(endTime.getTime() + 30 * 60000);
 
     if (now < startTime) {
-      throw new BadRequestException('You cannot report an appointment before it has started.');
+      throw new BadRequestException(
+        'You cannot report an appointment before it has started.',
+      );
     }
 
     if (now > reportWindowEnd) {
-      throw new BadRequestException('The reporting window has closed (30 minutes after appointment end).');
+      throw new BadRequestException(
+        'The reporting window has closed (30 minutes after appointment end).',
+      );
     }
 
     // Insert report
@@ -88,7 +96,7 @@ export class ReportsService {
       `UPDATE "Report" SET status = 'resolved', "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
       [id],
     );
-    
+
     if (result.length === 0) {
       throw new NotFoundException('Report not found');
     }

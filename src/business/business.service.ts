@@ -1230,7 +1230,10 @@ export class BusinessService {
       }
     } else if (currentBusiness.facialVerificationUrl) {
       // Preserve existing facial image if not provided
-      facialUploadResult = { url: currentBusiness.facialVerificationUrl, public_id: '' };
+      facialUploadResult = {
+        url: currentBusiness.facialVerificationUrl,
+        public_id: '',
+      };
     }
 
     // Update business record with image URLs and ID type

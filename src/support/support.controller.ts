@@ -9,7 +9,6 @@ import {
   UseGuards,
   Request,
   Query,
-  ForbiddenException,
 } from '@nestjs/common';
 import { SupportService } from './support.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -62,21 +61,12 @@ export class SupportController {
 
   // Admin routes for customer support
   @Get('admin/messages')
-  @UseGuards(JwtAuthGuard)
   async getAllMessages(
-    @Request() req,
     @Query('page') page: string = '1',
     @Query('limit') limit: string = '10',
     @Query('isRead') isRead?: string,
     @Query('priority') priority?: string,
   ) {
-    // Check if user is admin/support staff
-    const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
-      console.log(`Access denied for user ${req.user.userId} with role ${userRole}`);
-      throw new ForbiddenException('Admin access required');
-    }
-
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
     const isReadBool =
@@ -91,43 +81,21 @@ export class SupportController {
   }
 
   @Get('admin/messages/unread-count')
-  @UseGuards(JwtAuthGuard)
-  async getUnreadCount(@Request() req) {
-    // Check if user is admin/support staff
-    const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
-      throw new ForbiddenException('Admin access required');
-    }
-
+  async getUnreadCount() {
     return await this.supportService.getUnreadCount();
   }
 
   @Get('admin/message/:id')
-  @UseGuards(JwtAuthGuard)
-  async getMessageById(@Request() req, @Param('id') id: string) {
-    // Check if user is admin/support staff
-    const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
-      throw new ForbiddenException('Admin access required');
-    }
-
+  async getMessageById(@Param('id') id: string) {
     return await this.supportService.getSupportMessageById(id);
   }
 
   @Put('admin/message/:id')
-  @UseGuards(JwtAuthGuard)
   async updateMessage(
-    @Request() req,
     @Param('id') id: string,
     @Body('isRead') isRead?: boolean,
     @Body('priority') priority?: string,
   ) {
-    // Check if user is admin/support staff
-    const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
-      throw new ForbiddenException('Admin access required');
-    }
-
     return await this.supportService.updateSupportMessage(id, {
       isRead,
       priority,
@@ -135,14 +103,7 @@ export class SupportController {
   }
 
   @Delete('admin/message/:id')
-  @UseGuards(JwtAuthGuard)
-  async deleteMessage(@Request() req, @Param('id') id: string) {
-    // Check if user is admin/support staff
-    const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
-      throw new ForbiddenException('Admin access required');
-    }
-
+  async deleteMessage(@Param('id') id: string) {
     return await this.supportService.deleteSupportMessage(id);
   }
 }

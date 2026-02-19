@@ -344,7 +344,7 @@ export class BookingService {
         // Check for pending reports
         const reports = await this.databaseService.query(
           'SELECT COUNT(*) as count FROM "Report" WHERE "bookingId" = $1 AND status = $2',
-          [booking.id, 'pending']
+          [booking.id, 'pending'],
         );
         const hasPendingReport = parseInt(reports[0].count) > 0;
 
@@ -679,7 +679,12 @@ export class BookingService {
     }
   }
 
-  async updateStatus(id: string, userId: string, status: string, reason?: string) {
+  async updateStatus(
+    id: string,
+    userId: string,
+    status: string,
+    reason?: string,
+  ) {
     // First, get the booking to check permissions
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
@@ -765,11 +770,13 @@ export class BookingService {
     if (status === 'completed') {
       const reports = await this.databaseService.query(
         'SELECT * FROM "Report" WHERE "bookingId" = $1 AND status = $2',
-        [id, 'pending']
+        [id, 'pending'],
       );
-      
+
       if (reports.length > 0) {
-        throw new BadRequestException('Cannot complete booking with pending reports. Please resolve reports first.');
+        throw new BadRequestException(
+          'Cannot complete booking with pending reports. Please resolve reports first.',
+        );
       }
     }
 
@@ -790,12 +797,12 @@ export class BookingService {
         await this.databaseService.query(
           `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", "reason")
            VALUES ($1, $2, $3, $4)`,
-           [
-             updatedBooking.id,
-             updatedBooking.businessId,
-             updatedBooking.clientId,
-             reason
-           ]
+          [
+            updatedBooking.id,
+            updatedBooking.businessId,
+            updatedBooking.clientId,
+            reason,
+          ],
         );
       }
 

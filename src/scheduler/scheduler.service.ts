@@ -15,7 +15,7 @@ export class SchedulerService {
   @Cron(CronExpression.EVERY_MINUTE)
   async handleAppointmentStart() {
     this.logger.debug('Checking for starting appointments...');
-    
+
     // Find confirmed bookings that have started but notification not sent
     // Look back 1 hour to ensure we don't miss any, but don't process ancient ones
     const bookings = await this.databaseService.query(`
@@ -39,9 +39,10 @@ export class SchedulerService {
         const durationMinutes = booking.duration || 60; // Default 60 mins if not set
         const startTime = new Date(booking.date);
         const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-        
-        const endTimeString = endTime.toLocaleTimeString('en-US', { 
-          hour: '2-digit', minute: '2-digit' 
+
+        const endTimeString = endTime.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
         });
 
         // Send Email to Client
@@ -54,7 +55,7 @@ export class SchedulerService {
             <p>Your appointment for <strong>${booking.serviceName}</strong> at <strong>${booking.businessName}</strong> has started.</p>
             <p>Estimated completion time: <strong>${endTimeString}</strong> (${durationMinutes} mins).</p>
             <p>Enjoy your service!</p>
-          `
+          `,
         );
 
         // Send Email to Business (if email exists)
@@ -66,19 +67,22 @@ export class SchedulerService {
               <h1>Appointment Started</h1>
               <p>The appointment for <strong>${booking.serviceName}</strong> with <strong>${booking.clientName}</strong> has started.</p>
               <p>Estimated completion time: <strong>${endTimeString}</strong> (${durationMinutes} mins).</p>
-            `
+            `,
           );
         }
 
         // Mark as sent
         await this.databaseService.query(
           'UPDATE "Booking" SET "startNotificationSent" = true WHERE id = $1',
-          [booking.id]
+          [booking.id],
         );
-        
+
         this.logger.log(`Sent start notification for booking ${booking.id}`);
       } catch (error) {
-        this.logger.error(`Failed to process start notification for booking ${booking.id}`, error);
+        this.logger.error(
+          `Failed to process start notification for booking ${booking.id}`,
+          error,
+        );
       }
     }
   }
@@ -115,18 +119,21 @@ export class SchedulerService {
             <p>Your appointment for <strong>${booking.serviceName}</strong> should be completed by now.</p>
             <p>How did it go? If you have any issues, please report them through the application.</p>
             <p>If everything went well, please leave a review!</p>
-          `
+          `,
         );
 
         // Mark as sent
         await this.databaseService.query(
           'UPDATE "Booking" SET "endNotificationSent" = true WHERE id = $1',
-          [booking.id]
+          [booking.id],
         );
-        
+
         this.logger.log(`Sent end notification for booking ${booking.id}`);
       } catch (error) {
-        this.logger.error(`Failed to process end notification for booking ${booking.id}`, error);
+        this.logger.error(
+          `Failed to process end notification for booking ${booking.id}`,
+          error,
+        );
       }
     }
   }
