@@ -122,7 +122,15 @@ export class UserController {
         values.push(updateData.role);
       }
 
-      // phoneNumber column does not exist on User table
+      if (updateData.phoneNumber !== undefined) {
+        fields.push(`"phoneNumber" = $${index++}`);
+        values.push(updateData.phoneNumber);
+      }
+
+      if (updateData.address !== undefined) {
+        fields.push(`address = $${index++}`);
+        values.push(updateData.address);
+      }
 
       if (updateData.balance !== undefined) {
         fields.push(`balance = $${index++}`);

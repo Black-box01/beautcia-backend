@@ -47,8 +47,13 @@ async function getOrCreateApp() {
       origin: [
         'http://localhost:3000',
         'http://localhost:3001',
+        'http://localhost:3006',
+        'http://192.168.121.75:3000',
+        'http://192.168.121.75:3001',
+        'http://192.168.121.75:3006',
         'https://beautcia-admin.vercel.app',
         'https://beautcia-frontend.vercel.app', // Added common frontend origin as well
+        'https://dashboard.beautcia.com', // Added common frontend origin as well
         /\.vercel\.app$/, // Allow all vercel subdomains for flexibility
       ],
       methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
@@ -109,8 +114,13 @@ async function bootstrap() {
     origin: [
       'http://localhost:3000',
       'http://localhost:3001',
+      'http://localhost:3006',
+      'http://192.168.121.75:3000',
+      'http://192.168.121.75:3001',
+      'http://192.168.121.75:3006',
       'https://beautcia-admin.vercel.app',
       'https://beautcia-frontend.vercel.app',
+      'https://dashboard.beautcia.com',
       /\.vercel\.app$/,
     ],
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
