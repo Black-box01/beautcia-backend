@@ -873,6 +873,10 @@ export class BusinessService {
       reviewCount?: number;
       balance?: number;
       confirmed?: boolean;
+      openingHours?: string;
+      idFrontUrl?: string;
+      idBackUrl?: string;
+      facialVerificationUrl?: string;
     },
   ) {
     const fields: string[] = [];
@@ -958,18 +962,6 @@ export class BusinessService {
       valueIndex++;
     }
 
-    if (profileData.state !== undefined) {
-      fields.push(`"state" = $${valueIndex}`);
-      values.push(profileData.state);
-      valueIndex++;
-    }
-
-    if (profileData.zipCode !== undefined) {
-      fields.push(`"zipCode" = $${valueIndex}`);
-      values.push(profileData.zipCode);
-      valueIndex++;
-    }
-
     if (profileData.idType !== undefined) {
       fields.push(`"idType" = $${valueIndex}`);
       values.push(profileData.idType);
@@ -1009,6 +1001,30 @@ export class BusinessService {
     if (profileData.confirmed !== undefined) {
       fields.push(`"confirmed" = $${valueIndex}`);
       values.push(String(profileData.confirmed) === 'true');
+      valueIndex++;
+    }
+
+    if (profileData.openingHours !== undefined) {
+      fields.push(`"openingHours" = $${valueIndex}`);
+      values.push(profileData.openingHours);
+      valueIndex++;
+    }
+
+    if (profileData.idFrontUrl !== undefined) {
+      fields.push(`"idFrontUrl" = $${valueIndex}`);
+      values.push(profileData.idFrontUrl);
+      valueIndex++;
+    }
+
+    if (profileData.idBackUrl !== undefined) {
+      fields.push(`"idBackUrl" = $${valueIndex}`);
+      values.push(profileData.idBackUrl);
+      valueIndex++;
+    }
+
+    if (profileData.facialVerificationUrl !== undefined) {
+      fields.push(`"facialVerificationUrl" = $${valueIndex}`);
+      values.push(profileData.facialVerificationUrl);
       valueIndex++;
     }
 

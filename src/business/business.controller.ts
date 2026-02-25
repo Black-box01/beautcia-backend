@@ -13,9 +13,14 @@ import {
   UseInterceptors,
   HttpException,
   HttpStatus,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import { BusinessService } from './business.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { UpdateBusinessDto } from './dto/update-business.dto';
 import {
   FilesInterceptor,
   FileFieldsInterceptor,
@@ -99,13 +104,19 @@ export class BusinessController {
 
   // Admin endpoint - update business by ID
   @Put(':id')
-  async updateBusinessById(@Param('id') id: string, @Body() updateData: any) {
-    console.log('Admin updating business:', id, updateData);
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  @UsePipes(new ValidationPipe({ transform: true }))
+  async updateBusinessById(
+    @Param('id') id: string,
+    @Body() updateBusinessDto: UpdateBusinessDto,
+  ) {
+    console.log('Admin updating business:', id, updateBusinessDto);
     try {
       // Use the existing updateBusinessProfile method
       const result = await this.businessService.updateBusinessProfile(
         id,
-        updateData,
+        updateBusinessDto,
       );
       console.log('Business updated successfully:', result);
       return result;
