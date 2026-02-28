@@ -330,6 +330,12 @@ export class UserService {
       index++;
     }
 
+    if (data.facialVerificationUrl !== undefined) {
+      fields.push(`"facialVerificationUrl"`);
+      values.push(data.facialVerificationUrl);
+      index++;
+    }
+
     if (data.workHours !== undefined) {
       fields.push(`"workHours"`);
       values.push(data.workHours);
@@ -472,6 +478,11 @@ export class UserService {
     if (data.idBackUrl !== undefined) {
       fields.push(`"idBackUrl" = $${index++}`);
       values.push(data.idBackUrl);
+    }
+
+    if (data.facialVerificationUrl !== undefined) {
+      fields.push(`"facialVerificationUrl" = $${index++}`);
+      values.push(data.facialVerificationUrl);
     }
 
     if (data.workHours !== undefined) {

@@ -64,6 +64,10 @@ export class UpdateBusinessProfileDto {
   @IsUrl()
   idBackUrl?: string;
 
+  @IsOptional()
+  @IsUrl()
+  facialVerificationUrl?: string;
+
   // Bank details fields
   @IsOptional()
   @IsString()
