@@ -34,6 +34,21 @@ export class AuthService {
         throw new ConflictException('User with this email already exists');
       }
 
+      // Generate unique referral code for the new user
+      const referralCode = await this.generateReferralCode();
+
+      // Find referrer if referral code provided
+      let referrerId = null;
+      if (registerDto.referralCode) {
+        const referrers = await this.databaseService.query(
+          'SELECT id FROM "User" WHERE "referralCode" = $1',
+          [registerDto.referralCode],
+        );
+        if (referrers.length > 0) {
+          referrerId = referrers[0].id;
+        }
+      }
+
       // Generate UUID
       const { v4: uuidv4 } = await import('uuid');
 
@@ -42,9 +57,9 @@ export class AuthService {
 
       // Create user with email not verified
       const users = await this.databaseService.query(
-        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "createdAt", "updatedAt") 
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) 
-         RETURNING id, email, name, role`,
+        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "referralCode", "referredBy", "createdAt", "updatedAt") 
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) 
+         RETURNING id, email, name, role, "referralCode"`,
         [
           uuidv4(),
           registerDto.email,
@@ -52,6 +67,8 @@ export class AuthService {
           registerDto.name,
           registerDto.role || 'client',
           false,
+          referralCode,
+          referrerId,
         ],
       );
 
@@ -81,6 +98,7 @@ export class AuthService {
           email: user.email,
           name: user.name,
           role: user.role,
+          referralCode: user.referralCode,
         },
         requiresEmailVerification: true,
       };
@@ -95,6 +113,25 @@ export class AuthService {
         message: 'Registration failed. Please try again later.',
       };
     }
+  }
+
+  // Generate unique referral code
+  private async generateReferralCode(): Promise<string> {
+    const { v4: uuidv4 } = await import('uuid');
+    const baseCode = uuidv4().replace(/-/g, '').substring(0, 8).toUpperCase();
+    
+    // Ensure uniqueness by checking database
+    const existing = await this.databaseService.query(
+      'SELECT id FROM "User" WHERE "referralCode" = $1',
+      [baseCode],
+    );
+    
+    if (existing.length > 0) {
+      // Recursively generate new code if exists
+      return this.generateReferralCode();
+    }
+    
+    return baseCode;
   }
 
   // Generate and send an email verification OTP (token)

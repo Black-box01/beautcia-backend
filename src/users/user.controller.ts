@@ -382,4 +382,36 @@ export class UserController {
 
     return this.userService.updateUserPreferences(userId, preferencesData);
   }
+
+  // Get user referrals (for admin panel)
+  @Get(':userId/referrals')
+  async getUserReferrals(@Param('userId') userId: string) {
+    try {
+      const referrals = await this.databaseService.query(
+        `SELECT 
+          u.id,
+          u.email,
+          u.name,
+          u."referralCode",
+          u."referredBy",
+          u.role,
+          u."createdAt",
+          u."profileImageUrl",
+          u."phoneNumber",
+          u.balance
+         FROM "User" u
+         WHERE u."referredBy" = $1
+         ORDER BY u."createdAt" DESC`,
+        [userId],
+      );
+      
+      return referrals;
+    } catch (error) {
+      console.error('Error fetching user referrals:', error);
+      throw new HttpException(
+        error.message || 'Failed to fetch referrals',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
 }

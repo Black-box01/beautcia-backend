@@ -22,6 +22,8 @@ model User {
   address                          String?
   phoneNumber                      String?
   balance                          Float?              @default(0) @db.Real
+  referralCode                     String?             @unique
+  referredBy                       String?
   bookings                         Booking[]
   ownedBusiness                    Business?
   Message_Message_receiverIdToUser Message[]           @relation("Message_receiverIdToUser")
@@ -37,9 +39,12 @@ model User {
   SentSupportMessages              SupportMessage[]    @relation("SupportMessageSender")
   reports                          Report[]
   declinedAppointments             DeclinedAppointment[]
+  referredUsers                    User[]              @relation("UserReferredByUser")
+  referrer                         User?               @relation("UserReferredByUser", fields: [referredBy], references: [id])
 
   @@index([email], map: "idx_user_email")
   @@index([role], map: "idx_user_role")
+  @@index([referralCode], map: "idx_user_referral_code")
 }
 
 model Booking {
