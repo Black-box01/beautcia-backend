@@ -71,7 +71,7 @@ export class SupportController {
     @Query('priority') priority?: string,
   ) {
     const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
+    if (!['admin', 'super_admin', 'support'].includes(userRole)) {
       throw new ForbiddenException('Admin access required');
     }
 
@@ -97,7 +97,7 @@ export class SupportController {
     @Body('priority') priority: string = 'normal',
   ) {
     const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
+    if (!['admin', 'super_admin', 'support'].includes(userRole)) {
       throw new ForbiddenException('Admin access required');
     }
 
@@ -113,7 +113,7 @@ export class SupportController {
   @UseGuards(JwtAuthGuard)
   async getUnreadCount(@Request() req) {
     const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
+    if (!['admin', 'super_admin', 'support'].includes(userRole)) {
       throw new ForbiddenException('Admin access required');
     }
 
@@ -124,7 +124,7 @@ export class SupportController {
   @UseGuards(JwtAuthGuard)
   async getMessageById(@Request() req, @Param('id') id: string) {
     const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
+    if (!['admin', 'super_admin', 'support'].includes(userRole)) {
       throw new ForbiddenException('Admin access required');
     }
 
@@ -140,7 +140,7 @@ export class SupportController {
     @Body('priority') priority?: string,
   ) {
     const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
+    if (!['admin', 'super_admin', 'support'].includes(userRole)) {
       throw new ForbiddenException('Admin access required');
     }
 
@@ -154,7 +154,7 @@ export class SupportController {
   @UseGuards(JwtAuthGuard)
   async deleteMessage(@Request() req, @Param('id') id: string) {
     const userRole = req.user.role?.toLowerCase() || '';
-    if (!['admin', 'support'].includes(userRole)) {
+    if (!['admin', 'super_admin', 'support'].includes(userRole)) {
       throw new ForbiddenException('Admin access required');
     }
 
