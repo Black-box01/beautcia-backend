@@ -35,7 +35,7 @@ export class WithdrawalController {
   }
 
   @Post('request/:businessId')
-  @UseGuards(BusinessOwnerGuard)
+  @UseGuards(JwtAuthGuard, BusinessOwnerGuard)
   async createWithdrawal(
     @Param('businessId') businessId: string,
     @Body()
@@ -56,7 +56,7 @@ export class WithdrawalController {
   }
 
   @Get('business/:businessId')
-  @UseGuards(BusinessOwnerGuard)
+  @UseGuards(JwtAuthGuard, BusinessOwnerGuard)
   async getBusinessWithdrawals(
     @Param('businessId') businessId: string,
     @Request() req,

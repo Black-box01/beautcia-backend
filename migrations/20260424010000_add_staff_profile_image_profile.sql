@@ -1,0 +1,54 @@
+-- Migration: Add staff profile image upload functionality to business profile screen
+-- Date: 2026-04-24
+-- Description: This migration documents the implementation of staff profile picture upload 
+--              functionality in the business profile screen (profile.tsx)
+--
+-- Changes Made:
+-- 1. Added profile image picker UI when creating new staff
+-- 2. Added profile image picker UI when editing existing staff
+-- 3. Implemented image upload after staff creation
+-- 4. Implemented image upload after staff update
+-- 5. Added image validation (max 10MB, square aspect ratio)
+-- 6. Added permission handling for media library access
+-- 7. Integrated with existing useUploadStaffImage hook
+-- 8. Updated React Query cache to reflect new images immediately
+--
+-- Database Fields Used:
+-- - Staff.profileImageUrl (String, nullable) - Already exists in schema
+--
+-- Frontend Implementation:
+-- - File: beautciaNew/app/(business-tabs)/profile.tsx
+-- 
+-- For Creating New Staff:
+--   - State: staffProfileImage (tracks selected image URI for new staff)
+--   - Function: pickStaffProfileImage() - Opens image picker with validation
+--   - Integration: Image upload in handleAddStaff() onSuccess callback
+--
+-- For Editing Existing Staff:
+--   - State: editingStaffProfileImage (tracks selected image URI for editing staff)
+--   - Function: pickEditingStaffProfileImage() - Opens image picker with validation
+--   - Integration: Image upload in handleSaveEditedStaff() onSuccess callback
+--   - Added remove image button to clear selected image
+--
+-- UI Components:
+-- - New Staff: Circular image picker (120x120px) with "Tap to upload" placeholder
+-- - Edit Staff: Circular image picker (100x100px) with preview and remove option
+-- - Both: Dashed border, person icon placeholder, change/remove buttons
+--
+-- Backend Integration:
+-- - Hook: useUploadStaffImage from use-staff.ts
+-- - Endpoint: POST /staff/:id/image
+-- - Storage: Cloudinary via backend service
+--
+-- Features:
+-- - Automatic upload after staff creation/update
+-- - Image size validation (10MB limit)
+-- - Platform-specific permission handling (iOS/Android)
+-- - Error handling with user-friendly alerts
+-- - Immediate UI update via React Query cache manipulation
+-- - Remove image option when editing staff
+--
+-- NOTE: This is a documentation migration. No database schema changes required
+--       as the profileImageUrl field already exists in the Staff table.
+
+SELECT 'Staff profile image upload functionality documented for business profile screen' AS migration_status;

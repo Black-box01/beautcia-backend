@@ -1,0 +1,40 @@
+-- Migration: Add staff profile image upload functionality to employees screen
+-- Date: 2026-04-24
+-- Description: This migration documents the implementation of staff profile picture upload 
+--              functionality in the employees management screen (employees.tsx)
+--
+-- Changes Made:
+-- 1. Added profile image picker UI in Add Staff modal
+-- 2. Added profile image picker UI in Edit Staff modal
+-- 3. Implemented image upload after staff creation
+-- 4. Implemented image upload after staff update
+-- 5. Added image validation (max 10MB, square aspect ratio)
+-- 6. Added permission handling for media library access
+-- 7. Integrated with existing useUploadStaffImage hook
+-- 8. Updated React Query cache to reflect new images immediately
+--
+-- Database Fields Used:
+-- - Staff.profileImageUrl (String, nullable) - Already exists in schema
+--
+-- Frontend Implementation:
+-- - File: beautciaNew/app/(business-tabs)/menu-screens/employees.tsx
+-- - State: staffProfileImage (tracks selected image URI)
+-- - State: uploadingImage (tracks upload status)
+-- - Function: pickStaffImage() - Opens image picker with validation
+-- - Function: handleUploadStaffImage() - Uploads image to Cloudinary via API
+-- - Integration: useUploadStaffImage hook from use-staff.ts
+-- - Backend Endpoint: POST /staff/:id/image
+--
+-- Features:
+-- - Circular image preview (120x120px)
+-- - Dashed border placeholder when no image selected
+-- - Change image button when image is selected
+-- - Automatic upload after staff creation/update
+-- - Image size validation (10MB limit)
+-- - Platform-specific permission handling (iOS/Android)
+-- - Error handling and user feedback
+--
+-- NOTE: This is a documentation migration. No database schema changes required
+--       as the profileImageUrl field already exists in the Staff table.
+
+SELECT 'Staff profile image upload functionality documented for employees screen' AS migration_status;

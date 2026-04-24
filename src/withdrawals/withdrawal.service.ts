@@ -47,75 +47,94 @@ export class WithdrawalService {
     this.logger.log(
       `Creating withdrawal for business ${businessId} with amount ${withdrawalData.amount}`,
     );
-
-    // Validate business exists
-    this.logger.log(`Validating business ${businessId} exists`);
-    const business = await this.databaseService.query(
-      'SELECT id, balance FROM "Business" WHERE id = $1',
-      [businessId],
+    this.logger.log(
+      `Withdrawal data: ${JSON.stringify(withdrawalData)}`,
     );
 
-    if (business.length === 0) {
-      this.logger.warn(`Business with ID ${businessId} not found`);
-      throw new NotFoundException(`Business with ID ${businessId} not found`);
-    }
-
-    const businessBalance = business[0].balance || 0;
-    this.logger.log(`Business balance: ${businessBalance}`);
-
-    // Check if business has sufficient balance
-    if (businessBalance < withdrawalData.amount) {
-      this.logger.warn(
-        `Insufficient balance for withdrawal. Balance: ${businessBalance}, Requested: ${withdrawalData.amount}`,
-      );
-      throw new Error('Insufficient balance for withdrawal');
-    }
-
-    // Start transaction
-    this.logger.log('Starting database transaction');
-    await this.databaseService.beginTransaction();
-
     try {
-      this.logger.log('Creating withdrawal record');
-      // Create withdrawal record
-      const withdrawal = await this.databaseService.query(
-        `INSERT INTO "Withdrawal" ("businessId", "amount", "accountName", "accountNumber", "bankName", "status", "createdAt", "updatedAt")
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-         RETURNING *`,
-        [
-          businessId,
-          withdrawalData.amount,
-          withdrawalData.accountName,
-          withdrawalData.accountNumber,
-          withdrawalData.bankName,
-          'pending',
-        ],
+      // Validate business exists
+      this.logger.log(`Validating business ${businessId} exists`);
+      const business = await this.databaseService.query(
+        'SELECT id, balance FROM "Business" WHERE id = $1',
+        [businessId],
       );
 
-      this.logger.log(`Withdrawal record created with ID: ${withdrawal[0].id}`);
+      if (business.length === 0) {
+        this.logger.warn(`Business with ID ${businessId} not found`);
+        throw new NotFoundException(`Business with ID ${businessId} not found`);
+      }
 
-      this.logger.log('Updating business balance');
-      // Reserve amount by deducting from business balance
-      await this.databaseService.query(
-        `UPDATE "Business" 
-         SET balance = balance - $1 
-         WHERE id = $2`,
-        [withdrawalData.amount, businessId],
-      );
+      const businessBalance = business[0].balance || 0;
+      this.logger.log(`Business balance: ${businessBalance}`);
 
-      this.logger.log('Business balance updated successfully');
+      // Check if business has sufficient balance
+      if (businessBalance < withdrawalData.amount) {
+        this.logger.warn(
+          `Insufficient balance for withdrawal. Balance: ${businessBalance}, Requested: ${withdrawalData.amount}`,
+        );
+        throw new Error('Insufficient balance for withdrawal');
+      }
 
-      // Commit transaction
-      this.logger.log('Committing transaction');
-      await this.databaseService.commitTransaction();
+      // Start transaction
+      this.logger.log('Starting database transaction');
+      await this.databaseService.beginTransaction();
 
-      this.logger.log('Withdrawal created successfully');
-      return withdrawal[0];
+      try {
+        this.logger.log('Creating withdrawal record');
+        // Create withdrawal record
+        const withdrawal = await this.databaseService.query(
+          `INSERT INTO "Withdrawal" ("businessId", "amount", "accountName", "accountNumber", "bankName", "status", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+           RETURNING *`,
+          [
+            businessId,
+            withdrawalData.amount,
+            withdrawalData.accountName,
+            withdrawalData.accountNumber,
+            withdrawalData.bankName,
+            'pending',
+          ],
+        );
+
+        this.logger.log(`Withdrawal record created with ID: ${withdrawal[0].id}`);
+
+        this.logger.log('Updating business balance');
+        // Reserve amount by deducting from business balance
+        await this.databaseService.query(
+          `UPDATE "Business" 
+           SET balance = balance - $1 
+           WHERE id = $2`,
+          [withdrawalData.amount, businessId],
+        );
+
+        this.logger.log('Business balance updated successfully');
+
+        // Commit transaction
+        this.logger.log('Committing transaction');
+        await this.databaseService.commitTransaction();
+
+        this.logger.log('Withdrawal created successfully');
+        return withdrawal[0];
+      } catch (error) {
+        this.logger.error('Error in transaction, rolling back:', error);
+        this.logger.error('Error stack:', error.stack);
+        // Rollback transaction on error
+        try {
+          await this.databaseService.rollbackTransaction();
+          this.logger.log('Transaction rolled back successfully');
+        } catch (rollbackError) {
+          this.logger.error('Error rolling back transaction:', rollbackError);
+        }
+        throw error;
+      }
     } catch (error) {
       this.logger.error('Error creating withdrawal:', error);
-      // Rollback transaction on error
-      this.logger.log('Rolling back transaction');
-      await this.databaseService.rollbackTransaction();
+      this.logger.error('Error details:', {
+        message: error.message,
+        stack: error.stack,
+        name: error.name,
+        code: error.code,
+      });
       throw error;
     }
   }

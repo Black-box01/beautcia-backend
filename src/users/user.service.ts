@@ -75,6 +75,8 @@ export class UserService {
       profileImageUrl: user.profileImageUrl,
       address: user.address,
       phoneNumber: user.phoneNumber,
+      referralCode: user.referralCode,
+      referredBy: user.referredBy,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };
@@ -252,7 +254,7 @@ export class UserService {
     }
 
     if (data.phone !== undefined) {
-      fields.push(`"phoneNumber"`);
+      fields.push(`"phone"`);
       values.push(data.phone);
       index++;
     }
@@ -411,7 +413,7 @@ export class UserService {
     }
 
     if (data.phone !== undefined) {
-      fields.push(`"phoneNumber" = $${index++}`);
+      fields.push(`"phone" = $${index++}`);
       values.push(data.phone);
     }
 

@@ -24,17 +24,26 @@ export class BusinessOwnerGuard implements CanActivate {
     this.logger.log(`Request params: ${JSON.stringify(params)}`);
     this.logger.log(`Request body: ${JSON.stringify(request.body)}`);
 
-    // Check if user is a business owner
-    if (user.role !== 'business') {
+    // Check if user exists (should be set by JwtAuthGuard)
+    if (!user) {
+      this.logger.error('User object not found on request. Make sure JwtAuthGuard is applied before BusinessOwnerGuard.');
+      throw new ForbiddenException('Authentication required');
+    }
+
+    // Check if user is a business owner or admin
+    const allowedRoles = ['business', 'admin', 'super_admin'];
+    const userRole = user.role?.toLowerCase() || '';
+    
+    if (!allowedRoles.includes(userRole)) {
       this.logger.warn(
         `User with role ${user.role} is not authorized for business actions`,
       );
       throw new ForbiddenException(
-        'Only business owners can perform this action',
+        'Only business owners or administrators can perform this action',
       );
     }
 
-    // Check if user owns the business they're trying to access
+    // Check if user owns the business they're trying to access (skip for admins)
     const businessId = params.businessId || request.body.businessId;
     if (!businessId) {
       this.logger.warn('Business ID is required but not provided');
@@ -57,6 +66,15 @@ export class BusinessOwnerGuard implements CanActivate {
       throw new ForbiddenException('Business not found');
     }
 
+    // Admins and super_admins can access any business
+    if (['admin', 'super_admin'].includes(userRole)) {
+      this.logger.log(
+        `Admin/super_admin ${user.userId} granted access to business ${businessId}`,
+      );
+      return true;
+    }
+
+    // Business owners can only access their own business
     if (businesses[0].ownerId !== user.userId) {
       this.logger.warn(
         `User ${user.userId} does not own business ${businessId}. Business owner is ${businesses[0].ownerId}`,
