@@ -48,6 +48,71 @@ export class UsersService {
     return referrals;
   }
 
+  async getFavorites(userId: string) {
+    const users = await this.databaseService.query(
+      'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
+      [userId],
+    );
+    
+    if (users.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+    
+    return users[0].favoriteBusinessIds || [];
+  }
+
+  async addToFavorites(userId: string, businessId: string) {
+    // Get current favorites
+    const users = await this.databaseService.query(
+      'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
+      [userId],
+    );
+    
+    if (users.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+    
+    const currentFavorites = users[0].favoriteBusinessIds || [];
+    
+    // Add business ID if not already present
+    if (!currentFavorites.includes(businessId)) {
+      currentFavorites.push(businessId);
+      
+      // Update the user's favorites
+      await this.databaseService.query(
+        'UPDATE "User" SET "favoriteBusinessIds" = $1, "updatedAt" = NOW() WHERE id = $2',
+        [currentFavorites, userId],
+      );
+    }
+    
+    return { success: true, favoriteBusinessIds: currentFavorites };
+  }
+
+  async removeFromFavorites(userId: string, businessId: string) {
+    // Get current favorites
+    const users = await this.databaseService.query(
+      'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
+      [userId],
+    );
+    
+    if (users.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+    
+    let currentFavorites = users[0].favoriteBusinessIds || [];
+    
+    // Remove business ID if present
+    currentFavorites = currentFavorites.filter((id: string) => id !== businessId);
+    
+    // Update the user's favorites
+    await this.databaseService.query(
+      'UPDATE "User" SET "favoriteBusinessIds" = $1, "updatedAt" = NOW() WHERE id = $2',
+      [currentFavorites, userId],
+    );
+    
+    return { success: true, favoriteBusinessIds: currentFavorites };
+  }
+
   async update(id: string, updateData: any) {
     const fields: string[] = [];
     const values: any[] = [];

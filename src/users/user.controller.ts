@@ -414,4 +414,86 @@ export class UserController {
       );
     }
   }
+
+  @Get(':userId/favorites')
+  async getUserFavorites(@Param('userId') userId: string) {
+    try {
+      const users = await this.databaseService.query(
+        'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
+        [userId],
+      );
+      
+      if (users.length === 0) {
+        return [];
+      }
+      
+      return users[0].favoriteBusinessIds || [];
+    } catch (error) {
+      console.error('Error fetching favorites:', error);
+      return [];
+    }
+  }
+
+  @Post(':userId/favorites/:businessId')
+  async addToFavorites(
+    @Param('userId') userId: string,
+    @Param('businessId') businessId: string,
+  ) {
+    try {
+      const users = await this.databaseService.query(
+        'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
+        [userId],
+      );
+      
+      if (users.length === 0) {
+        return { success: false, message: 'User not found' };
+      }
+      
+      const currentFavorites = users[0].favoriteBusinessIds || [];
+      
+      if (!currentFavorites.includes(businessId)) {
+        currentFavorites.push(businessId);
+        
+        await this.databaseService.query(
+          'UPDATE "User" SET "favoriteBusinessIds" = $1, "updatedAt" = NOW() WHERE id = $2',
+          [currentFavorites, userId],
+        );
+      }
+      
+      return { success: true, favoriteBusinessIds: currentFavorites };
+    } catch (error) {
+      console.error('Error adding to favorites:', error);
+      return { success: false, message: 'Failed to add favorite' };
+    }
+  }
+
+  @Delete(':userId/favorites/:businessId')
+  async removeFromFavorites(
+    @Param('userId') userId: string,
+    @Param('businessId') businessId: string,
+  ) {
+    try {
+      const users = await this.databaseService.query(
+        'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
+        [userId],
+      );
+      
+      if (users.length === 0) {
+        return { success: false, message: 'User not found' };
+      }
+      
+      let currentFavorites = users[0].favoriteBusinessIds || [];
+      currentFavorites = currentFavorites.filter((id: string) => id !== businessId);
+      
+      await this.databaseService.query(
+        'UPDATE "User" SET "favoriteBusinessIds" = $1, "updatedAt" = NOW() WHERE id = $2',
+        [currentFavorites, userId],
+      );
+      
+      return { success: true, favoriteBusinessIds: currentFavorites };
+    } catch (error) {
+      console.error('Error removing from favorites:', error);
+      return { success: false, message: 'Failed to remove favorite' };
+    }
+  }
 }

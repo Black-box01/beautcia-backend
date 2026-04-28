@@ -41,6 +41,7 @@ model User {
   declinedAppointments             DeclinedAppointment[]
   referredUsers                    User[]              @relation("UserReferredByUser")
   referrer                         User?               @relation("UserReferredByUser", fields: [referredBy], references: [id])
+  favoriteBusinessIds              String[]            @default([])
 
   @@index([email], map: "idx_user_email")
   @@index([role], map: "idx_user_role")
