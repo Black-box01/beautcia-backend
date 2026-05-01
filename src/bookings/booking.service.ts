@@ -831,6 +831,15 @@ export class BookingService {
         staffData = staff.length > 0 ? staff[0] : null;
       }
 
+      // Send notifications based on status change
+      if (status === 'confirmed' && booking.status !== 'confirmed') {
+        // Send acceptance notification to client
+        await this.sendAcceptanceNotification(updatedBooking, booking);
+      } else if ((status === 'cancelled' || status === 'rejected') && booking.status !== status) {
+        // Send decline notification to client
+        await this.sendDeclineNotification(updatedBooking, booking, reason);
+      }
+
       return {
         ...updatedBooking,
         client: clients.length > 0 ? clients[0] : null,
@@ -1430,6 +1439,401 @@ export class BookingService {
       throw new Error(
         'Failed to mark booking as completed due to an unexpected error',
       );
+    }
+  }
+
+  private async sendAcceptanceNotification(
+    booking: any,
+    originalBooking: any,
+  ) {
+    try {
+      // Get client details
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [originalBooking.clientId],
+      );
+
+      if (clients.length > 0) {
+        const client = clients[0];
+
+        // Send email notification to client
+        const bookingDate = new Date(booking.date);
+        const formattedDate = bookingDate.toLocaleDateString();
+        const formattedTime = bookingDate.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        const bookingDetails = {
+          serviceName: originalBooking.serviceName,
+          date: formattedDate,
+          time: formattedTime,
+          businessName: originalBooking.businessName,
+        };
+
+        await this.emailService.sendEmail(
+          client.email,
+          'Booking Accepted',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1>Booking Accepted</h1>
+            <p>Hello ${client.name},</p>
+            <p>Your booking has been accepted by the business:</p>
+            <ul>
+              <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
+              <li><strong>Business:</strong> ${bookingDetails.businessName}</li>
+              <li><strong>Date:</strong> ${bookingDetails.date}</li>
+              <li><strong>Time:</strong> ${bookingDetails.time}</li>
+            </ul>
+            <p>We look forward to seeing you!</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `,
+        );
+
+        // Send push notification to client if they have a push token
+        if (client.pushToken) {
+          await this.sendPushNotification(
+            client.pushToken,
+            'Booking Accepted',
+            `Your booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been accepted by ${bookingDetails.businessName}`,
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Failed to send acceptance notification to client:', error);
+    }
+  }
+
+  private async sendDeclineNotification(
+    booking: any,
+    originalBooking: any,
+    reason?: string,
+  ) {
+    try {
+      // Get client details
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [originalBooking.clientId],
+      );
+
+      if (clients.length > 0) {
+        const client = clients[0];
+
+        // Calculate service price based on location preference
+        let servicePrice = originalBooking.servicePrice;
+        if (
+          originalBooking.notes &&
+          originalBooking.notes.includes('home service') &&
+          originalBooking.serviceHomeServicePrice
+        ) {
+          servicePrice = originalBooking.serviceHomeServicePrice;
+        } else if (
+          originalBooking.notes &&
+          originalBooking.notes.includes('on-site service') &&
+          originalBooking.serviceOnSitePrice
+        ) {
+          servicePrice = originalBooking.serviceOnSitePrice;
+        } else if (
+          originalBooking.notes &&
+          originalBooking.notes.includes('home') &&
+          originalBooking.serviceHomeServicePrice
+        ) {
+          servicePrice = originalBooking.serviceHomeServicePrice;
+        }
+
+        // Send email notification to client
+        const bookingDate = new Date(booking.date);
+        const formattedDate = bookingDate.toLocaleDateString();
+        const formattedTime = bookingDate.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        const bookingDetails = {
+          serviceName: originalBooking.serviceName,
+          date: formattedDate,
+          time: formattedTime,
+          businessName: originalBooking.businessName,
+          refundAmount: servicePrice.toFixed(2),
+        };
+
+        await this.emailService.sendEmail(
+          client.email,
+          'Booking Declined',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1>Booking Declined</h1>
+            <p>Hello ${client.name},</p>
+            <p>Your booking has been declined by the business:</p>
+            <ul>
+              <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
+              <li><strong>Business:</strong> ${bookingDetails.businessName}</li>
+              <li><strong>Date:</strong> ${bookingDetails.date}</li>
+              <li><strong>Time:</strong> ${bookingDetails.time}</li>
+              ${reason ? `<li><strong>Reason:</strong> ${reason}</li>` : ''}
+              <li><strong>Refund Amount:</strong> ₦${bookingDetails.refundAmount}</li>
+            </ul>
+            <p>The amount has been refunded to your wallet.</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `,
+        );
+
+        // Send push notification to client if they have a push token
+        if (client.pushToken) {
+          await this.sendPushNotification(
+            client.pushToken,
+            'Booking Declined',
+            `Your booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been declined by ${bookingDetails.businessName}${reason ? ` with reason: ${reason}` : ''}. Refund amount: ₦${bookingDetails.refundAmount}.`,
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Failed to send decline notification to client:', error);
+    }
+  }
+
+  async receivePayment(id: string, userId: string) {
+    // First, get the booking to check permissions and details
+    const bookings: any[] = await this.databaseService.query(
+      `SELECT b.*, 
+              bus."ownerId" as "businessOwnerId",
+              u.email as "clientEmail", u.name as "clientName",
+              s.name as "serviceName", s.price as "servicePrice",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              bus.name as "businessName", bus."balance" as "businessBalance"
+       FROM "Booking" b
+       JOIN "Business" bus ON b."businessId" = bus.id
+       JOIN "User" u ON b."clientId" = u.id
+       JOIN "Service" s ON b."serviceId" = s.id
+       WHERE b.id = $1`,
+      [id],
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException(`Booking with ID ${id} not found`);
+    }
+
+    const booking = bookings[0];
+
+    // Only business owner can receive payment
+    if (userId !== 'admin' && booking.businessOwnerId !== userId) {
+      throw new BadRequestException(
+        'Unauthorized to receive payment for this booking',
+      );
+    }
+
+    // Check if booking can receive payment (must be completed status)
+    if (booking.status !== 'completed') {
+      throw new BadRequestException(
+        'Booking must be completed before receiving payment',
+      );
+    }
+
+    // Check time restriction (must be at least 1 hour after appointment time)
+    const bookingDate = new Date(booking.date);
+    const allowedPaymentTime = new Date(
+      bookingDate.getTime() + 1 * 60 * 60 * 1000,
+    ); // Date + 1 hour
+    const now = new Date();
+
+    if (now < allowedPaymentTime) {
+      throw new BadRequestException(
+        'Payment cannot be received until 1 hour after the appointment time',
+      );
+    }
+
+    // Check if payment has already been processed
+    if (booking.paymentStatus === 'paid_to_business') {
+      throw new BadRequestException(
+        'Payment has already been processed for this booking',
+      );
+    }
+
+    // Check if there are pending reports
+    const reports = await this.databaseService.query(
+      'SELECT * FROM "Report" WHERE "bookingId" = $1 AND status = $2',
+      [id, 'pending'],
+    );
+
+    if (reports.length > 0) {
+      throw new BadRequestException(
+        'Cannot receive payment for booking with pending reports. Please resolve reports first.',
+      );
+    }
+
+    try {
+      // Calculate payment amount (90% to business, 10% commission retained by platform)
+      let servicePrice = booking.servicePrice;
+      if (
+        booking.notes &&
+        booking.notes.includes('home service') &&
+        booking.serviceHomeServicePrice
+      ) {
+        servicePrice = booking.serviceHomeServicePrice;
+      } else if (
+        booking.notes &&
+        booking.notes.includes('on-site service') &&
+        booking.serviceOnSitePrice
+      ) {
+        servicePrice = booking.serviceOnSitePrice;
+      } else if (
+        booking.notes &&
+        booking.notes.includes('home') &&
+        booking.serviceHomeServicePrice
+      ) {
+        // Handle the case where note just says "Location preference: home"
+        servicePrice = booking.serviceHomeServicePrice;
+      }
+
+      const businessPayment = servicePrice * 0.9; // 90% to business
+      const commission = servicePrice * 0.1; // 10% commission
+
+      // Update business balance (add 90% of service price)
+      await this.databaseService.query(
+        'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
+        [businessPayment, booking.businessId],
+      );
+
+      // Update booking status to paid and payment status to paid_to_business
+      const updatedBookings: any[] = await this.databaseService.query(
+        'UPDATE "Booking" SET status = $1, "paymentStatus" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
+        ['paid', 'paid_to_business', id],
+      );
+
+      if (updatedBookings.length === 0) {
+        throw new NotFoundException(`Booking with ID ${id} not found`);
+      }
+
+      const updatedBooking = updatedBookings[0];
+
+      // Get related data for response
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [updatedBooking.clientId],
+      );
+
+      const services: any[] = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [updatedBooking.serviceId],
+      );
+
+      const businesses: any[] = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [updatedBooking.businessId],
+      );
+
+      let staffData = null;
+      if (updatedBooking.staffId) {
+        const staff: any[] = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [updatedBooking.staffId],
+        );
+        staffData = staff.length > 0 ? staff[0] : null;
+      }
+
+      const result = {
+        ...updatedBooking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: services.length > 0 ? services[0] : null,
+        business: businesses.length > 0 ? businesses[0] : null,
+        staff: staffData,
+      };
+
+      // Send payment received notification to client
+      await this.sendPaymentReceivedNotification(
+        result,
+        booking,
+        businessPayment,
+        commission,
+      );
+
+      return result;
+    } catch (error) {
+      // Re-throw the original error if it's already an instance of our expected exceptions
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
+      }
+      // For unexpected errors, log them and throw a more generic error
+      console.error('Unexpected error in receivePayment:', error);
+      throw new Error(
+        'Failed to receive payment due to an unexpected error',
+      );
+    }
+  }
+
+  private async sendPaymentReceivedNotification(
+    booking: any,
+    originalBooking: any,
+    businessPayment: number,
+    commission: number,
+  ) {
+    try {
+      // Get client details
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [originalBooking.clientId],
+      );
+
+      if (clients.length > 0) {
+        const client = clients[0];
+
+        // Send email notification to client
+        const bookingDate = new Date(booking.date);
+        const formattedDate = bookingDate.toLocaleDateString();
+        const formattedTime = bookingDate.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        const bookingDetails = {
+          serviceName: originalBooking.serviceName,
+          date: formattedDate,
+          time: formattedTime,
+          businessName: originalBooking.businessName,
+          businessPayment: businessPayment.toFixed(2),
+          commission: commission.toFixed(2),
+        };
+
+        await this.emailService.sendEmail(
+          client.email,
+          'Payment Received',
+          `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1>Payment Received</h1>
+            <p>Hello ${client.name},</p>
+            <p>Your payment has been received for the following service:</p>
+            <ul>
+              <li><strong>Service:</strong> ${bookingDetails.serviceName}</li>
+              <li><strong>Business:</strong> ${bookingDetails.businessName}</li>
+              <li><strong>Date:</strong> ${bookingDetails.date}</li>
+              <li><strong>Time:</strong> ${bookingDetails.time}</li>
+            </ul>
+            <p>The business owner has received ₦${bookingDetails.businessPayment} for this service.</p>
+            <p>Platform commission: ₦${bookingDetails.commission}</p>
+            <br>
+            <p>Best regards,<br>The Beautcia Team</p>
+          </div>
+          `,
+        );
+
+        // Send push notification to client if they have a push token
+        if (client.pushToken) {
+          await this.sendPushNotification(
+            client.pushToken,
+            'Payment Received',
+            `Your payment for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been received by ${bookingDetails.businessName}.`,
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Failed to send payment received notification to client:', error);
     }
   }
 

@@ -194,6 +194,12 @@ export class BookingController {
     );
   }
 
+  @Put(':id/receive-payment')
+  async receivePayment(@Param('id') id: string, @Request() req) {
+    const userId = req.user?.userId || 'admin';
+    return this.bookingService.receivePayment(id, userId);
+  }
+
   @Put(':id/complete')
   async markAsCompleted(@Param('id') id: string, @Request() req) {
     const userId = req.user?.userId || 'admin';
