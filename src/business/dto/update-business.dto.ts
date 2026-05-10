@@ -126,4 +126,19 @@ export class UpdateBusinessDto {
   @IsNumber()
   @Transform(({ value }) => parseFloat(value))
   balance?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    if (typeof value === 'boolean') return value;
+    return value;
+  })
+  latenessFeeEnabled?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  @Transform(({ value }) => parseFloat(value))
+  latenessFeeAmount?: number;
 }
