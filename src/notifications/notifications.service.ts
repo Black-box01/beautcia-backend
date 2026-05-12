@@ -564,4 +564,73 @@ export class NotificationsService {
       this.logger.error('Error sending push notification:', error);
     }
   }
+
+  /**
+   * Get all users with push tokens
+   */
+  async getAllUsersWithPushTokens() {
+    try {
+      const result = await this.databaseService.query(
+        `SELECT id, name, email, role, "pushToken" 
+         FROM "User" 
+         WHERE "pushToken" IS NOT NULL AND "pushToken" != ''`,
+      );
+      return result;
+    } catch (error) {
+      this.logger.error('Error getting users with push tokens:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get users with push tokens by role
+   */
+  async getUsersWithPushTokensByRole(role: string) {
+    try {
+      const result = await this.databaseService.query(
+        `SELECT id, name, email, role, "pushToken" 
+         FROM "User" 
+         WHERE "pushToken" IS NOT NULL AND "pushToken" != '' AND role = $1`,
+        [role],
+      );
+      return result;
+    } catch (error) {
+      this.logger.error('Error getting users with push tokens by role:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Send push notification to a specific user by ID
+   */
+  async sendPushNotificationToUser(
+    userId: string,
+    title: string,
+    body: string,
+  ) {
+    try {
+      // Get user's push token
+      const userResult = await this.databaseService.query(
+        `SELECT "pushToken" FROM "User" WHERE id = $1`,
+        [userId],
+      );
+
+      if (!userResult || userResult.length === 0) {
+        throw new Error(`User ${userId} not found`);
+      }
+
+      const pushToken = userResult[0].pushToken;
+      if (!pushToken) {
+        throw new Error(`User ${userId} has no push token registered`);
+      }
+
+      // Send the push notification
+      await this.sendPushNotification(pushToken, title, body);
+      
+      this.logger.log(`Push notification sent to user ${userId}`);
+    } catch (error) {
+      this.logger.error(`Error sending push notification to user ${userId}:`, error);
+      throw error;
+    }
+  }
 }
