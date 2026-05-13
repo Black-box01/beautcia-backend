@@ -211,4 +211,20 @@ export class BookingController {
     const userId = req.user?.userId || 'admin';
     return this.bookingService.remove(id, userId);
   }
+
+  @Post(':id/reschedule')
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(new ValidationPipe())
+  async rescheduleBooking(
+    @Param('id') id: string,
+    @Body() body: { newDate: string; rescheduleReason?: string },
+    @Request() req,
+  ) {
+    return this.bookingService.rescheduleBooking(
+      id,
+      req.user.userId,
+      body.newDate,
+      body.rescheduleReason,
+    );
+  }
 }

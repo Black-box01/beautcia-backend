@@ -1905,4 +1905,177 @@ export class BookingService {
       console.error('Failed to send completion notification to client:', error);
     }
   }
+
+  async rescheduleBooking(
+    bookingId: string,
+    userId: string,
+    newDate: string,
+    reason?: string,
+  ) {
+    try {
+      // Fetch booking with business owner info
+      const bookings: any[] = await this.databaseService.query(
+        `SELECT b.*, bus."ownerId" as "businessOwnerId"
+         FROM "Booking" b
+         JOIN "Business" bus ON b."businessId" = bus.id
+         WHERE b.id = $1`,
+        [bookingId],
+      );
+
+      if (bookings.length === 0) {
+        throw new NotFoundException('Booking not found');
+      }
+
+      const booking = bookings[0];
+
+      // Check if user is either the client or business owner
+      const isClient = booking.clientId === userId;
+      const isBusinessOwner = booking.businessOwnerId === userId;
+
+      if (!isClient && !isBusinessOwner) {
+        throw new BadRequestException('Unauthorized to reschedule this booking');
+      }
+
+      // Verify booking status is pending or confirmed
+      if (booking.status !== 'pending' && booking.status !== 'confirmed') {
+        throw new BadRequestException(
+          'Can only reschedule pending or confirmed appointments',
+        );
+      }
+
+      // Calculate hours until appointment
+      const now = new Date();
+      const appointmentDate = new Date(booking.date);
+      const hoursUntilAppointment =
+        (appointmentDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+      // Enforce time window: 24-72 hours before appointment
+      if (hoursUntilAppointment < 24) {
+        throw new BadRequestException(
+          'Cannot reschedule within 24 hours of appointment',
+        );
+      }
+
+      if (hoursUntilAppointment > 72) {
+        throw new BadRequestException(
+          'Rescheduling is only available 72 hours before appointment',
+        );
+      }
+
+      // Verify new date is in the future
+      const newAppointmentDate = new Date(newDate);
+      if (newAppointmentDate.getTime() <= now.getTime()) {
+        throw new BadRequestException('New appointment date must be in the future');
+      }
+
+      // Store original date if not already set (first reschedule)
+      const rescheduledFrom = booking.rescheduledFrom || booking.date;
+
+      // Update booking with new date and reschedule info
+      const updateQuery = `
+        UPDATE "Booking"
+        SET 
+          date = $1,
+          "rescheduledFrom" = $2,
+          "isRescheduled" = true,
+          "rescheduleCount" = COALESCE("rescheduleCount", 0) + 1,
+          "lastRescheduledAt" = NOW(),
+          "updatedAt" = NOW()
+        WHERE id = $3
+        RETURNING *
+      `;
+
+      const updatedBookings: any[] = await this.databaseService.query(
+        updateQuery,
+        [newDate, rescheduledFrom, bookingId],
+      );
+
+      const updatedBooking = updatedBookings[0];
+
+      // Fetch client and business owner details for email notifications
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [booking.clientId],
+      );
+
+      const businesses: any[] = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [booking.businessId],
+      );
+
+      const businessOwners: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [booking.businessOwnerId],
+      );
+
+      const services: any[] = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [booking.serviceId],
+      );
+
+      // Prepare email details
+      const oldDate = new Date(rescheduledFrom).toLocaleString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      const newDateFormatted = newAppointmentDate.toLocaleString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      const bookingDetails = {
+        serviceName: services.length > 0 ? services[0].name : 'Unknown Service',
+        businessName: businesses.length > 0 ? businesses[0].name : 'Unknown Business',
+        oldDate,
+        newDate: newDateFormatted,
+        reason,
+      };
+
+      // Send email to client
+      if (clients.length > 0) {
+        try {
+          await this.emailService.sendRescheduleNotification(
+            clients[0].email,
+            clients[0].name,
+            bookingDetails,
+          );
+        } catch (error) {
+          console.error('Failed to send reschedule email to client:', error);
+        }
+      }
+
+      // Send email to business owner
+      if (businessOwners.length > 0) {
+        try {
+          await this.emailService.sendRescheduleNotification(
+            businessOwners[0].email,
+            businessOwners[0].name,
+            bookingDetails,
+          );
+        } catch (error) {
+          console.error('Failed to send reschedule email to business owner:', error);
+        }
+      }
+
+      // Return updated booking with related data
+      return {
+        ...updatedBooking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: services.length > 0 ? services[0] : null,
+        business: businesses.length > 0 ? businesses[0] : null,
+      };
+    } catch (error) {
+      console.error('Error rescheduling booking:', error);
+      throw error;
+    }
+  }
 }

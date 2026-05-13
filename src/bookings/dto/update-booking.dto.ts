@@ -26,4 +26,12 @@ export class UpdateBookingDto extends PartialType(CreateBookingDto) {
   @IsOptional()
   @IsString()
   recurrencePattern?: string; // For custom patterns like every 2-3 days
+
+  @IsOptional()
+  @IsDateString()
+  newDate?: string; // New appointment date/time for rescheduling
+
+  @IsOptional()
+  @IsString()
+  rescheduleReason?: string; // Optional reason for rescheduling
 }

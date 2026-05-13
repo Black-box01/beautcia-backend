@@ -159,4 +159,44 @@ export class EmailService {
 
     return this.sendEmail(to, 'Password Reset Verification Code', html);
   }
+
+  async sendRescheduleNotification(to: string, name: string, bookingDetails: any) {
+    const { serviceName, businessName, oldDate, newDate, reason } = bookingDetails;
+    
+    const reasonText = reason ? `
+      <p><strong>Reason for rescheduling:</strong> ${reason}</p>
+    ` : '';
+
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h1 style="color: #B28B53;">Appointment Rescheduled</h1>
+        <p>Hello ${name},</p>
+        <p>Your appointment has been rescheduled. Please review the updated details below:</p>
+        
+        <div style="background-color: #f9f9f9; padding: 20px; border-left: 4px solid #B28B53; margin: 20px 0;">
+          <h2 style="margin-top: 0; color: #333;">Appointment Details</h2>
+          <p><strong>Service:</strong> ${serviceName}</p>
+          <p><strong>Business:</strong> ${businessName}</p>
+          
+          <div style="background-color: #fff3cd; padding: 10px; margin: 10px 0; border-radius: 4px;">
+            <p style="margin: 5px 0;"><strong>Original Date & Time:</strong></p>
+            <p style="margin: 5px 0; color: #856404;">${oldDate}</p>
+          </div>
+          
+          <div style="background-color: #d4edda; padding: 10px; margin: 10px 0; border-radius: 4px;">
+            <p style="margin: 5px 0;"><strong>New Date & Time:</strong></p>
+            <p style="margin: 5px 0; color: #155724;">${newDate}</p>
+          </div>
+          
+          ${reasonText}
+        </div>
+        
+        <p>If you have any questions or concerns about this change, please contact us.</p>
+        <br>
+        <p>Best regards,<br>The Beautcia Team</p>
+      </div>
+    `;
+
+    return this.sendEmail(to, 'Appointment Rescheduled - Updated Details', html);
+  }
 }
