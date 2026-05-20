@@ -92,13 +92,24 @@ export class BookingService {
       }
 
       // Validate date format
-      const bookingDate = new Date(createBookingDto.date);
+      // Parse date string as local date to avoid timezone shifts
+      // If date is in YYYY-MM-DD format, append time to create a proper local datetime
+      let bookingDate: Date;
+      if (createBookingDto.date.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        // Date-only format (YYYY-MM-DD), interpret as local midnight
+        const [year, month, day] = createBookingDto.date.split('-').map(Number);
+        bookingDate = new Date(year, month - 1, day);
+      } else {
+        // Full datetime format
+        bookingDate = new Date(createBookingDto.date);
+      }
+      
       if (isNaN(bookingDate.getTime())) {
         throw new BadRequestException('Invalid date format');
       }
 
       console.log('Validated date:', bookingDate);
-      // Convert date to ISO string for database insertion
+      // Store the date as-is (local timezone)
       const bookingDateISO = bookingDate.toISOString();
 
       // Determine the service price based on location preference

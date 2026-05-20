@@ -141,4 +141,9 @@ export class UpdateBusinessDto {
   @IsNumber()
   @Transform(({ value }) => parseFloat(value))
   latenessFeeAmount?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Transform(({ value }) => parseInt(value, 10))
+  latenessFeeDuration?: number;
 }
