@@ -172,6 +172,9 @@ export class BusinessController {
       bankName?: string;
       galleryImages?: string[];
       profileImageUrl?: string;
+      latenessFeeEnabled?: boolean;
+      latenessFeeAmount?: number;
+      latenessFeeDuration?: number;
     },
   ) {
     // Less strict validation - just check that we have an ID

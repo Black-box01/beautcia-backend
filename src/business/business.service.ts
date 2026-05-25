@@ -78,6 +78,17 @@ export class BusinessService {
               galleryImages: business.galleryImages
                 ? JSON.parse(business.galleryImages)
                 : [], // Parse JSON string to array
+              latenessFeeEnabled: business.latenessFeeEnabled ?? false,
+              latenessFeeAmount:
+                business.latenessFeeAmount !== undefined &&
+                business.latenessFeeAmount !== null
+                  ? Number(business.latenessFeeAmount)
+                  : 0,
+              latenessFeeDuration:
+                business.latenessFeeDuration !== undefined &&
+                business.latenessFeeDuration !== null
+                  ? Number(business.latenessFeeDuration)
+                  : 10,
               owner: {
                 id: business.ownerId,
                 role: 'business',
@@ -271,6 +282,17 @@ export class BusinessService {
       galleryImages: business.galleryImages
         ? JSON.parse(business.galleryImages)
         : [], // Parse JSON string to array
+      latenessFeeEnabled: business.latenessFeeEnabled ?? false,
+      latenessFeeAmount:
+        business.latenessFeeAmount !== undefined &&
+        business.latenessFeeAmount !== null
+          ? Number(business.latenessFeeAmount)
+          : 0,
+      latenessFeeDuration:
+        business.latenessFeeDuration !== undefined &&
+        business.latenessFeeDuration !== null
+          ? Number(business.latenessFeeDuration)
+          : 10,
       owner: {
         id: business.ownerId,
         role: 'business',
@@ -877,6 +899,9 @@ export class BusinessService {
       idFrontUrl?: string;
       idBackUrl?: string;
       facialVerificationUrl?: string;
+      latenessFeeEnabled?: boolean;
+      latenessFeeAmount?: number;
+      latenessFeeDuration?: number;
     },
   ) {
     const fields: string[] = [];
@@ -1055,6 +1080,25 @@ export class BusinessService {
     if (profileData.bankName !== undefined) {
       fields.push(`"bankName" = $${valueIndex}`);
       values.push(profileData.bankName);
+      valueIndex++;
+    }
+
+    // Handle lateness fee fields
+    if (profileData.latenessFeeEnabled !== undefined) {
+      fields.push(`"latenessFeeEnabled" = $${valueIndex}`);
+      values.push(profileData.latenessFeeEnabled);
+      valueIndex++;
+    }
+
+    if (profileData.latenessFeeAmount !== undefined) {
+      fields.push(`"latenessFeeAmount" = $${valueIndex}`);
+      values.push(profileData.latenessFeeAmount);
+      valueIndex++;
+    }
+
+    if (profileData.latenessFeeDuration !== undefined) {
+      fields.push(`"latenessFeeDuration" = $${valueIndex}`);
+      values.push(profileData.latenessFeeDuration);
       valueIndex++;
     }
 
