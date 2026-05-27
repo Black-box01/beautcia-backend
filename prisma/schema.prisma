@@ -51,7 +51,7 @@ model User {
 model Booking {
   id                 String    @id @default(dbgenerated("('booking_'::text || uuid_generate_v4())"))
   date               DateTime  @db.Timestamptz(6)
-  status             String?   @default("pending")
+  status             String?   @default("pending") // pending, confirmed, in-progress, completed, cancelled, no-show
   notes              String?
   clientId           String
   serviceId          String
@@ -92,6 +92,13 @@ model Booking {
   appointmentHeldConfirmedAt   DateTime? @db.Timestamptz(6) // When confirmed
   confirmationRequestSentAt    DateTime? @db.Timestamptz(6) // When confirmation sent (2hrs after)
   confirmationResponseDeadline DateTime? @db.Timestamptz(6) // 2-hour response deadline
+  
+  // Appointment code verification system
+  appointmentCode         String?   @unique // 6-digit unique code
+  codeVerifiedAt          DateTime? @db.Timestamptz(6) // When code was entered
+  appointmentStartedAt    DateTime? @db.Timestamptz(6) // When appointment actually started
+  actualEndTime           DateTime? @db.Timestamptz(6) // When appointment actually ended
+  autoCompletionChecked   Boolean?  @default(false) // Whether auto-completion was processed
   
   // Auto-refund and fees
   autoRefundProcessed Boolean? @default(false) // Whether auto-refund was processed

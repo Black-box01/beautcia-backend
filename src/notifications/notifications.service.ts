@@ -633,4 +633,252 @@ export class NotificationsService {
       throw error;
     }
   }
+
+  /**
+   * Process appointment lifecycle - auto-completion and no-show detection
+   */
+  @Cron(CronExpression.EVERY_30_MINUTES)
+  async processAppointmentLifecycle() {
+    this.logger.log('Processing appointment lifecycle...');
+
+    try {
+      // 1. Auto-complete finished appointments
+      await this.autoCompleteFinishedAppointments();
+      
+      // 2. Handle unstarted appointments (no-shows)
+      await this.handleUnstartedAppointments();
+    } catch (error) {
+      this.logger.error('Failed to process appointment lifecycle:', error);
+    }
+  }
+
+  /**
+   * Auto-complete appointments that have finished
+   */
+  private async autoCompleteFinishedAppointments() {
+    // Find in-progress appointments that should be completed
+    const appointments = await this.databaseService.query(`
+      SELECT b.*, 
+             s.duration as service_duration
+      FROM "Booking" b
+      JOIN "Service" s ON b."serviceId" = s.id
+      WHERE b.status = 'in-progress'
+        AND b."appointmentStartedAt" IS NOT NULL
+        AND b."appointmentStartedAt" + (COALESCE(s.duration, 60) || ' minutes')::interval < NOW()
+        AND b."autoCompletionChecked" = false
+        AND b."paymentStatus" = 'paid'
+    `);
+
+    this.logger.log(`Found ${appointments.length} appointments to auto-complete`);
+
+    for (const appointment of appointments) {
+      // Check for disputes
+      const hasDispute = await this.checkForDisputes(appointment.id);
+      
+      if (!hasDispute) {
+        // Mark as completed
+        await this.databaseService.query(`
+          UPDATE "Booking" 
+          SET status = 'completed',
+              "actualEndTime" = NOW(),
+              "autoCompletionChecked" = true,
+              "updatedAt" = NOW()
+          WHERE id = $1
+        `, [appointment.id]);
+
+        // Process vendor payment
+        await this.processVendorPayment(appointment);
+
+        // Send notifications
+        try {
+          await this.sendPushNotificationToUser(
+            appointment.clientId,
+            'Appointment Completed',
+            'Your appointment has been completed. Thank you for using our service!'
+          );
+
+          await this.sendPushNotificationToUser(
+            appointment.businessId,
+            'Payment Processed',
+            `Payment for completed appointment has been processed to your account.`
+          );
+
+          this.logger.log(`Auto-completed appointment ${appointment.id}`);
+        } catch (error) {
+          this.logger.error(`Failed to send completion notifications for ${appointment.id}:`, error);
+        }
+      }
+    }
+  }
+
+  /**
+   * Handle appointments that never started (no-shows)
+   */
+  private async handleUnstartedAppointments() {
+    // Find confirmed appointments where time has passed but code not entered
+    const unstartedAppointments = await this.databaseService.query(`
+      SELECT * FROM "Booking"
+      WHERE status = 'confirmed'
+        AND "codeVerifiedAt" IS NULL
+        AND date < NOW() - interval '30 minutes'
+        AND date > NOW() - interval '24 hours'
+    `);
+
+    this.logger.log(`Found ${unstartedAppointments.length} unstarted appointments`);
+
+    for (const appointment of unstartedAppointments) {
+      try {
+        // Check if appointment was rescheduled
+        const wasRescheduled = appointment.isRescheduled || appointment.rescheduleCount > 0;
+        
+        if (wasRescheduled) {
+          // Rescheduled appointment that didn't happen - cancel and refund
+          await this.processRescheduledAppointmentCancellation(appointment);
+        } else {
+          // Regular no-show - send notifications and mark as no-show
+          await this.sendPushNotificationToUser(
+            appointment.clientId,
+            'Appointment Not Started',
+            `Your appointment was scheduled but hasn't started. Please contact your service provider or reschedule.`
+          );
+
+          await this.sendPushNotificationToUser(
+            appointment.businessId,
+            'Missed Appointment',
+            `You have an unstarted appointment. Please enter the appointment code or contact the client to reschedule.`
+          );
+
+          // Update status to no-show
+          await this.databaseService.query(`
+            UPDATE "Booking"
+            SET status = 'no-show',
+                "updatedAt" = NOW()
+            WHERE id = $1
+          `, [appointment.id]);
+
+          this.logger.log(`Marked appointment ${appointment.id} as no-show`);
+        }
+      } catch (error) {
+        this.logger.error(`Failed to handle unstarted appointment ${appointment.id}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Check if there are any disputes/reports for a booking
+   */
+  private async checkForDisputes(bookingId: string): Promise<boolean> {
+    const reports = await this.databaseService.query(
+      'SELECT COUNT(*) FROM "Report" WHERE "bookingId" = $1',
+      [bookingId]
+    );
+    return parseInt(reports[0]?.count || '0') > 0;
+  }
+
+  /**
+   * Process vendor payment when appointment is completed
+   */
+  private async processVendorPayment(appointment: any) {
+    // Get service price
+    const services = await this.databaseService.query(
+      'SELECT price FROM "Service" WHERE id = $1',
+      [appointment.serviceId]
+    );
+
+    if (services.length === 0) {
+      this.logger.warn(`Service not found for appointment ${appointment.id}`);
+      return;
+    }
+
+    const servicePrice = services[0].price;
+    const platformFee = servicePrice * 0.10; // 10% platform fee
+    const vendorAmount = servicePrice - platformFee;
+
+    // Add to vendor balance
+    await this.databaseService.query(
+      `UPDATE "Business" 
+       SET balance = balance + $1 
+       WHERE id = $2`,
+      [vendorAmount, appointment.businessId]
+    );
+
+    // Record transaction
+    await this.databaseService.query(
+      `INSERT INTO "Transaction" (id, "userId", type, amount, status, description, "createdAt")
+       VALUES (gen_random_uuid(), $1, 'appointment_payment', $2, 'completed', 'Payment for completed appointment', NOW())`,
+      [appointment.businessId, vendorAmount]
+    );
+
+    this.logger.log(`Processed payment of ${vendorAmount} for business ${appointment.businessId}`);
+  }
+
+  /**
+   * Process cancellation and refund for rescheduled appointments that didn't happen
+   */
+  private async processRescheduledAppointmentCancellation(appointment: any) {
+    this.logger.log(`Processing cancellation for rescheduled appointment ${appointment.id}`);
+
+    // Get service price
+    const services = await this.databaseService.query(
+      'SELECT price FROM "Service" WHERE id = $1',
+      [appointment.serviceId]
+    );
+
+    if (services.length === 0) {
+      this.logger.warn(`Service not found for appointment ${appointment.id}`);
+      return;
+    }
+
+    const servicePrice = services[0].price;
+
+    // Check if payment was made (not pending)
+    if (appointment.paymentStatus === 'paid' || appointment.paymentStatus === 'paid_to_business') {
+      // Refund full amount to client's wallet
+      await this.databaseService.query(
+        `UPDATE "User" 
+         SET balance = balance + $1 
+         WHERE id = $2`,
+        [servicePrice, appointment.clientId]
+      );
+
+      // Record refund transaction
+      await this.databaseService.query(
+        `INSERT INTO "Transaction" (id, "userId", type, amount, status, description, "createdAt")
+         VALUES (gen_random_uuid(), $1, 'refund', $2, 'completed', 'Refund for rescheduled appointment that was not honored', NOW())`,
+        [appointment.clientId, servicePrice]
+      );
+
+      this.logger.log(`Refunded ${servicePrice} to client ${appointment.clientId} for appointment ${appointment.id}`);
+    }
+
+    // Update booking status to cancelled
+    await this.databaseService.query(`
+      UPDATE "Booking"
+      SET status = 'cancelled',
+          "cancellationReason" = 'Rescheduled appointment not honored - automatic cancellation',
+          "autoRefundProcessed" = true,
+          "autoRefundAmount" = $1,
+          "updatedAt" = NOW()
+      WHERE id = $2
+    `, [servicePrice, appointment.id]);
+
+    // Send notifications
+    try {
+      await this.sendPushNotificationToUser(
+        appointment.clientId,
+        'Appointment Cancelled & Refunded',
+        `Your rescheduled appointment was not honored. It has been cancelled and ₦${servicePrice} has been refunded to your wallet.`
+      );
+
+      await this.sendPushNotificationToUser(
+        appointment.businessId,
+        'Appointment Cancelled',
+        `The rescheduled appointment has been cancelled due to no-show. Full refund has been processed to the client.`
+      );
+
+      this.logger.log(`Cancellation notifications sent for appointment ${appointment.id}`);
+    } catch (error) {
+      this.logger.error(`Failed to send cancellation notifications for ${appointment.id}:`, error);
+    }
+  }
 }

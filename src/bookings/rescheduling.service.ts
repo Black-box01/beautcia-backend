@@ -88,9 +88,10 @@ export class ReschedulingService {
 
     const booking = bookings[0];
 
-    // Verify vendor has accepted before allowing reschedule
-    if (!booking.vendorAccepted) {
-      throw new BadRequestException('Booking must be accepted by vendor before rescheduling');
+    // Allow rescheduling for pending or confirmed bookings (proposal system)
+    // Both client and business can propose reschedule before or after acceptance
+    if (!['pending', 'confirmed'].includes(booking.status)) {
+      throw new BadRequestException('Can only reschedule pending or confirmed bookings');
     }
 
     // Check 72-hour window from original date
@@ -103,10 +104,16 @@ export class ReschedulingService {
     }
 
     const proposedDateObj = new Date(proposedDate);
+    
+    // Proposed date cannot be in the past
+    if (proposedDateObj.getTime() < now.getTime()) {
+      throw new BadRequestException('Proposed date cannot be in the past');
+    }
+
     const hoursFromOriginal = (proposedDateObj.getTime() - originalDate.getTime()) / (1000 * 60 * 60);
 
     // Proposed date must be within 72 hours of original
-    if (Math.abs(hoursFromOriginal) > this.RESCHEDULE_WINDOW_HOURS * 3) {
+    if (Math.abs(hoursFromOriginal) > this.RESCHEDULE_WINDOW_HOURS) {
       throw new BadRequestException(`Rescheduled date must be within ${this.RESCHEDULE_WINDOW_HOURS} hours of original appointment`);
     }
 
@@ -136,7 +143,7 @@ export class ReschedulingService {
       [proposedDate, userRole, responseDeadline, JSON.stringify(rescheduleHistory), bookingId]
     );
 
-    // Notify the other party
+    // Notify the other party (non-critical - don't fail if notification fails)
     const otherUserId = userRole === 'client' ? booking.businessId : booking.clientId;
     const otherUser = userRole === 'client' 
       ? await this.getBusinessOwnerByBusinessId(booking.businessId)
@@ -155,11 +162,16 @@ export class ReschedulingService {
     //   bookingId,
     // );
 
-    await this.notificationService.sendPushNotificationToUser(
-      otherUserId,
-      '🔄 Reschedule Request',
-      `${proposerName} has requested to reschedule your appointment. Please respond within 72 hours.`,
-    );
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        otherUserId,
+        '🔄 Reschedule Request',
+        `${proposerName} has requested to reschedule your appointment. Please respond within 72 hours.`,
+      );
+    } catch (notificationError) {
+      // Log but don't fail - notification is non-critical
+      console.warn('Failed to send push notification (user may not have push token):', notificationError.message);
+    }
 
     return { 
       success: true, 
@@ -602,5 +614,33 @@ export class ReschedulingService {
         ? 'Appointment was confirmed as held.' 
         : 'Appointment was not held. Refund has been processed.',
     );
+  }
+
+  /**
+   * Get current reschedule status and history
+   */
+  async getRescheduleStatus(bookingId: string) {
+    const bookings: any[] = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE id = $1',
+      [bookingId]
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    const booking = bookings[0];
+
+    return {
+      bookingId: booking.id,
+      currentStatus: booking.status,
+      rescheduleProposalStatus: booking.rescheduleProposalStatus || 'none',
+      rescheduleProposedDate: booking.rescheduleProposedDate,
+      rescheduleProposedBy: booking.rescheduleProposedBy,
+      rescheduleResponseDeadline: booking.rescheduleResponseDeadline,
+      rescheduleHistory: booking.rescheduleHistory || [],
+      isRescheduled: booking.isRescheduled || false,
+      rescheduleCount: booking.rescheduleCount || 0,
+    };
   }
 }

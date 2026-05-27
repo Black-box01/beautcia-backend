@@ -13,6 +13,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { BookingService } from './booking.service';
+import { ReschedulingService } from './rescheduling.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -24,6 +25,7 @@ export class BookingController {
   constructor(
     private readonly bookingService: BookingService,
     private readonly databaseService: DatabaseService,
+    private readonly reschedulingService: ReschedulingService,
   ) {}
 
   // Admin endpoint - get ALL bookings without restrictions
@@ -194,6 +196,22 @@ export class BookingController {
     );
   }
 
+  @Put(':id/accept')
+  @UseGuards(JwtAuthGuard)
+  async acceptBooking(@Param('id') id: string, @Request() req) {
+    return this.bookingService.acceptBooking(id, req.user.userId);
+  }
+
+  @Put(':id/decline')
+  @UseGuards(JwtAuthGuard)
+  async declineBooking(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @Request() req,
+  ) {
+    return this.bookingService.declineBooking(id, req.user.userId, body.reason);
+  }
+
   @Put(':id/receive-payment')
   async receivePayment(@Param('id') id: string, @Request() req) {
     const userId = req.user?.userId || 'admin';
@@ -212,19 +230,67 @@ export class BookingController {
     return this.bookingService.remove(id, userId);
   }
 
-  @Post(':id/reschedule')
+  // New rescheduling workflow endpoints
+  @Post(':id/reschedule-propose')
   @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
-  async rescheduleBooking(
+  async proposeReschedule(
     @Param('id') id: string,
-    @Body() body: { newDate: string; rescheduleReason?: string },
+    @Body() body: { proposedDate: string; reason?: string },
     @Request() req,
   ) {
-    return this.bookingService.rescheduleBooking(
+    const userId = req.user.userId;
+    const userRole = req.user.role;
+    return this.reschedulingService.proposeReschedule(
       id,
+      userId,
+      userRole,
+      body.proposedDate,
+      body.reason,
+    );
+  }
+
+  @Post(':id/reschedule-respond')
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(new ValidationPipe())
+  async respondToReschedule(
+    @Param('id') id: string,
+    @Body() body: { response: 'accept' | 'reject' | 'counter'; counterProposalDate?: string; reason?: string },
+    @Request() req,
+  ) {
+    const userId = req.user.userId;
+    const userRole = req.user.role;
+    
+    // Map 'counter' to the service's expected format
+    const serviceResponse = body.response === 'counter' ? 'reject' : body.response;
+    
+    return this.reschedulingService.respondToRescheduleProposal(
+      id,
+      userId,
+      userRole,
+      serviceResponse,
+      body.counterProposalDate,
+    );
+  }
+
+  @Get(':id/reschedule-status')
+  @UseGuards(JwtAuthGuard)
+  async getRescheduleStatus(@Param('id') id: string, @Request() req) {
+    return this.reschedulingService.getRescheduleStatus(id);
+  }
+
+  @Post(':id/verify-code')
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(new ValidationPipe())
+  async verifyAppointmentCode(
+    @Param('id') id: string,
+    @Body() body: { code: string },
+    @Request() req,
+  ) {
+    return this.bookingService.verifyAppointmentCode(
+      id,
+      body.code,
       req.user.userId,
-      body.newDate,
-      body.rescheduleReason,
     );
   }
 }

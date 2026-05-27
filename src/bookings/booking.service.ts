@@ -2,17 +2,20 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { EmailService } from '../email/email.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class BookingService {
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
+    private readonly notificationService: NotificationsService,
   ) {}
 
   async create(userId: string, createBookingDto: CreateBookingDto) {
@@ -181,6 +184,20 @@ export class BookingService {
 
       const booking = newBookings[0];
       console.log('Created booking:', booking);
+
+      // Generate appointment code
+      const appointmentCode = this.generateAppointmentCode();
+      
+      const updatedBookings: any[] = await this.databaseService.query(
+        `UPDATE "Booking" SET "appointmentCode" = $1 WHERE id = $2 RETURNING *`,
+        [appointmentCode, booking.id]
+      );
+      
+      const updatedBooking = updatedBookings[0];
+      console.log('Generated appointment code:', appointmentCode);
+
+      // Send code to both parties
+      await this.sendAppointmentCodeNotifications(updatedBooking);
 
       // Get related data
       const clients: any[] = await this.databaseService.query(
@@ -874,6 +891,208 @@ export class BookingService {
     }
   }
 
+  async acceptBooking(id: string, userId: string) {
+    // Fetch booking with business owner join
+    const bookings: any[] = await this.databaseService.query(
+      `SELECT b.*, 
+              bus."ownerId" as "businessOwnerId",
+              u.email as "clientEmail", u.name as "clientName",
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              st.name as "staffName"
+       FROM "Booking" b
+       JOIN "Business" bus ON b."businessId" = bus.id
+       JOIN "User" u ON b."clientId" = u.id
+       JOIN "Service" s ON b."serviceId" = s.id
+       LEFT JOIN "Staff" st ON b."staffId" = st.id
+       WHERE b.id = $1`,
+      [id],
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException(`Booking with ID ${id} not found`);
+    }
+
+    const booking = bookings[0];
+
+    // Verify user is business owner
+    if (booking.businessOwnerId !== userId) {
+      throw new BadRequestException('Unauthorized to accept this booking');
+    }
+
+    // Verify booking is pending
+    if (booking.status !== 'pending') {
+      throw new BadRequestException('Only pending bookings can be accepted');
+    }
+
+    try {
+      const updatedBookings: any[] = await this.databaseService.query(
+        `UPDATE "Booking" SET status = 'confirmed', "vendorAccepted" = true, "vendorAcceptedAt" = NOW(), "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
+        [id],
+      );
+
+      if (updatedBookings.length === 0) {
+        throw new NotFoundException(`Booking with ID ${id} not found`);
+      }
+
+      const updatedBooking = updatedBookings[0];
+
+      // Get related data
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [updatedBooking.clientId],
+      );
+
+      const services: any[] = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [updatedBooking.serviceId],
+      );
+
+      const businesses: any[] = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [updatedBooking.businessId],
+      );
+
+      let staffData = null;
+      if (updatedBooking.staffId) {
+        const staff: any[] = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [updatedBooking.staffId],
+        );
+        staffData = staff.length > 0 ? staff[0] : null;
+      }
+
+      // Send acceptance notification to client
+      await this.sendAcceptanceNotification(updatedBooking, booking);
+
+      return {
+        ...updatedBooking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: services.length > 0 ? services[0] : null,
+        business: businesses.length > 0 ? businesses[0] : null,
+        staff: staffData,
+      };
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
+      }
+      console.error('Unexpected error in acceptBooking:', error);
+      throw new Error('Failed to accept booking due to an unexpected error');
+    }
+  }
+
+  async declineBooking(id: string, userId: string, reason?: string) {
+    // Fetch booking with business owner join
+    const bookings: any[] = await this.databaseService.query(
+      `SELECT b.*, 
+              bus."ownerId" as "businessOwnerId",
+              u.email as "clientEmail", u.name as "clientName",
+              s.name as "serviceName", s.description as "serviceDescription", 
+              s.category as "serviceCategory", s.price as "servicePrice",
+              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              st.name as "staffName"
+       FROM "Booking" b
+       JOIN "Business" bus ON b."businessId" = bus.id
+       JOIN "User" u ON b."clientId" = u.id
+       JOIN "Service" s ON b."serviceId" = s.id
+       LEFT JOIN "Staff" st ON b."staffId" = st.id
+       WHERE b.id = $1`,
+      [id],
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException(`Booking with ID ${id} not found`);
+    }
+
+    const booking = bookings[0];
+
+    // Verify user is business owner
+    if (booking.businessOwnerId !== userId) {
+      throw new BadRequestException('Unauthorized to decline this booking');
+    }
+
+    // Verify booking is pending
+    if (booking.status !== 'pending') {
+      throw new BadRequestException('Only pending bookings can be declined');
+    }
+
+    try {
+      const updatedBookings: any[] = await this.databaseService.query(
+        `UPDATE "Booking" SET status = 'rejected', "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
+        [id],
+      );
+
+      if (updatedBookings.length === 0) {
+        throw new NotFoundException(`Booking with ID ${id} not found`);
+      }
+
+      const updatedBooking = updatedBookings[0];
+
+      // Insert into DeclinedAppointment table
+      await this.databaseService.query(
+        `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", "reason")
+         VALUES ($1, $2, $3, $4)`,
+        [
+          updatedBooking.id,
+          updatedBooking.businessId,
+          updatedBooking.clientId,
+          reason || 'Declined by business',
+        ],
+      );
+
+      // Get related data
+      const clients: any[] = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [updatedBooking.clientId],
+      );
+
+      const services: any[] = await this.databaseService.query(
+        'SELECT * FROM "Service" WHERE id = $1',
+        [updatedBooking.serviceId],
+      );
+
+      const businesses: any[] = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [updatedBooking.businessId],
+      );
+
+      let staffData = null;
+      if (updatedBooking.staffId) {
+        const staff: any[] = await this.databaseService.query(
+          'SELECT * FROM "Staff" WHERE id = $1',
+          [updatedBooking.staffId],
+        );
+        staffData = staff.length > 0 ? staff[0] : null;
+      }
+
+      // Send decline notification to client
+      await this.sendDeclineNotification(updatedBooking, booking, reason);
+
+      return {
+        ...updatedBooking,
+        client: clients.length > 0 ? clients[0] : null,
+        service: services.length > 0 ? services[0] : null,
+        business: businesses.length > 0 ? businesses[0] : null,
+        staff: staffData,
+      };
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
+      }
+      console.error('Unexpected error in declineBooking:', error);
+      throw new Error('Failed to decline booking due to an unexpected error');
+    }
+  }
+
   async remove(id: string, userId: string) {
     // First, get the booking to check permissions
     const bookings: any[] = await this.databaseService.query(
@@ -1041,6 +1260,21 @@ export class BookingService {
       }
 
       const updatedBooking = updatedBookings[0];
+
+      // If booking was cancelled while pending (client-initiated before vendor acceptance),
+      // record it in DeclinedAppointment so it shows in the Declined tab
+      if (booking.status === 'pending') {
+        await this.databaseService.query(
+          `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", "reason")
+           VALUES ($1, $2, $3, $4)`,
+          [
+            updatedBooking.id,
+            updatedBooking.businessId,
+            updatedBooking.clientId,
+            'Cancelled by client before acceptance',
+          ],
+        );
+      }
 
       // Get related data for response
       const clients: any[] = await this.databaseService.query(
@@ -2088,5 +2322,111 @@ export class BookingService {
       console.error('Error rescheduling booking:', error);
       throw error;
     }
+  }
+
+  // Generate 6-digit appointment code
+  private generateAppointmentCode(): string {
+    const chars = '0123456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  }
+
+  // Send appointment code notifications to both parties
+  private async sendAppointmentCodeNotifications(booking: any) {
+    const code = booking.appointmentCode;
+    const appointmentDate = new Date(booking.date).toLocaleString();
+    
+    try {
+      // Notify vendor
+      await this.notificationService.sendPushNotificationToUser(
+        booking.businessId,
+        'Appointment Code Generated',
+        `Your appointment code for ${appointmentDate} is: ${code}. Enter this code to start the appointment.`
+      );
+      
+      // Notify client
+      await this.notificationService.sendPushNotificationToUser(
+        booking.clientId,
+        'Appointment Confirmed',
+        `Your appointment is confirmed. Code: ${code}. Share this with your service provider.`
+      );
+      
+      console.log('Appointment code notifications sent for booking:', booking.id);
+    } catch (error) {
+      console.error('Failed to send appointment code notifications:', error);
+    }
+  }
+
+  // Verify appointment code and start appointment
+  async verifyAppointmentCode(
+    bookingId: string,
+    code: string,
+    userId: string,
+  ) {
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE id = $1',
+      [bookingId]
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    const booking = bookings[0];
+
+    // Verify user is the business owner
+    if (booking.businessId !== userId) {
+      throw new ForbiddenException('Only the business can verify this code');
+    }
+
+    // Check if already verified
+    if (booking.codeVerifiedAt) {
+      throw new BadRequestException('Appointment code already verified');
+    }
+
+    // Verify code matches
+    if (booking.appointmentCode !== code) {
+      throw new BadRequestException('Invalid appointment code');
+    }
+
+    // Check if appointment time is reasonable (can verify up to 1 hour before)
+    const appointmentDate = new Date(booking.date);
+    const now = new Date();
+    const hoursUntilAppointment = (appointmentDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+    if (hoursUntilAppointment > 1) {
+      throw new BadRequestException('Too early to start this appointment');
+    }
+
+    // Update booking
+    await this.databaseService.query(
+      `UPDATE "Booking" 
+       SET "codeVerifiedAt" = NOW(),
+           "appointmentStartedAt" = NOW(),
+           "status" = 'in-progress',
+           "updatedAt" = NOW()
+       WHERE id = $1`,
+      [bookingId]
+    );
+
+    // Notify client
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        booking.clientId,
+        'Appointment Started',
+        'Your service provider has started your appointment. Enjoy your service!'
+      );
+    } catch (error) {
+      console.error('Failed to send appointment started notification:', error);
+    }
+
+    return { 
+      success: true, 
+      message: 'Appointment started successfully',
+      startedAt: new Date() 
+    };
   }
 }
