@@ -1878,16 +1878,16 @@ export class BookingService {
       );
     }
 
-    // Check time restriction (must be at least 1 hour after appointment time)
+    // Check time restriction (must be at least 30 minutes after appointment time for dispute window)
     const bookingDate = new Date(booking.date);
     const allowedPaymentTime = new Date(
-      bookingDate.getTime() + 1 * 60 * 60 * 1000,
-    ); // Date + 1 hour
+      bookingDate.getTime() + 30 * 60 * 1000,
+    ); // Date + 30 minutes
     const now = new Date();
 
     if (now < allowedPaymentTime) {
       throw new BadRequestException(
-        'Payment cannot be received until 1 hour after the appointment time',
+        'Payment cannot be received until 30 minutes after the appointment time to allow for dispute resolution',
       );
     }
 
@@ -1937,10 +1937,23 @@ export class BookingService {
       const businessPayment = servicePrice * 0.9; // 90% to business
       const commission = servicePrice * 0.1; // 10% commission
 
-      // Update business balance (add 90% of service price)
+      // Credit the business OWNER's wallet (not the business balance)
+      // Get the business owner's user ID first
+      const businessOwners = await this.databaseService.query(
+        'SELECT "ownerId" FROM "Business" WHERE id = $1',
+        [booking.businessId],
+      );
+
+      if (businessOwners.length === 0) {
+        throw new Error('Business owner not found');
+      }
+
+      const businessOwnerId = businessOwners[0].ownerId;
+
+      // Update the business owner's wallet balance (add 90% of service price)
       await this.databaseService.query(
-        'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-        [businessPayment, booking.businessId],
+        'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+        [businessPayment, businessOwnerId],
       );
 
       // Update booking status to paid and payment status to paid_to_business
@@ -2377,8 +2390,13 @@ export class BookingService {
 
     const booking = bookings[0];
 
-    // Verify user is the business owner
-    if (booking.businessId !== userId) {
+    // Verify user is the business owner by checking if they own this business
+    const businesses = await this.databaseService.query(
+      'SELECT "ownerId" FROM "Business" WHERE id = $1',
+      [booking.businessId]
+    );
+
+    if (businesses.length === 0 || businesses[0].ownerId !== userId) {
       throw new ForbiddenException('Only the business can verify this code');
     }
 

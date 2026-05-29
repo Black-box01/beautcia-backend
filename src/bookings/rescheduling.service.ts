@@ -62,7 +62,9 @@ export class ReschedulingService {
     await this.notificationService.sendPushNotificationToUser(booking.clientId, 
       'Booking Accepted! ✅',
       `${business.name} has accepted your booking. Your appointment is now confirmed.`,
-    );
+    ).catch(error => {
+      console.warn('Failed to send booking accepted notification:', error.message);
+    });
 
     return { success: true, message: 'Booking accepted successfully' };
   }
@@ -211,7 +213,7 @@ export class ReschedulingService {
 
     // Check if proposal status is pending
     if (booking.rescheduleProposalStatus !== 'pending') {
-      throw new BadRequestException('No pending reschedule proposal to respond to');
+      throw new BadRequestException(`No pending reschedule proposal to respond to (current status: ${booking.rescheduleProposalStatus || 'none'})`);
     }
 
     if (response === 'accept') {
@@ -385,7 +387,9 @@ export class ReschedulingService {
       otherUserId,
       '⏰ Appointment Confirmation Needed',
       `${confirmerRole} confirmed the appointment was ${wasHeld ? 'held' : 'not held'}. Please confirm within 2 hours or their response will be accepted.`,
-    );
+    ).catch(error => {
+      console.warn('Failed to send appointment confirmation notification:', error.message);
+    });
 
     return { 
       success: true, 
@@ -533,7 +537,9 @@ export class ReschedulingService {
       booking.clientId,
       '💰 Refund Processed',
       `Your appointment was cancelled. ₦${refundAmount} has been refunded to your wallet (₦${serviceFee} service fee deducted).`,
-    );
+    ).catch(error => {
+      console.warn('Failed to send refund notification:', error.message);
+    });
   }
 
   // Helper methods
@@ -576,21 +582,31 @@ export class ReschedulingService {
     // TODO: Email
     // await this.emailService.sendRescheduleAcceptedEmail(...);
 
-    await this.notificationService.sendPushNotificationToUser(
-      booking.clientId,
-      '✅ Reschedule Confirmed',
-      `Your appointment has been rescheduled to ${new Date(booking.date).toLocaleString()}`,
-    );
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        booking.clientId,
+        '✅ Reschedule Confirmed',
+        `Your appointment has been rescheduled to ${new Date(booking.date).toLocaleString()}`,
+      );
+    } catch (notificationError) {
+      // Log but don't fail - notification is non-critical
+      console.warn('Failed to send reschedule accepted notification:', notificationError.message);
+    }
   }
 
   private async notifyCounterProposal(booking: any, userRole: string, newDate: string, deadline: Date) {
     const otherUserId = userRole === 'client' ? booking.businessId : booking.clientId;
     
-    await this.notificationService.sendPushNotificationToUser(
-      otherUserId,
-      '🔄 Counter-Proposal Received',
-      `A counter-proposal has been made. New proposed time: ${new Date(newDate).toLocaleString()}. Respond within 72 hours.`,
-    );
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        otherUserId,
+        '🔄 Counter-Proposal Received',
+        `A counter-proposal has been made. New proposed time: ${new Date(newDate).toLocaleString()}. Respond within 72 hours.`,
+      );
+    } catch (notificationError) {
+      // Log but don't fail - notification is non-critical
+      console.warn('Failed to send counter-proposal notification:', notificationError.message);
+    }
   }
 
   private async notifyAppointmentDispute(booking: any) {
@@ -599,21 +615,29 @@ export class ReschedulingService {
   }
 
   private async notifyRescheduleAutoAccepted(booking: any) {
-    await this.notificationService.sendPushNotificationToUser(
-      booking.clientId,
-      '✅ Reschedule Auto-Accepted',
-      'The reschedule proposal was auto-accepted due to no response.',
-    );
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        booking.clientId,
+        '✅ Reschedule Auto-Accepted',
+        'The reschedule proposal was auto-accepted due to no response.',
+      );
+    } catch (notificationError) {
+      console.warn('Failed to send auto-accepted notification:', notificationError.message);
+    }
   }
 
   private async notifyAutoConfirmation(booking: any, wasHeld: boolean) {
-    await this.notificationService.sendPushNotificationToUser(
-      booking.clientId,
-      wasHeld ? '✅ Appointment Confirmed' : '💰 Refund Processed',
-      wasHeld 
-        ? 'Appointment was confirmed as held.' 
-        : 'Appointment was not held. Refund has been processed.',
-    );
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        booking.clientId,
+        wasHeld ? '✅ Appointment Confirmed' : '💰 Refund Processed',
+        wasHeld 
+          ? 'Appointment was confirmed as held.' 
+          : 'Appointment was not held. Refund has been processed.',
+      );
+    } catch (notificationError) {
+      console.warn('Failed to send auto-confirmation notification:', notificationError.message);
+    }
   }
 
   /**
