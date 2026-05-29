@@ -61,18 +61,25 @@ export class ReportsService {
   }
 
   async findAll() {
-    return this.databaseService.query(`
+    const reports = await this.databaseService.query(`
       SELECT r.*, 
              b.date as "bookingDate",
              u.name as "reporterName",
              u.email as "reporterEmail",
              bus.name as "businessName"
       FROM "Report" r
-      JOIN "Booking" b ON r."bookingId" = b.id
-      JOIN "User" u ON r."userId" = u.id
-      JOIN "Business" bus ON b."businessId" = bus.id
+      LEFT JOIN "Booking" b ON r."bookingId" = b.id
+      LEFT JOIN "User" u ON r."userId" = u.id
+      LEFT JOIN "Business" bus ON b."businessId" = bus.id
       ORDER BY r."createdAt" DESC
     `);
+    
+    console.log(`[Reports Service] Found ${reports.length} reports`);
+    if (reports.length > 0) {
+      console.log('[Reports Service] Sample report:', reports[0]);
+    }
+    
+    return reports;
   }
 
   async findByUser(userId: string) {

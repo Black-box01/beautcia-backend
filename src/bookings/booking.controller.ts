@@ -17,6 +17,8 @@ import { ReschedulingService } from './rescheduling.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { DatabaseService } from '../database/database.service';
 
 @Controller('bookings')
@@ -84,8 +86,15 @@ export class BookingController {
   }
 
   @Get('declined')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
   async findAllDeclined() {
-    return this.bookingService.findAllDeclined();
+    try {
+      return this.bookingService.findAllDeclined();
+    } catch (error) {
+      console.error('[Declined Appointments] Error:', error);
+      throw error;
+    }
   }
 
   @Get('my-bookings')

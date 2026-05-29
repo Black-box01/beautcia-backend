@@ -247,18 +247,52 @@ export class BookingService {
   }
 
   async findAllDeclined() {
+    // Get declined appointments from DeclinedAppointment table
     const declinedAppointments = await this.databaseService.query(
-      `SELECT da.*,
+      `SELECT 
+              da.id,
+              da."bookingId",
+              da."businessId",
+              da."clientId",
+              da.reason,
+              da."createdAt",
+              da."createdAt" as "updatedAt",
               b.date as "bookingDate",
+              b.status as "bookingStatus",
               bus.name as "businessName", bus.email as "businessEmail", bus.phone as "businessPhone",
-              u.name as "clientName", u.email as "clientEmail", u.phone as "clientPhone"
+              u.name as "clientName", u.email as "clientEmail", u."phoneNumber" as "clientPhone",
+              'business_declined' as "declineType"
        FROM "DeclinedAppointment" da
-       JOIN "Booking" b ON da."bookingId" = b.id
-       JOIN "Business" bus ON da."businessId" = bus.id
-       JOIN "User" u ON da."clientId" = u.id
-       ORDER BY da."createdAt" DESC`,
+       LEFT JOIN "Booking" b ON da."bookingId" = b.id
+       LEFT JOIN "Business" bus ON da."businessId" = bus.id
+       LEFT JOIN "User" u ON da."clientId" = u.id
+       
+       UNION ALL
+       
+       -- Get cancelled/declined bookings from Booking table
+       SELECT 
+              b.id as id,
+              b.id as "bookingId",
+              b."businessId",
+              b."clientId",
+              b."cancellationReason" as reason,
+              b."createdAt",
+              b."updatedAt",
+              b.date as "bookingDate",
+              b.status as "bookingStatus",
+              bus.name as "businessName", bus.email as "businessEmail", bus.phone as "businessPhone",
+              u.name as "clientName", u.email as "clientEmail", u."phoneNumber" as "clientPhone",
+              'client_cancelled' as "declineType"
+       FROM "Booking" b
+       LEFT JOIN "Business" bus ON b."businessId" = bus.id
+       LEFT JOIN "User" u ON b."clientId" = u.id
+       WHERE b.status IN ('cancelled', 'declined')
+       
+       ORDER BY "createdAt" DESC`,
     );
 
+    console.log(`[Declined Appointments] Found ${declinedAppointments.length} declined/cancelled appointments`);
+    
     return declinedAppointments;
   }
 
