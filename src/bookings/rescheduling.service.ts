@@ -90,19 +90,47 @@ export class ReschedulingService {
 
     const booking = bookings[0];
 
+    // Determine if user is acting as client or business based on booking
+    const isClient = booking.clientId === userId;
+    const proposerRole = isClient ? 'client' : 'business';
+
+    console.log('[Rescheduling] proposeReschedule - Determining proposer role:', {
+      userId,
+      userRole,
+      bookingClientId: booking.clientId,
+      bookingBusinessId: booking.businessId,
+      isClient,
+      proposerRole
+    });
+
     // Allow rescheduling for pending or confirmed bookings (proposal system)
     // Both client and business can propose reschedule before or after acceptance
     if (!['pending', 'confirmed'].includes(booking.status)) {
       throw new BadRequestException('Can only reschedule pending or confirmed bookings');
     }
 
+    // Check if appointment has already started
+    // Appointment can be rescheduled as long as it hasn't started, even if the scheduled time has passed
+    if (booking.appointmentStartedAt) {
+      throw new BadRequestException('Cannot reschedule an appointment that has already started');
+    }
+
     // Check 72-hour window from original date
+    // Note: We allow rescheduling even if the original time has passed (for missed appointments)
+    // The key constraint is that the appointment must not have started yet
     const originalDate = new Date(booking.date);
     const now = new Date();
     const hoursDiff = (originalDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
+    // If appointment time has passed but hasn't started, allow rescheduling (missed appointment scenario)
+    // We only log this for tracking purposes
     if (hoursDiff < 0) {
-      throw new BadRequestException('Cannot reschedule past appointments');
+      console.log('[Rescheduling] Rescheduling missed appointment:', {
+        bookingId,
+        originalDate: booking.date,
+        hoursPastSchedule: Math.abs(hoursDiff).toFixed(2),
+        appointmentStartedAt: booking.appointmentStartedAt
+      });
     }
 
     const proposedDateObj = new Date(proposedDate);
@@ -125,11 +153,18 @@ export class ReschedulingService {
     // Update booking with reschedule proposal
     const rescheduleHistory = booking.rescheduleHistory || [];
     rescheduleHistory.push({
-      proposedBy: userRole,
+      proposedBy: proposerRole,
       proposedDate: proposedDate,
       reason: reason || 'Not specified',
       status: 'pending',
       timestamp: now.toISOString(),
+    });
+
+    console.log('[Rescheduling] proposeReschedule - Updating booking:', {
+      bookingId,
+      proposerRole,
+      proposedDate,
+      rescheduleProposedBy: proposerRole
     });
 
     await this.databaseService.query(
@@ -142,37 +177,41 @@ export class ReschedulingService {
            "rescheduleHistory" = $4,
            "updatedAt" = NOW()
        WHERE id = $5`,
-      [proposedDate, userRole, responseDeadline, JSON.stringify(rescheduleHistory), bookingId]
+      [proposedDate, proposerRole, responseDeadline, JSON.stringify(rescheduleHistory), bookingId]
     );
 
-    // Notify the other party (non-critical - don't fail if notification fails)
-    const otherUserId = userRole === 'client' ? booking.businessId : booking.clientId;
-    const otherUser = userRole === 'client' 
-      ? await this.getBusinessOwnerByBusinessId(booking.businessId)
-      : await this.getUserById(booking.clientId);
+    // Notify BOTH parties about the reschedule proposal
+    const client = await this.getUserById(booking.clientId);
+    const businessOwner = await this.getBusinessOwnerByBusinessId(booking.businessId);
+    const business = await this.getBusinessById(booking.businessId);
+    const proposerName = isClient ? client.name : business.name;
 
-    const proposerName = userRole === 'client' ? 'Client' : 'Vendor';
+    // Notify CLIENT (if client is not the proposer)
+    if (!isClient) {
+      try {
+        await this.notificationService.sendPushNotificationToUser(
+          booking.clientId,
+          '🔄 Reschedule Request',
+          `${business.name} has requested to reschedule your appointment to ${new Date(proposedDate).toLocaleString()}. Please respond within 72 hours.`,
+        );
+        console.log('[Rescheduling] Notification sent to client:', booking.clientId);
+      } catch (notificationError) {
+        console.warn('Failed to send reschedule notification to client:', notificationError.message);
+      }
+    }
 
-    // TODO: Implement email
-    // await this.emailService.sendRescheduleProposalEmail(
-    //   otherUser.email,
-    //   otherUser.name,
-    //   proposerName,
-    //   originalDate,
-    //   proposedDateObj,
-    //   responseDeadline,
-    //   bookingId,
-    // );
-
-    try {
-      await this.notificationService.sendPushNotificationToUser(
-        otherUserId,
-        '🔄 Reschedule Request',
-        `${proposerName} has requested to reschedule your appointment. Please respond within 72 hours.`,
-      );
-    } catch (notificationError) {
-      // Log but don't fail - notification is non-critical
-      console.warn('Failed to send push notification (user may not have push token):', notificationError.message);
+    // Notify BUSINESS OWNER (if business is not the proposer)
+    if (isClient) {
+      try {
+        await this.notificationService.sendPushNotificationToUser(
+          businessOwner.id,
+          '🔄 Reschedule Request',
+          `${client.name} has requested to reschedule their appointment to ${new Date(proposedDate).toLocaleString()}. Please respond within 72 hours.`,
+        );
+        console.log('[Rescheduling] Notification sent to business owner:', businessOwner.id);
+      } catch (notificationError) {
+        console.warn('Failed to send reschedule notification to business owner:', notificationError.message);
+      }
     }
 
     return { 
@@ -202,6 +241,19 @@ export class ReschedulingService {
     }
 
     const booking = bookings[0];
+
+    // Determine if user is acting as client or business based on booking
+    const isClient = booking.clientId === userId;
+    const responderRole = isClient ? 'client' : 'business';
+
+    console.log('[Rescheduling] respondToReschedule - Determining responder role:', {
+      userId,
+      userRole,
+      bookingClientId: booking.clientId,
+      isClient,
+      responderRole,
+      response
+    });
 
     // Check if proposal is still valid (within 72 hours)
     if (booking.rescheduleResponseDeadline) {
@@ -254,8 +306,15 @@ export class ReschedulingService {
         
         const newDeadline = new Date(new Date().getTime() + this.RESCHEDULE_WINDOW_HOURS * 60 * 60 * 1000);
         
+        console.log('[Rescheduling] Counter-proposal:', {
+          bookingId,
+          counterProposedBy: responderRole,
+          counterProposalDate,
+          previousProposedBy: booking.rescheduleProposedBy
+        });
+        
         rescheduleHistory.push({
-          proposedBy: userRole,
+          proposedBy: responderRole,
           proposedDate: counterProposalDate,
           reason: 'Counter-proposal',
           status: 'pending',
@@ -272,11 +331,11 @@ export class ReschedulingService {
                "rescheduleHistory" = $4,
                "updatedAt" = NOW()
            WHERE id = $5`,
-          [counterProposalDate, userRole, newDeadline, JSON.stringify(rescheduleHistory), bookingId]
+          [counterProposalDate, responderRole, newDeadline, JSON.stringify(rescheduleHistory), bookingId]
         );
 
         // Notify the other party about counter-proposal
-        await this.notifyCounterProposal(booking, userRole, counterProposalDate, newDeadline);
+        await this.notifyCounterProposal(booking, responderRole, counterProposalDate, newDeadline);
 
         return { success: true, message: 'Counter-proposal sent', responseDeadline: newDeadline };
       } else {
@@ -579,33 +638,69 @@ export class ReschedulingService {
 
   // Notification helper methods
   private async notifyRescheduleAccepted(booking: any) {
-    // TODO: Email
-    // await this.emailService.sendRescheduleAcceptedEmail(...);
+    const client = await this.getUserById(booking.clientId);
+    const businessOwner = await this.getBusinessOwnerByBusinessId(booking.businessId);
+    const business = await this.getBusinessById(booking.businessId);
+    const newDateFormatted = new Date(booking.date).toLocaleString();
 
+    // Notify CLIENT
     try {
       await this.notificationService.sendPushNotificationToUser(
         booking.clientId,
         '✅ Reschedule Confirmed',
-        `Your appointment has been rescheduled to ${new Date(booking.date).toLocaleString()}`,
+        `Your appointment with ${business.name} has been rescheduled to ${newDateFormatted}.`,
       );
+      console.log('[Rescheduling] Reschedule accepted notification sent to client:', booking.clientId);
     } catch (notificationError) {
-      // Log but don't fail - notification is non-critical
-      console.warn('Failed to send reschedule accepted notification:', notificationError.message);
+      console.warn('Failed to send reschedule accepted notification to client:', notificationError.message);
+    }
+
+    // Notify BUSINESS OWNER
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        businessOwner.id,
+        '✅ Reschedule Confirmed',
+        `Appointment with ${client.name} has been rescheduled to ${newDateFormatted}.`,
+      );
+      console.log('[Rescheduling] Reschedule accepted notification sent to business owner:', businessOwner.id);
+    } catch (notificationError) {
+      console.warn('Failed to send reschedule accepted notification to business owner:', notificationError.message);
     }
   }
 
-  private async notifyCounterProposal(booking: any, userRole: string, newDate: string, deadline: Date) {
-    const otherUserId = userRole === 'client' ? booking.businessId : booking.clientId;
+  private async notifyCounterProposal(booking: any, counterProposerRole: string, newDate: string, deadline: Date) {
+    const client = await this.getUserById(booking.clientId);
+    const businessOwner = await this.getBusinessOwnerByBusinessId(booking.businessId);
+    const business = await this.getBusinessById(booking.businessId);
+    const counterProposerName = counterProposerRole === 'client' ? client.name : business.name;
+    const newDateFormatted = new Date(newDate).toLocaleString();
     
-    try {
-      await this.notificationService.sendPushNotificationToUser(
-        otherUserId,
-        '🔄 Counter-Proposal Received',
-        `A counter-proposal has been made. New proposed time: ${new Date(newDate).toLocaleString()}. Respond within 72 hours.`,
-      );
-    } catch (notificationError) {
-      // Log but don't fail - notification is non-critical
-      console.warn('Failed to send counter-proposal notification:', notificationError.message);
+    // Notify CLIENT (if client is not the counter-proposer)
+    if (counterProposerRole !== 'client') {
+      try {
+        await this.notificationService.sendPushNotificationToUser(
+          booking.clientId,
+          '🔄 Counter-Proposal Received',
+          `${business.name} has made a counter-proposal for your appointment: ${newDateFormatted}. Please respond within 72 hours.`,
+        );
+        console.log('[Rescheduling] Counter-proposal notification sent to client:', booking.clientId);
+      } catch (notificationError) {
+        console.warn('Failed to send counter-proposal notification to client:', notificationError.message);
+      }
+    }
+
+    // Notify BUSINESS OWNER (if business is not the counter-proposer)
+    if (counterProposerRole === 'client') {
+      try {
+        await this.notificationService.sendPushNotificationToUser(
+          businessOwner.id,
+          '🔄 Counter-Proposal Received',
+          `${client.name} has made a counter-proposal for their appointment: ${newDateFormatted}. Please respond within 72 hours.`,
+        );
+        console.log('[Rescheduling] Counter-proposal notification sent to business owner:', businessOwner.id);
+      } catch (notificationError) {
+        console.warn('Failed to send counter-proposal notification to business owner:', notificationError.message);
+      }
     }
   }
 
@@ -615,14 +710,33 @@ export class ReschedulingService {
   }
 
   private async notifyRescheduleAutoAccepted(booking: any) {
+    const client = await this.getUserById(booking.clientId);
+    const businessOwner = await this.getBusinessOwnerByBusinessId(booking.businessId);
+    const business = await this.getBusinessById(booking.businessId);
+    const newDateFormatted = new Date(booking.date).toLocaleString();
+
+    // Notify CLIENT
     try {
       await this.notificationService.sendPushNotificationToUser(
         booking.clientId,
         '✅ Reschedule Auto-Accepted',
-        'The reschedule proposal was auto-accepted due to no response.',
+        `Your appointment with ${business.name} was auto-accepted due to no response. New date: ${newDateFormatted}.`,
       );
+      console.log('[Rescheduling] Auto-accepted notification sent to client:', booking.clientId);
     } catch (notificationError) {
-      console.warn('Failed to send auto-accepted notification:', notificationError.message);
+      console.warn('Failed to send auto-accepted notification to client:', notificationError.message);
+    }
+
+    // Notify BUSINESS OWNER
+    try {
+      await this.notificationService.sendPushNotificationToUser(
+        businessOwner.id,
+        '✅ Reschedule Auto-Accepted',
+        `Appointment with ${client.name} was auto-accepted due to no response. New date: ${newDateFormatted}.`,
+      );
+      console.log('[Rescheduling] Auto-accepted notification sent to business owner:', businessOwner.id);
+    } catch (notificationError) {
+      console.warn('Failed to send auto-accepted notification to business owner:', notificationError.message);
     }
   }
 

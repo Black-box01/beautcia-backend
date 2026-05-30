@@ -323,6 +323,20 @@ export class BookingService {
       [userId],
     );
 
+    console.log(`[Bookings] Found ${bookings.length} bookings for client ${userId}`);
+    if (bookings.length > 0) {
+      // Log reschedule fields for debugging
+      const bookingWithReschedule = bookings.find(b => b.rescheduleProposalStatus === 'pending');
+      if (bookingWithReschedule) {
+        console.log('[Bookings] Booking with pending reschedule:', {
+          id: bookingWithReschedule.id,
+          rescheduleProposedBy: bookingWithReschedule.rescheduleProposedBy,
+          rescheduleProposalStatus: bookingWithReschedule.rescheduleProposalStatus,
+          rescheduleProposedDate: bookingWithReschedule.rescheduleProposedDate
+        });
+      }
+    }
+
     // Add related data
     const bookingsWithDetails = await Promise.all(
       bookings.map(async (booking) => {
@@ -1947,48 +1961,47 @@ export class BookingService {
     try {
       // Calculate payment amount (90% to business, 10% commission retained by platform)
       let servicePrice = booking.servicePrice;
+      const notes = booking.notes?.toLowerCase() || '';
+      
+      // Determine correct price based on location preference
       if (
-        booking.notes &&
-        booking.notes.includes('home service') &&
+        (notes.includes('home service') || notes.includes('location preference: home')) &&
         booking.serviceHomeServicePrice
       ) {
         servicePrice = booking.serviceHomeServicePrice;
       } else if (
-        booking.notes &&
-        booking.notes.includes('on-site service') &&
+        (notes.includes('on-site service') || notes.includes('office service') || 
+         notes.includes('location preference: office') || notes.includes('location preference: onsite')) &&
         booking.serviceOnSitePrice
       ) {
         servicePrice = booking.serviceOnSitePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('home') &&
-        booking.serviceHomeServicePrice
-      ) {
-        // Handle the case where note just says "Location preference: home"
-        servicePrice = booking.serviceHomeServicePrice;
       }
+
+      console.log('[Receive Payment] Payment calculation:', {
+        bookingId: booking.id,
+        notes: booking.notes,
+        basePrice: booking.servicePrice,
+        homeServicePrice: booking.serviceHomeServicePrice,
+        onSitePrice: booking.serviceOnSitePrice,
+        finalServicePrice: servicePrice,
+        businessPayment: servicePrice * 0.9,
+        commission: servicePrice * 0.1
+      });
 
       const businessPayment = servicePrice * 0.9; // 90% to business
       const commission = servicePrice * 0.1; // 10% commission
 
-      // Credit the business OWNER's wallet (not the business balance)
-      // Get the business owner's user ID first
-      const businessOwners = await this.databaseService.query(
-        'SELECT "ownerId" FROM "Business" WHERE id = $1',
-        [booking.businessId],
-      );
-
-      if (businessOwners.length === 0) {
-        throw new Error('Business owner not found');
-      }
-
-      const businessOwnerId = businessOwners[0].ownerId;
-
-      // Update the business owner's wallet balance (add 90% of service price)
+      // Credit the BUSINESS wallet balance (Business table)
       await this.databaseService.query(
-        'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
-        [businessPayment, businessOwnerId],
+        'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
+        [businessPayment, booking.businessId],
       );
+
+      console.log('[Receive Payment] Credited business wallet:', {
+        businessId: booking.businessId,
+        amount: businessPayment,
+        newBalance: 'SELECT balance FROM Business WHERE id = ' + booking.businessId
+      });
 
       // Update booking status to paid and payment status to paid_to_business
       const updatedBookings: any[] = await this.databaseService.query(

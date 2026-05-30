@@ -36,6 +36,7 @@ export class ReviewsController {
   }
 
   @Post('business/:businessId')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async createBusinessReview(
     @Param('businessId') businessId: string,
@@ -52,6 +53,7 @@ export class ReviewsController {
   }
 
   @Post('service/:serviceId')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async createServiceReview(
     @Param('serviceId') serviceId: string,
