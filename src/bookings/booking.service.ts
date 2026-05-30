@@ -2494,4 +2494,160 @@ export class BookingService {
       startedAt: new Date() 
     };
   }
+
+  // Recurring appointment payment request methods
+  async getPendingRecurringRequests(userId: string) {
+    const requests = await this.databaseService.query(
+      `SELECT r.*, 
+              b.name as "businessName",
+              s.name as "serviceName",
+              s.price as "servicePrice"
+       FROM "RecurringAppointmentRequest" r
+       JOIN "Business" b ON r."businessId" = b.id
+       JOIN "Service" s ON r."serviceId" = s.id
+       WHERE r."clientId" = $1 AND r.status = 'pending'
+       ORDER BY r."scheduledDate" ASC`,
+      [userId],
+    );
+
+    return requests;
+  }
+
+  async approveRecurringRequest(
+    userId: string,
+    requestId: string,
+    paymentMethod: 'wallet' | 'flutterwave',
+  ) {
+    // Get request
+    const requests = await this.databaseService.query(
+      'SELECT * FROM "RecurringAppointmentRequest" WHERE id = $1',
+      [requestId],
+    );
+
+    if (requests.length === 0) {
+      throw new Error('Recurring request not found');
+    }
+
+    const request = requests[0];
+
+    if (request.clientId !== userId) {
+      throw new Error('Unauthorized');
+    }
+
+    if (request.status !== 'pending') {
+      throw new Error('Request is no longer pending');
+    }
+
+    if (paymentMethod === 'wallet') {
+      // Check user balance
+      const users = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [userId],
+      );
+
+      if (users.length === 0) {
+        throw new Error('User not found');
+      }
+
+      const user = users[0];
+
+      if (user.balance < request.servicePrice) {
+        throw new Error('Insufficient wallet balance');
+      }
+
+      // Deduct from balance
+      await this.databaseService.query(
+        'UPDATE "User" SET balance = balance - $1 WHERE id = $2',
+        [request.servicePrice, userId],
+      );
+
+      // Add to business balance (90%)
+      await this.databaseService.query(
+        'UPDATE "Business" SET balance = balance + $1 WHERE id = $2',
+        [request.servicePrice * 0.9, request.businessId],
+      );
+    }
+
+    // Create actual booking
+    const { v4: uuidv4 } = require('uuid');
+    const bookingId = uuidv4();
+    const newBooking = await this.databaseService.query(
+      `INSERT INTO "Booking" 
+       (id, date, status, "paymentStatus", notes, "clientId", "serviceId", 
+        "businessId", "staffId", "isRecurring", "recurrenceInterval", 
+        "recurrenceEndDate", "recurrencePattern", "createdAt", "updatedAt")
+       VALUES ($1, $2, 'confirmed', 'paid', $3, $4, $5, $6, $7, false, null, null, null, $8, $9)
+       RETURNING *`,
+      [
+        bookingId,
+        request.scheduledDate,
+        request.notes,
+        request.clientId,
+        request.serviceId,
+        request.businessId,
+        request.staffId,
+        new Date().toISOString(),
+        new Date().toISOString(),
+      ],
+    );
+
+    // Update request status
+    await this.databaseService.query(
+      `UPDATE "RecurringAppointmentRequest" 
+       SET status = 'paid', "paymentMethod" = $1, "updatedAt" = $2
+       WHERE id = $3`,
+      [paymentMethod, new Date().toISOString(), requestId],
+    );
+
+    return newBooking[0];
+  }
+
+  async actionRecurringRequest(
+    userId: string,
+    requestId: string,
+    action: 'skip' | 'cancel_series',
+  ) {
+    const requests = await this.databaseService.query(
+      'SELECT * FROM "RecurringAppointmentRequest" WHERE id = $1',
+      [requestId],
+    );
+
+    if (requests.length === 0) {
+      throw new Error('Recurring request not found');
+    }
+
+    const request = requests[0];
+
+    if (request.clientId !== userId) {
+      throw new Error('Unauthorized');
+    }
+
+    if (action === 'skip') {
+      // Skip just this occurrence
+      await this.databaseService.query(
+        `UPDATE "RecurringAppointmentRequest" 
+         SET status = 'skipped', "updatedAt" = $1
+         WHERE id = $2`,
+        [new Date().toISOString(), requestId],
+      );
+    } else if (action === 'cancel_series') {
+      // Cancel this request AND update original booking
+      await this.databaseService.query(
+        `UPDATE "Booking" 
+         SET "recurrenceEndDate" = NOW(), "updatedAt" = NOW()
+         WHERE id = $1`,
+        [request.originalBookingId],
+      );
+
+      // Mark all pending requests for this series as cancelled
+      await this.databaseService.query(
+        `UPDATE "RecurringAppointmentRequest" 
+         SET status = 'cancelled', "updatedAt" = $1
+         WHERE "originalBookingId" = $2 AND status = 'pending'`,
+        [new Date().toISOString(), request.originalBookingId],
+      );
+    }
+
+    return { success: true, action };
+  }
 }

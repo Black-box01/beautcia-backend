@@ -408,75 +408,133 @@ export class NotificationsService {
         (!recurringAppointment.recurrenceEndDate ||
           nextOccurrence <= new Date(recurringAppointment.recurrenceEndDate))
       ) {
-        // Check if an appointment already exists for this date to avoid duplicates
-        const existingAppointments = await this.databaseService.query(
-          `SELECT id FROM "Booking" WHERE "clientId" = $1 AND "serviceId" = $2 AND date = $3`,
+        // Check if a request already exists for this date to avoid duplicates
+        const existingRequests = await this.databaseService.query(
+          `SELECT id FROM "RecurringAppointmentRequest" 
+           WHERE "originalBookingId" = $1 AND "scheduledDate" = $2`,
           [
-            recurringAppointment.clientId,
-            recurringAppointment.serviceId,
+            recurringAppointment.id,
             nextOccurrence.toISOString(),
           ],
         );
 
-        if (existingAppointments.length === 0) {
-          // Create a new appointment instance
+        if (existingRequests.length === 0) {
+          // Create a PENDING request instead of booking
           const { v4: uuidv4 } = require('uuid');
+          const requestId = uuidv4();
 
-          const newAppointment = await this.databaseService.query(
-            `INSERT INTO "Booking" (id, date, status, "paymentStatus", notes, "clientId", "serviceId", "businessId", "staffId", "isRecurring", "recurrenceInterval", "recurrenceEndDate", "recurrencePattern", "createdAt", "updatedAt") 
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) 
-             RETURNING *`,
+          await this.databaseService.query(
+            `INSERT INTO "RecurringAppointmentRequest" 
+             (id, "originalBookingId", "clientId", "businessId", "serviceId", "staffId", 
+              "scheduledDate", "servicePrice", status, "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10)`,
             [
-              uuidv4(),
-              nextOccurrence.toISOString(),
-              'confirmed', // Default to confirmed for recurring appointments
-              'pending',
-              recurringAppointment.notes,
+              requestId,
+              recurringAppointment.id,
               recurringAppointment.clientId,
-              recurringAppointment.serviceId,
               recurringAppointment.businessId,
+              recurringAppointment.serviceId,
               recurringAppointment.staffId,
-              false, // New instance is not recurring itself
-              null,
-              null,
-              null,
+              nextOccurrence.toISOString(),
+              recurringAppointment.servicePrice,
               new Date().toISOString(),
               new Date().toISOString(),
             ],
           );
 
           this.logger.log(
-            `Created new recurring appointment instance for booking ${recurringAppointment.id} on ${nextOccurrence.toISOString()}`,
+            `Created recurring payment request ${requestId} for booking ${recurringAppointment.id} on ${nextOccurrence.toISOString()}`,
           );
 
-          // Send notification for the new recurring appointment
-          if (newAppointment && newAppointment.length > 0) {
-            // Get the full appointment details with client and business information
-            const appointmentDetails = await this.databaseService.query(
-              `SELECT b.*, 
-                      u.email as "clientEmail", u.name as "clientName",
-                      s.name as "serviceName",
-                      bus.name as "businessName", bus."ownerId" as "businessOwnerId"
-               FROM "Booking" b
-               JOIN "User" u ON b."clientId" = u.id
-               JOIN "Service" s ON b."serviceId" = s.id
-               JOIN "Business" bus ON b."businessId" = bus.id
-               WHERE b.id = $1`,
-              [newAppointment[0].id],
-            );
-
-            if (appointmentDetails && appointmentDetails.length > 0) {
-              await this.sendAppointmentReminder(
-                appointmentDetails[0],
-                'today',
-              );
-            }
-          }
+          // Send payment notification to client
+          await this.sendRecurringPaymentNotification(
+            recurringAppointment,
+            nextOccurrence,
+            requestId,
+          );
         }
       }
     } catch (error) {
       this.logger.error(
         `Failed to process recurring appointment ${recurringAppointment.id}:`,
+        error,
+      );
+    }
+  }
+
+  private async sendRecurringPaymentNotification(
+    appointment: any,
+    nextOccurrence: Date,
+    requestId: string,
+  ) {
+    try {
+      const formattedDate = nextOccurrence.toLocaleDateString();
+      const formattedTime = nextOccurrence.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      // Get client details
+      const client = await this.databaseService.query(
+        'SELECT * FROM "User" WHERE id = $1',
+        [appointment.clientId],
+      );
+
+      if (client.length === 0) return;
+
+      // Get service and business names
+      const service = await this.databaseService.query(
+        'SELECT name FROM "Service" WHERE id = $1',
+        [appointment.serviceId],
+      );
+
+      const business = await this.databaseService.query(
+        'SELECT name FROM "Business" WHERE id = $1',
+        [appointment.businessId],
+      );
+
+      const serviceName = service.length > 0 ? service[0].name : 'Service';
+      const businessName = business.length > 0 ? business[0].name : 'Business';
+
+      // Send email
+      await this.emailService.sendEmail(
+        client[0].email,
+        'Your Recurring Appointment Needs Payment',
+        `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2>Recurring Appointment Payment Required</h2>
+          <p>Hello ${client[0].name},</p>
+          <p>Your recurring appointment is coming up:</p>
+          <ul>
+            <li><strong>Service:</strong> ${serviceName}</li>
+            <li><strong>Business:</strong> ${businessName}</li>
+            <li><strong>Date:</strong> ${formattedDate}</li>
+            <li><strong>Time:</strong> ${formattedTime}</li>
+            <li><strong>Amount:</strong> ₦${appointment.servicePrice}</li>
+          </ul>
+          <p>Please approve and make payment to confirm this appointment.</p>
+          <p>You can also skip this occurrence or cancel the entire recurring series.</p>
+          <br>
+          <p>Best regards,<br>The Beautcia Team</p>
+        </div>
+        `,
+      );
+
+      // Send push notification
+      if (client[0].pushToken) {
+        await this.sendPushNotification(
+          client[0].pushToken,
+          'Recurring Appointment Payment Required',
+          `Your recurring ${serviceName} appointment on ${formattedDate} needs payment. Tap to approve & pay.`,
+        );
+      }
+
+      this.logger.log(
+        `Sent recurring payment notification for request ${requestId}`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to send recurring payment notification:`,
         error,
       );
     }

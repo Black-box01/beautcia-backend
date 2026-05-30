@@ -302,4 +302,39 @@ export class BookingController {
       req.user.userId,
     );
   }
+
+  // Recurring appointment payment request endpoints
+  @Get('recurring-requests/pending')
+  @UseGuards(JwtAuthGuard)
+  async getPendingRecurringRequests(@Request() req) {
+    return this.bookingService.getPendingRecurringRequests(req.user.userId);
+  }
+
+  @Post('recurring-requests/:id/approve')
+  @UseGuards(JwtAuthGuard)
+  async approveRecurringRequest(
+    @Param('id') id: string,
+    @Body('paymentMethod') paymentMethod: 'wallet' | 'flutterwave',
+    @Request() req,
+  ) {
+    return this.bookingService.approveRecurringRequest(
+      req.user.userId,
+      id,
+      paymentMethod,
+    );
+  }
+
+  @Post('recurring-requests/:id/action')
+  @UseGuards(JwtAuthGuard)
+  async actionRecurringRequest(
+    @Param('id') id: string,
+    @Body('action') action: 'skip' | 'cancel_series',
+    @Request() req,
+  ) {
+    return this.bookingService.actionRecurringRequest(
+      req.user.userId,
+      id,
+      action,
+    );
+  }
 }
