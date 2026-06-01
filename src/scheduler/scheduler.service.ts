@@ -137,4 +137,399 @@ export class SchedulerService {
       }
     }
   }
+
+  /**
+   * Auto-cancel pending appointments that have expired (appointment time has passed without vendor acceptance)
+   * Runs every 5 minutes to check for expired pending appointments
+   */
+  @Cron('*/5 * * * *') // Every 5 minutes
+  async handleExpiredPendingAppointments() {
+    this.logger.debug('Checking for expired pending appointments...');
+
+    try {
+      // Find pending bookings where the appointment date/time has passed
+      // These are appointments that were never accepted by the vendor
+      const expiredBookings = await this.databaseService.query(`
+        SELECT b.*, 
+               s.name as "serviceName", s.price as "servicePrice",
+               s."homeServicePrice", s."onSitePrice",
+               u.email as "clientEmail", u.name as "clientName", u."pushToken",
+               bus.name as "businessName", bus.email as "businessEmail",
+               bus."ownerId" as "businessOwnerId"
+        FROM "Booking" b
+        JOIN "Service" s ON b."serviceId" = s.id
+        JOIN "User" u ON b."clientId" = u.id
+        JOIN "Business" bus ON b."businessId" = bus.id
+        WHERE b.status = 'pending'
+          AND b.date <= NOW()
+          AND b.date < NOW() - INTERVAL '30 minutes'
+      `);
+
+      if (expiredBookings.length === 0) {
+        return;
+      }
+
+      this.logger.log(`Found ${expiredBookings.length} expired pending appointments to cancel`);
+
+      for (const booking of expiredBookings) {
+        try {
+          // Calculate service price based on location preference
+          let servicePrice = booking.servicePrice;
+          if (booking.notes && booking.notes.includes('home service') && booking.homeServicePrice) {
+            servicePrice = booking.homeServicePrice;
+          } else if (booking.notes && booking.notes.includes('on-site service') && booking.onSitePrice) {
+            servicePrice = booking.onSitePrice;
+          } else if (booking.notes && booking.notes.includes('home') && booking.homeServicePrice) {
+            servicePrice = booking.homeServicePrice;
+          }
+
+          let refundAmount = 0;
+
+          // Process refund if payment was made
+          if (booking.paymentStatus === 'paid_to_business') {
+            refundAmount = servicePrice;
+
+            // Refund client's wallet with full amount
+            try {
+              await this.databaseService.query(
+                'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+                [refundAmount, booking.clientId],
+              );
+
+              this.logger.log(
+                `Refunded ${refundAmount} to client ${booking.clientId} for expired booking ${booking.id}`,
+              );
+            } catch (balanceError) {
+              console.error('Error refunding user balance for expired booking:', {
+                bookingId: booking.id,
+                message: balanceError.message,
+                code: balanceError.code,
+              });
+            }
+          }
+
+          // Update booking status to 'expired' (different from cancelled/declined)
+          await this.databaseService.query(
+            `UPDATE "Booking" 
+             SET status = 'expired', 
+                 "updatedAt" = NOW(),
+                 "cancellationReason" = 'Auto-cancelled: Vendor did not accept before appointment time'
+             WHERE id = $1`,
+            [booking.id],
+          );
+
+          // Insert into DeclinedAppointment table for tracking
+          await this.databaseService.query(
+            `INSERT INTO "DeclinedAppointment" 
+             ("bookingId", "businessId", "clientId", "reason", "refundAmount")
+             VALUES ($1, $2, $3, $4, $5)`,
+            [
+              booking.id,
+              booking.businessId,
+              booking.clientId,
+              'Auto-cancelled: Vendor did not accept before appointment time',
+              refundAmount,
+            ],
+          );
+
+          // Send email notification to client
+          const bookingDate = new Date(booking.date);
+          const formattedDate = bookingDate.toLocaleDateString();
+          const formattedTime = bookingDate.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          await this.emailService.sendEmail(
+            booking.clientEmail,
+            'Appointment Auto-Cancelled - Full Refund Processed',
+            `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h1 style="color: #B8956A;">Appointment Auto-Cancelled</h1>
+                <p>Hello ${booking.clientName},</p>
+                <p>Your appointment has been automatically cancelled because the vendor did not accept it before the scheduled time.</p>
+                <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                  <h3 style="margin-top: 0;">Appointment Details:</h3>
+                  <ul style="list-style: none; padding: 0;">
+                    <li><strong>Service:</strong> ${booking.serviceName}</li>
+                    <li><strong>Business:</strong> ${booking.businessName}</li>
+                    <li><strong>Scheduled Date:</strong> ${formattedDate}</li>
+                    <li><strong>Scheduled Time:</strong> ${formattedTime}</li>
+                    <li><strong>Reason:</strong> Vendor did not accept before appointment time</li>
+                  </ul>
+                </div>
+                ${refundAmount > 0 ? `
+                  <div style="background-color: #e8f5e9; padding: 15px; border-radius: 8px; border-left: 4px solid #4caf50;">
+                    <h3 style="margin-top: 0; color: #2e7d32;">💰 Refund Processed</h3>
+                    <p style="margin: 5px 0;"><strong>Refund Amount:</strong> ₦${refundAmount.toFixed(2)}</p>
+                    <p style="margin: 5px 0;">The full amount has been refunded to your wallet balance.</p>
+                  </div>
+                ` : ''}
+                <p style="margin-top: 20px;">We apologize for the inconvenience. You can book another appointment with this or a different vendor.</p>
+                <br>
+                <p>Best regards,<br>The Beautcia Team</p>
+              </div>
+            `,
+          );
+
+          // Send push notification to client
+          if (booking.pushToken) {
+            await this.sendPushNotification(
+              booking.pushToken,
+              'Appointment Auto-Cancelled',
+              `Your ${booking.serviceName} appointment was auto-cancelled. ${refundAmount > 0 ? `₦${refundAmount.toFixed(2)} has been refunded to your wallet.` : ''}`,
+            );
+          }
+
+          // Send notification to business owner
+          if (booking.businessEmail) {
+            await this.emailService.sendEmail(
+              booking.businessEmail,
+              'Appointment Expired - Not Accepted',
+              `
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                  <h1 style="color: #ff6b6b;">Appointment Expired</h1>
+                  <p>An appointment was automatically cancelled because it was not accepted before the scheduled time.</p>
+                  <ul>
+                    <li><strong>Service:</strong> ${booking.serviceName}</li>
+                    <li><strong>Client:</strong> ${booking.clientName}</li>
+                    <li><strong>Scheduled Time:</strong> ${formattedDate} at ${formattedTime}</li>
+                    <li><strong>Status:</strong> Auto-cancelled with full refund to client</li>
+                  </ul>
+                  <p>Please respond to booking requests promptly to avoid cancellations.</p>
+                </div>
+              `,
+            );
+          }
+
+          this.logger.log(
+            `Auto-cancelled expired booking ${booking.id} with refund of ${refundAmount}`,
+          );
+        } catch (error) {
+          this.logger.error(
+            `Failed to process expired booking ${booking.id}`,
+            error,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error('Error in handleExpiredPendingAppointments', error);
+    }
+  }
+
+  /**
+   * Send push notification using Expo
+   */
+  private async sendPushNotification(
+    pushToken: string,
+    title: string,
+    body: string,
+  ) {
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: pushToken,
+          title,
+          body,
+          sound: 'default',
+        }),
+      });
+
+      if (!response.ok) {
+        this.logger.error(`Failed to send push notification: ${response.statusText}`);
+      }
+    } catch (error) {
+      this.logger.error('Error sending push notification:', error);
+    }
+  }
+
+  /**
+   * Auto-process payments for completed appointments after 30-minute dispute window
+   * Runs every 10 minutes to check for completed appointments ready for payment
+   */
+  @Cron('*/10 * * * *') // Every 10 minutes
+  async handleAutoPaymentProcessing() {
+    this.logger.debug('Checking for completed appointments ready for auto-payment...');
+
+    try {
+      // Find completed bookings where:
+      // 1. Status is 'completed'
+      // 2. Payment status is NOT 'paid_to_business' (not yet paid to business)
+      // 3. Appointment time + 30 minutes has passed (dispute window expired)
+      // 4. No pending reports
+      const completedBookings = await this.databaseService.query(`
+        SELECT b.*, 
+               s.name as "serviceName", s.price as "servicePrice",
+               s."homeServicePrice", s."onSitePrice",
+               u.email as "clientEmail", u.name as "clientName",
+               bus.name as "businessName", bus.email as "businessEmail",
+               bus."ownerId" as "businessOwnerId", bus."balance" as "businessBalance",
+               bus."ownerId" as "businessOwnerId"
+        FROM "Booking" b
+        JOIN "Service" s ON b."serviceId" = s.id
+        JOIN "User" u ON b."clientId" = u.id
+        JOIN "Business" bus ON b."businessId" = bus.id
+        WHERE b.status = 'completed'
+          AND b."paymentStatus" IN ('held_in_escrow', 'pending')
+          AND (b.date + INTERVAL '30 minutes') <= NOW()
+          AND NOT EXISTS (
+            SELECT 1 FROM "Report" r 
+            WHERE r."bookingId" = b.id 
+            AND r.status = 'pending'
+          )
+      `);
+
+      if (completedBookings.length === 0) {
+        return;
+      }
+
+      this.logger.log(`Found ${completedBookings.length} completed appointments ready for auto-payment`);
+
+      for (const booking of completedBookings) {
+        try {
+          // Calculate service price based on location preference
+          let servicePrice = booking.servicePrice;
+          const notes = booking.notes?.toLowerCase() || '';
+          
+          if (
+            (notes.includes('home service') || notes.includes('location preference: home')) &&
+            booking.homeServicePrice
+          ) {
+            servicePrice = booking.homeServicePrice;
+          } else if (
+            (notes.includes('on-site service') || notes.includes('office service') || 
+             notes.includes('location preference: office') || notes.includes('location preference: onsite')) &&
+            booking.onSitePrice
+          ) {
+            servicePrice = booking.onSitePrice;
+          }
+
+          const businessPayment = servicePrice * 0.9; // 90% to business
+          const commission = servicePrice * 0.1; // 10% commission
+
+          // Credit business wallet
+          await this.databaseService.query(
+            'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
+            [businessPayment, booking.businessId],
+          );
+
+          // Update booking payment status
+          await this.databaseService.query(
+            `UPDATE "Booking" 
+             SET status = 'paid', 
+                 "paymentStatus" = 'paid_to_business',
+                 "updatedAt" = NOW()
+             WHERE id = $1`,
+            [booking.id],
+          );
+
+          // Record transaction
+          const { v4: uuidv4 } = require('uuid');
+          const transactionId = uuidv4();
+          
+          await this.databaseService.query(
+            `INSERT INTO "Transaction" 
+             (id, "userId", type, amount, status, description, "createdAt")
+             VALUES ($1, $2, 'appointment_payment', $3, 'completed', 
+                     'Auto-payment for completed appointment (30-min dispute window expired)', NOW())`,
+            [transactionId, booking.businessId, businessPayment],
+          );
+
+          // Send email notification to business
+          const bookingDate = new Date(booking.date);
+          const formattedDate = bookingDate.toLocaleDateString();
+          const formattedTime = bookingDate.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          await this.emailService.sendEmail(
+            booking.businessEmail,
+            'Payment Automatically Processed',
+            `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h1 style="color: #4caf50;">Payment Received</h1>
+                <p>Hello ${booking.businessName},</p>
+                <p>A payment has been automatically processed for a completed appointment. The 30-minute dispute window has expired with no reports filed.</p>
+                <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                  <h3 style="margin-top: 0;">Appointment Details:</h3>
+                  <ul style="list-style: none; padding: 0;">
+                    <li><strong>Service:</strong> ${booking.serviceName}</li>
+                    <li><strong>Client:</strong> ${booking.clientName}</li>
+                    <li><strong>Date:</strong> ${formattedDate}</li>
+                    <li><strong>Time:</strong> ${formattedTime}</li>
+                  </ul>
+                </div>
+                <div style="background-color: #e8f5e9; padding: 15px; border-radius: 8px; border-left: 4px solid #4caf50;">
+                  <h3 style="margin-top: 0; color: #2e7d32;">💰 Payment Summary:</h3>
+                  <p style="margin: 5px 0;"><strong>Service Price:</strong> ₦${servicePrice.toFixed(2)}</p>
+                  <p style="margin: 5px 0;"><strong>Your Payment (90%):</strong> ₦${businessPayment.toFixed(2)}</p>
+                  <p style="margin: 5px 0;"><strong>Platform Fee (10%):</strong> ₦${commission.toFixed(2)}</p>
+                  <p style="margin: 10px 0 5px 0;"><strong>Amount Added to Wallet:</strong> ₦${businessPayment.toFixed(2)}</p>
+                </div>
+                <p style="margin-top: 20px;">The payment has been added to your wallet balance and is available for withdrawal.</p>
+                <br>
+                <p>Best regards,<br>The Beautcia Team</p>
+              </div>
+            `,
+          );
+
+          // Send email notification to client
+          await this.emailService.sendEmail(
+            booking.clientEmail,
+            'Payment Processed for Your Appointment',
+            `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h1 style="color: #B8956A;">Payment Completed</h1>
+                <p>Hello ${booking.clientName},</p>
+                <p>The payment for your completed appointment has been processed automatically.</p>
+                <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                  <h3 style="margin-top: 0;">Appointment Details:</h3>
+                  <ul style="list-style: none; padding: 0;">
+                    <li><strong>Service:</strong> ${booking.serviceName}</li>
+                    <li><strong>Business:</strong> ${booking.businessName}</li>
+                    <li><strong>Date:</strong> ${formattedDate}</li>
+                    <li><strong>Time:</strong> ${formattedTime}</li>
+                    <li><strong>Amount Paid:</strong> ₦${servicePrice.toFixed(2)}</li>
+                  </ul>
+                </div>
+                <p>Thank you for using Beautcia! We hope you enjoyed the service.</p>
+                <br>
+                <p>Best regards,<br>The Beautcia Team</p>
+              </div>
+            `,
+          );
+
+          // Send push notification to business owner
+          const businessOwners = await this.databaseService.query(
+            'SELECT "pushToken" FROM "User" WHERE id = $1',
+            [booking.businessOwnerId],
+          );
+
+          if (businessOwners.length > 0 && businessOwners[0].pushToken) {
+            await this.sendPushNotification(
+              businessOwners[0].pushToken,
+              '💰 Payment Received',
+              `₦${businessPayment.toFixed(2)} has been added to your wallet for ${booking.serviceName}`,
+            );
+          }
+
+          this.logger.log(
+            `Auto-processed payment for booking ${booking.id}: ₦${businessPayment} to business`,
+          );
+        } catch (error) {
+          this.logger.error(
+            `Failed to auto-process payment for booking ${booking.id}`,
+            error,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error('Error in handleAutoPaymentProcessing', error);
+    }
+  }
 }

@@ -139,27 +139,18 @@ export class BookingService {
           throw new BadRequestException('Insufficient balance for payment');
         }
 
-        // Deduct the amount from user's balance
+        // Deduct the amount from user's balance (payment held in escrow)
         await this.databaseService.query(
           'UPDATE "User" SET "balance" = "balance" - $1 WHERE id = $2',
           [servicePrice, userId],
         );
 
-        // Set payment status to paid since payment is made with balance
-        paymentStatus = 'paid_to_business'; // Mark as paid to business immediately
-
-        // Calculate payment amount (90% to business, 10% commission retained by platform)
-        const businessPayment = servicePrice * 0.9; // 90% to business
-        const commission = servicePrice * 0.1; // 10% commission
-
-        // Update business balance (add 90% of service price)
-        await this.databaseService.query(
-          'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-          [businessPayment, business.id],
-        );
+        // Set payment status to indicate payment is held in escrow (NOT paid to business yet)
+        // Business will be credited only after appointment is completed and dispute window expires
+        paymentStatus = 'held_in_escrow';
 
         console.log(
-          `Deducted ₦${servicePrice} from user balance and added ₦${businessPayment} to business balance for booking`,
+          `Deducted ₦${servicePrice} from user balance for booking. Payment held in escrow until appointment completion.`,
         );
       }
 
@@ -823,21 +814,18 @@ export class BookingService {
         servicePrice = booking.serviceHomeServicePrice;
       }
 
-      // Check if payment was made to business (balance payment)
-      if (booking.paymentStatus === 'paid_to_business') {
-        const businessDeduction = servicePrice * 0.9;
+      // Check if payment was made (held in escrow)
+      if (booking.paymentStatus === 'held_in_escrow') {
         const userRefund = servicePrice; // Full refund for rejection
 
-        // Debit Business
-        await this.databaseService.query(
-          'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
-          [businessDeduction, booking.businessId],
-        );
-
-        // Credit User
+        // Credit User (refund from escrow - business was never credited)
         await this.databaseService.query(
           'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
           [userRefund, booking.clientId],
+        );
+
+        console.log(
+          `Refunded ₦${userRefund} to user from escrow for rejected booking ${booking.id}`,
         );
       }
     }
@@ -1082,15 +1070,42 @@ export class BookingService {
 
       const updatedBooking = updatedBookings[0];
 
+      // Process refund if payment was made (held in escrow)
+      let refundAmount = 0;
+      if (booking.paymentStatus === 'held_in_escrow') {
+        // Calculate refund amount (full service price for declined bookings)
+        refundAmount = booking.servicePrice;
+
+        // Refund client's wallet with full amount (from escrow)
+        try {
+          await this.databaseService.query(
+            'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+            [refundAmount, updatedBooking.clientId],
+          );
+
+          console.log(`Refunded ${refundAmount} to client ${updatedBooking.clientId} from escrow for declined booking ${id}`);
+        } catch (balanceError) {
+          console.error('Error refunding user balance from escrow:', {
+            message: balanceError.message,
+            code: balanceError.code,
+            detail: balanceError.detail,
+          });
+          
+          // Log warning but continue with decline process
+          console.warn('User balance refund failed, but booking was declined');
+        }
+      }
+
       // Insert into DeclinedAppointment table
       await this.databaseService.query(
-        `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", "reason")
-         VALUES ($1, $2, $3, $4)`,
+        `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", "reason", "refundAmount")
+         VALUES ($1, $2, $3, $4, $5)`,
         [
           updatedBooking.id,
           updatedBooking.businessId,
           updatedBooking.clientId,
           reason || 'Declined by business',
+          refundAmount,
         ],
       );
 
@@ -1119,8 +1134,8 @@ export class BookingService {
         staffData = staff.length > 0 ? staff[0] : null;
       }
 
-      // Send decline notification to client
-      await this.sendDeclineNotification(updatedBooking, booking, reason);
+      // Send decline notification to client with refund amount
+      await this.sendDeclineNotification(updatedBooking, booking, reason, refundAmount);
 
       return {
         ...updatedBooking,
@@ -1256,45 +1271,41 @@ export class BookingService {
         servicePrice = booking.serviceHomeServicePrice;
       }
 
-      const refundAmount = servicePrice * 0.9; // 90% refund
-      const commission = servicePrice * 0.1; // 10% commission
-
-      // Update business balance (deduct the full service price)
-      await this.databaseService.query(
-        'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
-        [servicePrice, booking.businessId],
-      );
-
-      // Update client balance (add 90% refund)
-      // First check if the balance column exists in the User table
-      try {
+      // Process refund based on payment status
+      let refundAmount = 0;
+      let commission = 0;
+      
+      if (booking.paymentStatus === 'held_in_escrow') {
+        // Full refund from escrow (business was never credited)
+        refundAmount = servicePrice;
+        commission = 0; // No commission charged
+        
+        try {
+          await this.databaseService.query(
+            'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+            [refundAmount, booking.clientId],
+          );
+          
+          console.log(`Refunded full amount ₦${refundAmount} from escrow for cancelled booking ${id}`);
+        } catch (balanceError) {
+          console.error('Error refunding user balance from escrow:', balanceError.message);
+        }
+      } else if (booking.paymentStatus === 'paid_to_business') {
+        // This shouldn't happen in normal flow, but handle it just in case
+        commission = servicePrice * 0.1;
+        refundAmount = servicePrice; // Full refund
+        
+        // Deduct from business
+        await this.databaseService.query(
+          'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
+          [servicePrice, booking.businessId],
+        );
+        
+        // Refund client
         await this.databaseService.query(
           'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
           [refundAmount, booking.clientId],
         );
-      } catch (balanceError) {
-        // Log more detailed error information
-        console.error('Error updating user balance:', {
-          message: balanceError.message,
-          code: balanceError.code,
-          detail: balanceError.detail,
-          hint: balanceError.hint,
-          position: balanceError.position,
-        });
-
-        // Check if it's specifically a "column does not exist" error
-        if (
-          balanceError.message &&
-          balanceError.message.includes('column "balance" does not exist')
-        ) {
-          console.warn(
-            'User balance column does not exist, skipping balance update',
-          );
-          // You might want to implement an alternative way to track refunds here
-        } else {
-          // Re-throw the error if it's not related to the missing column
-          throw balanceError;
-        }
       }
 
       // Update booking status to cancelled
@@ -1803,6 +1814,7 @@ export class BookingService {
     booking: any,
     originalBooking: any,
     reason?: string,
+    refundAmount?: number,
   ) {
     try {
       // Get client details
@@ -1849,7 +1861,7 @@ export class BookingService {
           date: formattedDate,
           time: formattedTime,
           businessName: originalBooking.businessName,
-          refundAmount: servicePrice.toFixed(2),
+          refundAmount: refundAmount ? refundAmount.toFixed(2) : servicePrice.toFixed(2),
         };
 
         await this.emailService.sendEmail(

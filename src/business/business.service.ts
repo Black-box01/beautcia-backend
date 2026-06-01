@@ -1139,7 +1139,7 @@ export class BusinessService {
 
   async setWorkHours(
     businessId: string,
-    workHours: { [day: string]: { open: string; close: string } },
+    workHours: { [day: string]: { open: string; close: string; breakStart?: string; breakEnd?: string } },
   ) {
     // Less strict validation - just check that we have an ID
     if (
