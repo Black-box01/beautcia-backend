@@ -105,8 +105,8 @@ export class ReschedulingService {
 
     // Allow rescheduling for pending or confirmed bookings (proposal system)
     // Both client and business can propose reschedule before or after acceptance
-    if (!['pending', 'confirmed'].includes(booking.status)) {
-      throw new BadRequestException('Can only reschedule pending or confirmed bookings');
+    if (!['pending', 'confirmed', 'no-show'].includes(booking.status)) {
+      throw new BadRequestException('Can only reschedule pending, confirmed, or missed bookings');
     }
 
     // Check if appointment has already started
@@ -230,6 +230,7 @@ export class ReschedulingService {
     userRole: string,
     response: 'accept' | 'reject',
     counterProposalDate?: string,
+    reason?: string,
   ) {
     const bookings: any[] = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE id = $1',
@@ -316,7 +317,7 @@ export class ReschedulingService {
         rescheduleHistory.push({
           proposedBy: responderRole,
           proposedDate: counterProposalDate,
-          reason: 'Counter-proposal',
+          reason: reason || 'Counter-proposal',
           status: 'pending',
           timestamp: new Date().toISOString(),
         });

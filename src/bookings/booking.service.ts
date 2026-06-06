@@ -383,70 +383,82 @@ export class BookingService {
   }
 
   async findAllForBusiness(businessId: string) {
-    const bookings: any[] = await this.databaseService.query(
-      `SELECT b.*, 
-              u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
-              s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
-              st.name as "staffName"
-       FROM "Booking" b
-       JOIN "User" u ON b."clientId" = u.id
-       JOIN "Service" s ON b."serviceId" = s.id
-       LEFT JOIN "Staff" st ON b."staffId" = st.id
-       WHERE b."businessId" = $1
-       ORDER BY b.date ASC`,
-      [businessId],
-    );
+    try {
+      console.log(`[BookingService] Querying bookings for business: ${businessId}`);
+      
+      const bookings: any[] = await this.databaseService.query(
+        `SELECT b.*, 
+                u.email as "clientEmail", u.name as "clientName",
+                s.name as "serviceName", s.description as "serviceDescription", 
+                s.category as "serviceCategory", s.price as "servicePrice",
+                s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
+                s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+                st.name as "staffName"
+         FROM "Booking" b
+         JOIN "User" u ON b."clientId" = u.id
+         JOIN "Service" s ON b."serviceId" = s.id
+         LEFT JOIN "Staff" st ON b."staffId" = st.id
+         WHERE b."businessId" = $1
+         ORDER BY b.date ASC`,
+        [businessId],
+      );
 
-    // Add related data
-    const bookingsWithDetails = await Promise.all(
-      bookings.map(async (booking) => {
-        const businesses: any[] = await this.databaseService.query(
-          'SELECT * FROM "Business" WHERE id = $1',
-          [booking.businessId],
-        );
+      console.log(`[BookingService] Raw query returned ${bookings?.length || 0} bookings`);
 
-        // Check for pending reports
-        const reports = await this.databaseService.query(
-          'SELECT COUNT(*) as count FROM "Report" WHERE "bookingId" = $1 AND status = $2',
-          [booking.id, 'pending'],
-        );
-        const hasPendingReport = parseInt(reports[0].count) > 0;
+      // Add related data
+      const bookingsWithDetails = await Promise.all(
+        bookings.map(async (booking) => {
+          const businesses: any[] = await this.databaseService.query(
+            'SELECT * FROM "Business" WHERE id = $1',
+            [booking.businessId],
+          );
 
-        return {
-          ...booking,
-          hasPendingReport,
-          client: {
-            id: booking.clientId,
-            email: booking.clientEmail,
-            name: booking.clientName,
-            role: 'client',
-          },
-          service: {
-            id: booking.serviceId,
-            name: booking.serviceName,
-            description: booking.serviceDescription,
-            category: booking.serviceCategory,
-            price: booking.servicePrice,
-            duration: booking.serviceDuration,
-            imageUrl: booking.serviceImageUrl,
-            onSitePrice: booking.serviceOnSitePrice,
-            homeServicePrice: booking.serviceHomeServicePrice,
-          },
-          business: businesses.length > 0 ? businesses[0] : null,
-          staff: booking.staffId
-            ? {
-                id: booking.staffId,
-                name: booking.staffName,
-              }
-            : null,
-        };
-      }),
-    );
+          // Check for pending reports
+          const reports = await this.databaseService.query(
+            'SELECT COUNT(*) as count FROM "Report" WHERE "bookingId" = $1 AND status = $2',
+            [booking.id, 'pending'],
+          );
+          const hasPendingReport = parseInt(reports[0].count) > 0;
 
-    return bookingsWithDetails;
+          return {
+            ...booking,
+            hasPendingReport,
+            client: {
+              id: booking.clientId,
+              email: booking.clientEmail,
+              name: booking.clientName,
+              role: 'client',
+            },
+            service: {
+              id: booking.serviceId,
+              name: booking.serviceName,
+              description: booking.serviceDescription,
+              category: booking.serviceCategory,
+              price: booking.servicePrice,
+              duration: booking.serviceDuration,
+              imageUrl: booking.serviceImageUrl,
+              onSitePrice: booking.serviceOnSitePrice,
+              homeServicePrice: booking.serviceHomeServicePrice,
+            },
+            business: businesses.length > 0 ? businesses[0] : null,
+            staff: booking.staffId
+              ? {
+                  id: booking.staffId,
+                  name: booking.staffName,
+                }
+              : null,
+          };
+        }),
+      );
+
+      console.log(`[BookingService] Successfully processed ${bookingsWithDetails.length} bookings with details`);
+      return bookingsWithDetails;
+    } catch (error) {
+      console.error(`[BookingService] Error in findAllForBusiness:`, error);
+      console.error(`[BookingService] Error stack:`, error.stack);
+      console.error(`[BookingService] Error message:`, error.message);
+      throw error;
+    }
   }
 
   async findAllForStaff(staffId: string) {
@@ -2437,6 +2449,14 @@ export class BookingService {
     bookingId: string,
     code: string,
     userId: string,
+    lat?: number,
+    lng?: number,
+    address?: string,
+    city?: string,
+    state?: string,
+    country?: string,
+    postalCode?: string,
+    accuracy?: number,
   ) {
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE id = $1',
@@ -2478,15 +2498,23 @@ export class BookingService {
       throw new BadRequestException('Too early to start this appointment');
     }
 
-    // Update booking
+    // Update booking with location data if provided
     await this.databaseService.query(
       `UPDATE "Booking" 
        SET "codeVerifiedAt" = NOW(),
            "appointmentStartedAt" = NOW(),
            "status" = 'in-progress',
+           "vendorStartLat" = COALESCE($2, "vendorStartLat"),
+           "vendorStartLng" = COALESCE($3, "vendorStartLng"),
+           "vendorStartAddress" = COALESCE($4, "vendorStartAddress"),
+           "vendorStartCity" = COALESCE($5, "vendorStartCity"),
+           "vendorStartState" = COALESCE($6, "vendorStartState"),
+           "vendorStartCountry" = COALESCE($7, "vendorStartCountry"),
+           "vendorStartPostalCode" = COALESCE($8, "vendorStartPostalCode"),
+           "vendorStartAccuracy" = COALESCE($9, "vendorStartAccuracy"),
            "updatedAt" = NOW()
        WHERE id = $1`,
-      [bookingId]
+      [bookingId, lat, lng, address, city, state, country, postalCode, accuracy]
     );
 
     // Notify client

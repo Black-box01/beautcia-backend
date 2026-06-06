@@ -13,7 +13,7 @@ export class ReportsService {
   async create(userId: string, createReportDto: CreateReportDto) {
     const { bookingId, reason, description } = createReportDto;
 
-    // Check if booking exists and belongs to user
+    // Check if booking exists
     const bookings = await this.databaseService.query(
       `SELECT b.*, s.duration 
        FROM "Booking" b 
@@ -27,8 +27,13 @@ export class ReportsService {
     }
 
     const booking = bookings[0];
-    if (booking.clientId !== userId) {
-      throw new BadRequestException('You can only report your own bookings');
+    
+    // Determine if user is client or business owner
+    const isClient = booking.clientId === userId;
+    const isBusinessOwner = booking.businessId === userId;
+    
+    if (!isClient && !isBusinessOwner) {
+      throw new BadRequestException('You can only report bookings you are involved in');
     }
 
     // Validate reporting window: Start Time <= Now <= End Time + 30 mins

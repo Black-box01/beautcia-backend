@@ -98,6 +98,17 @@ model Booking {
   codeVerifiedAt          DateTime? @db.Timestamptz(6) // When code was entered
   appointmentStartedAt    DateTime? @db.Timestamptz(6) // When appointment actually started
   actualEndTime           DateTime? @db.Timestamptz(6) // When appointment actually ended
+  
+  // Vendor location tracking (home service security)
+  vendorStartLat        Float?    @db.Real
+  vendorStartLng        Float?    @db.Real
+  vendorStartAddress    String?
+  vendorStartCity       String?
+  vendorStartState      String?
+  vendorStartCountry    String?
+  vendorStartPostalCode String?
+  vendorStartAccuracy   Float?    @db.Real
+  
   autoCompletionChecked   Boolean?  @default(false) // Whether auto-completion was processed
   
   // Auto-refund and fees

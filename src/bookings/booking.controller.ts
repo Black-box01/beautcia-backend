@@ -11,6 +11,7 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { BookingService } from './booking.service';
 import { ReschedulingService } from './rescheduling.service';
@@ -104,27 +105,42 @@ export class BookingController {
   }
 
   @Get('business/:businessId')
+  @UseGuards(JwtAuthGuard)
   async findAllForBusiness(
     @Param('businessId') businessId: string,
     @Request() req,
   ) {
-    // Check if user owns the business
-    const businesses = await this.databaseService.query(
-      'SELECT * FROM "Business" WHERE id = $1',
-      [businessId],
-    );
+    try {
+      console.log(`[BookingController] Fetching bookings for business: ${businessId}`);
+      console.log(`[BookingController] User ID from token: ${req.user?.userId}`);
+      
+      // Check if user owns the business
+      const businesses = await this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = $1',
+        [businessId],
+      );
 
-    const isAdmin = !req.user || !req.user.userId;
+      const isAdmin = !req.user || !req.user.userId;
 
-    if (businesses.length === 0) {
-      throw new Error('Business not found');
+      if (businesses.length === 0) {
+        console.error(`[BookingController] Business not found: ${businessId}`);
+        throw new Error('Business not found');
+      }
+
+      if (!isAdmin && businesses[0].ownerId !== req.user.userId) {
+        console.error(`[BookingController] Unauthorized access. Business owner: ${businesses[0].ownerId}, User: ${req.user.userId}`);
+        throw new Error('Unauthorized');
+      }
+
+      console.log(`[BookingController] Authorization successful, fetching bookings...`);
+      const result = await this.bookingService.findAllForBusiness(businessId);
+      console.log(`[BookingController] Successfully fetched ${result?.length || 0} bookings`);
+      return result;
+    } catch (error) {
+      console.error(`[BookingController] Error in findAllForBusiness:`, error);
+      console.error(`[BookingController] Error stack:`, error.stack);
+      throw error;
     }
-
-    if (!isAdmin && businesses[0].ownerId !== req.user.userId) {
-      throw new Error('Unauthorized');
-    }
-
-    return this.bookingService.findAllForBusiness(businessId);
   }
 
   @Get('staff/:staffId')
@@ -279,6 +295,7 @@ export class BookingController {
       userRole,
       serviceResponse,
       body.counterProposalDate,
+      body.reason,
     );
   }
 
@@ -293,13 +310,31 @@ export class BookingController {
   @UsePipes(new ValidationPipe())
   async verifyAppointmentCode(
     @Param('id') id: string,
-    @Body() body: { code: string },
+    @Body() body: { 
+      code: string; 
+      lat?: number; 
+      lng?: number; 
+      address?: string;
+      city?: string;
+      state?: string;
+      country?: string;
+      postalCode?: string;
+      accuracy?: number;
+    },
     @Request() req,
   ) {
     return this.bookingService.verifyAppointmentCode(
       id,
       body.code,
       req.user.userId,
+      body.lat,
+      body.lng,
+      body.address,
+      body.city,
+      body.state,
+      body.country,
+      body.postalCode,
+      body.accuracy,
     );
   }
 
@@ -335,6 +370,47 @@ export class BookingController {
       req.user.userId,
       id,
       action,
+    );
+  }
+
+  @Get('admin/vendor-locations')
+  @UseGuards(JwtAuthGuard)
+  async getVendorLocations(@Request() req) {
+    // Verify admin access
+    const user = await this.databaseService.query(
+      'SELECT role FROM "User" WHERE id = $1',
+      [req.user.userId]
+    );
+
+    if (user.length === 0 || !['admin', 'super_admin'].includes(user[0].role)) {
+      throw new ForbiddenException('Admin access required');
+    }
+
+    // Fetch bookings with location data
+    return this.databaseService.query(
+      `SELECT 
+        b.id,
+        b.date,
+        b.status,
+        b."vendorStartLat",
+        b."vendorStartLng",
+        b."vendorStartAddress",
+        b."vendorStartCity",
+        b."vendorStartState",
+        b."vendorStartCountry",
+        b."vendorStartPostalCode",
+        b."vendorStartAccuracy",
+        b."updatedAt" as "capturedAt",
+        u.name as "clientName",
+        u.email as "clientEmail",
+        bus.name as "businessName",
+        s.name as "serviceName"
+       FROM "Booking" b
+       LEFT JOIN "User" u ON b."clientId" = u.id
+       LEFT JOIN "Business" bus ON b."businessId" = bus.id
+       LEFT JOIN "Service" s ON b."serviceId" = s.id
+       WHERE b."vendorStartLat" IS NOT NULL
+       ORDER BY b."updatedAt" DESC`
     );
   }
 }
