@@ -23,6 +23,7 @@ import { RedirectModule } from './redirect/redirect.module';
 import { TransactionModule } from './transactions/transaction.module';
 import { ReportsModule } from './reports/reports.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
+import { CronModule } from './cron/cron.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { SchedulerModule } from './scheduler/scheduler.module';
     TransactionModule,
     ReportsModule,
     SchedulerModule,
+    CronModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

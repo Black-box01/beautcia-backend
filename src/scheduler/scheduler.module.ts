@@ -7,5 +7,6 @@ import { EmailModule } from '../email/email.module';
 @Module({
   imports: [ScheduleModule.forRoot(), DatabaseModule, EmailModule],
   providers: [SchedulerService],
+  exports: [SchedulerService],
 })
 export class SchedulerModule {}

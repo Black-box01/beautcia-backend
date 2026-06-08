@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
 
@@ -12,7 +11,6 @@ export class SchedulerService {
     private readonly emailService: EmailService,
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
   async handleAppointmentStart() {
     this.logger.debug('Checking for starting appointments...');
 
@@ -87,7 +85,6 @@ export class SchedulerService {
     }
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
   async handleAppointmentEnd() {
     this.logger.debug('Checking for ending appointments...');
 
@@ -142,7 +139,6 @@ export class SchedulerService {
    * Auto-cancel pending appointments that have expired (appointment time has passed without vendor acceptance)
    * Runs every 5 minutes to check for expired pending appointments
    */
-  @Cron('*/5 * * * *') // Every 5 minutes
   async handleExpiredPendingAppointments() {
     this.logger.debug('Checking for expired pending appointments...');
 
@@ -351,7 +347,6 @@ export class SchedulerService {
    * Auto-process payments for completed appointments after 30-minute dispute window
    * Runs every 10 minutes to check for completed appointments ready for payment
    */
-  @Cron('*/10 * * * *') // Every 10 minutes
   async handleAutoPaymentProcessing() {
     this.logger.debug('Checking for completed appointments ready for auto-payment...');
 

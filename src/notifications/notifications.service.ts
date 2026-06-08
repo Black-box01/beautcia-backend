@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
-import { Cron, CronExpression } from '@nestjs/schedule';
 
 @Injectable()
 export class NotificationsService {
@@ -12,7 +11,6 @@ export class NotificationsService {
     private readonly emailService: EmailService,
   ) {}
 
-  @Cron(CronExpression.EVERY_HOUR) // Check every hour for appointments in the next 24-48 hours
   async handleAppointmentReminders() {
     this.logger.log('Checking for appointments in the next 24-48 hours...');
 
@@ -79,7 +77,6 @@ export class NotificationsService {
   }
 
   // Old method kept for compatibility, but now handled by the main method
-  @Cron(CronExpression.EVERY_DAY_AT_6PM)
   async handleAppointmentPreReminders() {
     this.logger.log(
       'Checking for appointments tomorrow (compatibility method)...',
@@ -366,7 +363,10 @@ export class NotificationsService {
     }
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT) // Check daily for recurring appointments to create
+  /**
+   * Handle recurring appointments - create payment requests for upcoming occurrences
+   * Runs daily at midnight
+   */
   async handleRecurringAppointments() {
     this.logger.log('Checking for recurring appointments to create...');
 
@@ -695,7 +695,6 @@ export class NotificationsService {
   /**
    * Process appointment lifecycle - auto-completion and no-show detection
    */
-  @Cron(CronExpression.EVERY_30_MINUTES)
   async processAppointmentLifecycle() {
     this.logger.log('Processing appointment lifecycle...');
 

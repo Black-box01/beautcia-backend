@@ -644,7 +644,7 @@ export class ReschedulingService {
     const business = await this.getBusinessById(booking.businessId);
     const newDateFormatted = new Date(booking.date).toLocaleString();
 
-    // Notify CLIENT
+    // Notify CLIENT - Push Notification
     try {
       await this.notificationService.sendPushNotificationToUser(
         booking.clientId,
@@ -656,7 +656,41 @@ export class ReschedulingService {
       console.warn('Failed to send reschedule accepted notification to client:', notificationError.message);
     }
 
-    // Notify BUSINESS OWNER
+    // Notify CLIENT - Email
+    try {
+      await this.emailService.sendEmail(
+        client.email,
+        '✅ Appointment Reschedule Confirmed',
+        `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h1 style="color: #B28B53;">Appointment Reschedule Confirmed</h1>
+          <p>Hello ${client.name},</p>
+          <p>Your appointment reschedule has been confirmed with the following details:</p>
+          
+          <div style="background-color: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0;">
+            <h2 style="color: #333; margin-top: 0;">Appointment Details</h2>
+            <ul style="list-style: none; padding: 0;">
+              <li style="padding: 8px 0;"><strong>Service:</strong> ${booking.service?.name || 'Service'}</li>
+              <li style="padding: 8px 0;"><strong>Business:</strong> ${business.name}</li>
+              <li style="padding: 8px 0;"><strong>New Date & Time:</strong> ${newDateFormatted}</li>
+            </ul>
+          </div>
+          
+          <p>Your appointment has been successfully rescheduled. Please make sure to arrive on time.</p>
+          
+          <p>If you have any questions or need to make further changes, please contact the business directly.</p>
+          
+          <br>
+          <p>Best regards,<br>The Beautcia Team</p>
+        </div>
+        `,
+      );
+      console.log('[Rescheduling] Reschedule accepted email sent to client:', client.email);
+    } catch (emailError) {
+      console.warn('Failed to send reschedule accepted email to client:', emailError.message);
+    }
+
+    // Notify BUSINESS OWNER - Push Notification
     try {
       await this.notificationService.sendPushNotificationToUser(
         businessOwner.id,
@@ -666,6 +700,40 @@ export class ReschedulingService {
       console.log('[Rescheduling] Reschedule accepted notification sent to business owner:', businessOwner.id);
     } catch (notificationError) {
       console.warn('Failed to send reschedule accepted notification to business owner:', notificationError.message);
+    }
+
+    // Notify BUSINESS OWNER - Email
+    try {
+      await this.emailService.sendEmail(
+        businessOwner.email,
+        '✅ Appointment Reschedule Confirmed',
+        `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h1 style="color: #B28B53;">Appointment Reschedule Confirmed</h1>
+          <p>Hello ${businessOwner.name},</p>
+          <p>The appointment reschedule has been confirmed with the following details:</p>
+          
+          <div style="background-color: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0;">
+            <h2 style="color: #333; margin-top: 0;">Appointment Details</h2>
+            <ul style="list-style: none; padding: 0;">
+              <li style="padding: 8px 0;"><strong>Service:</strong> ${booking.service?.name || 'Service'}</li>
+              <li style="padding: 8px 0;"><strong>Client:</strong> ${client.name}</li>
+              <li style="padding: 8px 0;"><strong>New Date & Time:</strong> ${newDateFormatted}</li>
+            </ul>
+          </div>
+          
+          <p>The appointment has been successfully rescheduled. Please ensure you're available at the new time.</p>
+          
+          <p>If you has any questions or need to make further changes, please contact the client directly.</p>
+          
+          <br>
+          <p>Best regards,<br>The Beautcia Team</p>
+        </div>
+        `,
+      );
+      console.log('[Rescheduling] Reschedule accepted email sent to business owner:', businessOwner.email);
+    } catch (emailError) {
+      console.warn('Failed to send reschedule accepted email to business owner:', emailError.message);
     }
   }
 
