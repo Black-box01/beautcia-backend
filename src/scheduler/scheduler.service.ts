@@ -182,7 +182,7 @@ export class SchedulerService {
           let refundAmount = 0;
 
           // Process refund if payment was made
-          if (booking.paymentStatus === 'paid_to_business') {
+          if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'paid_to_business') {
             refundAmount = servicePrice;
 
             // Refund client's wallet with full amount
@@ -238,7 +238,9 @@ export class SchedulerService {
 
           await this.emailService.sendEmail(
             booking.clientEmail,
-            'Appointment Auto-Cancelled - Full Refund Processed',
+            refundAmount > 0 
+              ? 'Appointment Auto-Cancelled - Full Refund Processed' 
+              : 'Appointment Auto-Cancelled',
             `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                 <h1 style="color: #B8956A;">Appointment Auto-Cancelled</h1>
