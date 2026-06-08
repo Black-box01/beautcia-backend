@@ -1,5 +1,16 @@
 # Cron-Job.org Setup Guide for Beautcia Backend
 
+## ⚠️ Important: Vercel Hobby Plan Limitation
+
+**Vercel's Hobby plan only supports daily cron jobs** (once per day with hourly precision). Since your backend needs tasks to run more frequently (every minute, every 5 minutes, etc.), we're using **cron-job.org** instead.
+
+- ❌ **Vercel Crons**: Removed from vercel.json (would cause deployment errors on Hobby plan)
+- ✅ **Cron-Job.org**: External service that handles all frequent executions perfectly
+
+This is the recommended approach for Vercel Hobby plan users! 🎉
+
+---
+
 ## Quick Setup Instructions
 
 ### Step 1: Sign Up
@@ -235,6 +246,7 @@ c06459e35fc09270c45e7ab111e545a55bf3e415119a050e11c3e709d7352c30
 
 ## Setup Checklist
 
+- [ ] Deployed backend to Vercel (without cron configuration)
 - [ ] Created cron-job.org account
 - [ ] Verified email address
 - [ ] Created Cron Job #1: Appointment Start
@@ -267,6 +279,13 @@ c06459e35fc09270c45e7ab111e545a55bf3e415119a050e11c3e709d7352c30
      -H "Content-Type: application/json"
    ```
    You should see: `{"status":"success","message":"Appointment start notifications processed"}`
+
+3. **Deploy to Vercel** (if you haven't already):
+   ```bash
+   cd c:\Users\Black-Box\Documents\builds\beautcia\beautcia-backend
+   vercel --prod
+   ```
+   The deployment should now succeed without cron job errors!
 
 ### Check Cron-Job.org Logs:
 
@@ -314,6 +333,15 @@ c06459e35fc09270c45e7ab111e545a55bf3e415119a050e11c3e709d7352c30
 ---
 
 ## Troubleshooting
+
+### Issue: Vercel deployment fails with "Hobby accounts are limited to daily cron jobs"
+
+**This has been fixed!** The cron configuration has been removed from vercel.json.
+
+**What to do:**
+1. Pull the latest changes
+2. Deploy to Vercel again - it should work now
+3. Use cron-job.org for all scheduled tasks instead
 
 ### Issue: Cron job shows "Failed" in execution log
 
@@ -384,7 +412,12 @@ Check that tasks are actually running:
 
 ## Important Notes
 
-⚠️ **FREE TIER LIMITS:**
+⚠️ **VERCEL HOBBY PLAN:**
+- Vercel Crons: Only 1x per day (not suitable for your needs)
+- **Solution**: Using cron-job.org for all frequent executions ✅
+- Your vercel.json has NO cron configuration (to avoid deployment errors)
+
+⚠️ **CRON-JOB.ORG FREE TIER:**
 - Unlimited cron jobs ✅
 - Minimum interval: 1 minute ✅ (perfect for your needs)
 - Execution time limit: 60 seconds per request
@@ -433,11 +466,30 @@ Replace `ENDPOINT_NAME` with:
 
 ## Summary
 
-✅ **7 cron jobs** to create  
+✅ **7 cron jobs** to create on cron-job.org  
 ✅ **All use POST method**  
 ✅ **All use X-Cron-Secret header**  
 ✅ **Secret**: `c06459e35fc09270c45e7ab111e545a55bf3e415119a050e11c3e709d7352c30`  
 ✅ **Timeout**: 60 seconds for all  
 ✅ **Enable notifications** for failures  
+✅ **Vercel vercel.json**: No cron configuration (avoids Hobby plan errors)  
 
-Once all 7 cron jobs are created and enabled, your backend scheduled tasks will work perfectly! 🎉
+Once all 7 cron jobs are created and enabled on cron-job.org, your backend scheduled tasks will work perfectly! 🎉
+
+---
+
+## Deployment Steps
+
+1. **Deploy backend to Vercel** (now without cron errors):
+   ```bash
+   cd c:\Users\Black-Box\Documents\builds\beautcia\beautcia-backend
+   vercel --prod
+   ```
+
+2. **Get your Vercel URL** from the deployment output
+
+3. **Create all 7 cron jobs** on cron-job.org using the guide above
+
+4. **Replace YOUR_BACKEND_URL** with your actual Vercel URL in all cron jobs
+
+5. **Enable all cron jobs** and monitor execution logs

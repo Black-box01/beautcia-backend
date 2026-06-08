@@ -22,36 +22,6 @@
       "dest": "src/main.ts"
     }
   ],
-  "crons": [
-    {
-      "path": "/cron/appointment-start",
-      "schedule": "*/1 * * * *"
-    },
-    {
-      "path": "/cron/appointment-end",
-      "schedule": "*/1 * * * *"
-    },
-    {
-      "path": "/cron/expired-appointments",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/cron/auto-payment",
-      "schedule": "*/10 * * * *"
-    },
-    {
-      "path": "/cron/appointment-reminders",
-      "schedule": "0 * * * *"
-    },
-    {
-      "path": "/cron/recurring-appointments",
-      "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/cron/appointment-lifecycle",
-      "schedule": "*/30 * * * *"
-    }
-  ],
   "env": {
     "NODE_ENV": "production"
   }
