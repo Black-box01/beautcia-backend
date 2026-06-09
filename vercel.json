@@ -23,6 +23,7 @@
     }
   ],
   "env": {
-    "NODE_ENV": "production"
+    "NODE_ENV": "production",
+    "PUPPETEER_SKIP_DOWNLOAD": "true"
   }
 }

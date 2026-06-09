@@ -9,6 +9,9 @@ import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ReceiptService } from '../email/receipt.service';
+import { generateReceiptHTML, ReceiptData } from '../email/receipt-template';
+import { generateReceiptNumber, generateTransactionId } from '../email/receipt-utils';
 
 @Injectable()
 export class BookingService {
@@ -16,6 +19,7 @@ export class BookingService {
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
     private readonly notificationService: NotificationsService,
+    private readonly receiptService: ReceiptService,
   ) {}
 
   async create(userId: string, createBookingDto: CreateBookingDto) {
@@ -229,6 +233,13 @@ export class BookingService {
         business,
         clients[0],
       );
+
+      // Send receipt email if payment was made with wallet
+      if (createBookingDto.paymentMethod === 'balance' && paymentStatus === 'held_in_escrow') {
+        this.sendReceiptEmail(result, clients[0], service, business).catch(err => {
+          console.error('Failed to send receipt email:', err);
+        });
+      }
 
       return result;
     } catch (error) {
@@ -2689,5 +2700,101 @@ export class BookingService {
     }
 
     return { success: true, action };
+  }
+
+  /**
+   * Send receipt email with image attachment after payment
+   */
+  private async sendReceiptEmail(
+    booking: any,
+    client: any,
+    service: any,
+    business: any,
+  ) {
+    try {
+      // Generate receipt number
+      const receiptNumber = generateReceiptNumber(booking.id, new Date());
+      const transactionId = generateTransactionId(booking.id);
+
+      // Extract location from notes
+      const extractLocation = (notes: string): string => {
+        if (!notes) return 'N/A';
+        const addressMatch = notes.match(/Address:\s*(.+?)(?:\s*\||$)/i);
+        return addressMatch ? addressMatch[1].trim() : 'N/A';
+      };
+
+      // Prepare receipt data
+      const receiptData: ReceiptData = {
+        receiptNumber,
+        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        clientName: client.name,
+        clientEmail: client.email,
+        businessName: business.name,
+        businessAddress: business.address || 'N/A',
+        serviceName: service.name,
+        appointmentDate: new Date(booking.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+        appointmentTime: new Date(booking.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        location: extractLocation(booking.notes),
+        serviceAmount: service.price,
+        bookingFee: 0,
+        discount: 0,
+        totalPaid: service.price,
+        paymentMethod: 'Wallet Payment',
+        paymentStatus: 'Paid',
+        transactionId,
+        paymentDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+      };
+
+      // Generate HTML
+      const html = generateReceiptHTML(receiptData);
+
+      // Generate image
+      const imageBuffer = await this.receiptService.generateReceiptImage(html);
+
+      // Email body HTML
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h1 style="color: #FF3B8D;">Payment Receipt</h1>
+          <p>Hello ${client.name},</p>
+          <p>Thank you for your payment! Your receipt is attached to this email as an image.</p>
+          <div style="background-color: #FFF7FA; padding: 20px; border-radius: 12px; margin: 20px 0;">
+            <p><strong>Receipt Number:</strong> ${receiptNumber}</p>
+            <p><strong>Service:</strong> ${service.name}</p>
+            <p><strong>Amount Paid:</strong> ₦${service.price.toLocaleString()}</p>
+            <p><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
+          </div>
+          <p>You can download and save the attached receipt image for your records.</p>
+          <br>
+          <p>Best regards,<br>The Beautcia Team</p>
+        </div>
+      `;
+
+      if (imageBuffer) {
+        // Send email with attachment
+        await this.emailService.sendEmailWithAttachment(
+          client.email,
+          `Payment Receipt - ${receiptNumber}`,
+          emailHtml,
+          [{
+            filename: `receipt-${receiptNumber}.png`,
+            content: imageBuffer,
+            contentType: 'image/png',
+          }]
+        );
+        console.log(`Receipt email sent to ${client.email} for booking ${booking.id}`);
+      } else {
+        // Fallback: Send HTML email without attachment
+        await this.emailService.sendEmail(
+          client.email,
+          `Payment Receipt - ${receiptNumber}`,
+          emailHtml
+        );
+        console.log(`Sent HTML receipt email (image generation failed) for booking ${booking.id}`);
+      }
+    } catch (error) {
+      console.error('Failed to send receipt email:', error);
+      // Don't throw - receipt email failure shouldn't break payment flow
+    }
   }
 }

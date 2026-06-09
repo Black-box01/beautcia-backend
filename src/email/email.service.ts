@@ -81,6 +81,42 @@ export class EmailService {
     }
   }
 
+  async sendEmailWithAttachment(
+    to: string,
+    subject: string,
+    html: string,
+    attachments: Array<{
+      filename: string;
+      content: Buffer;
+      contentType: string;
+    }>,
+  ) {
+    // Check if transporter is initialized
+    if (!this.transporter) {
+      console.warn('Email transporter not initialized - skipping email send');
+      return { messageId: 'email_not_configured' };
+    }
+
+    const emailFrom = this.configService.get('EMAIL_FROM');
+
+    const mailOptions = {
+      from: emailFrom,
+      to,
+      subject,
+      html,
+      attachments,
+    };
+
+    try {
+      const info = await this.transporter.sendMail(mailOptions);
+      console.log('Email with attachment sent successfully:', info.messageId);
+      return info;
+    } catch (error) {
+      console.error('Failed to send email with attachment:', error);
+      return { messageId: 'email_send_failed' };
+    }
+  }
+
   async sendWelcomeEmail(to: string, name: string) {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
