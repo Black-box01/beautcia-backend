@@ -1,83 +1,54 @@
 import { Injectable } from '@nestjs/common';
-import * as nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class EmailService {
-  private transporter: nodemailer.Transporter;
+  private resend: Resend;
 
   constructor(private readonly configService: ConfigService) {
-    // Get email configuration from environment variables
-    const emailHost = this.configService.get('EMAIL_HOST');
-    const emailPort = parseInt(this.configService.get('EMAIL_PORT') || '465');
-    const emailSecure = this.configService.get('EMAIL_SECURE') === 'true';
-    const emailUser = this.configService.get('EMAIL_USER');
-    const emailPass = this.configService.get('EMAIL_PASS');
+    const resendApiKey = this.configService.get('RESEND_API_KEY');
+    const emailFrom = this.configService.get('EMAIL_FROM');
 
-    console.log('Email configuration:', {
-      host: emailHost,
-      port: emailPort,
-      secure: emailSecure,
-      user: emailUser ? '***' : 'NOT_SET',
-      pass: emailPass ? '***' : 'NOT_SET',
+    console.log('Resend configuration:', {
+      apiKey: resendApiKey ? '***' + resendApiKey.slice(-4) : 'NOT_SET',
+      from: emailFrom || 'NOT_SET',
     });
 
-    // Only create transporter if all required config is present
-    if (emailHost && emailUser && emailPass) {
-      this.transporter = nodemailer.createTransport({
-        host: emailHost,
-        port: emailPort,
-        secure: emailSecure,
-        auth: {
-          user: emailUser,
-          pass: emailPass,
-        },
-        tls: {
-          rejectUnauthorized: false,
-        },
-      });
-
-      // Verify the connection configuration
-      this.transporter.verify((error, success) => {
-        if (error) {
-          console.error('Email transporter verification failed:', error);
-        } else {
-          console.log('Email transporter is ready to send emails');
-        }
-      });
+    if (resendApiKey) {
+      this.resend = new Resend(resendApiKey);
+      console.log('Resend email service initialized successfully');
     } else {
-      console.warn(
-        'Email configuration incomplete - email sending will be disabled',
-      );
+      console.warn('RESEND_API_KEY not configured - email sending will be disabled');
     }
   }
 
   async sendEmail(to: string, subject: string, html: string) {
-    // Check if transporter is initialized
-    if (!this.transporter) {
-      console.warn('Email transporter not initialized - skipping email send');
-      // Instead of throwing an error, we'll just log and return success
-      // This prevents the entire request from failing if email is not configured
-      return { messageId: 'email_not_configured' };
+    if (!this.resend) {
+      console.warn('Resend not initialized - skipping email send');
+      return { id: 'email_not_configured' };
     }
 
-    const emailFrom = this.configService.get('EMAIL_FROM');
-
-    const mailOptions = {
-      from: emailFrom,
-      to,
-      subject,
-      html,
-    };
+    const emailFrom = this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
 
     try {
-      const info = await this.transporter.sendMail(mailOptions);
-      console.log('Email sent successfully:', info.messageId);
-      return info;
+      const { data, error } = await this.resend.emails.send({
+        from: emailFrom,
+        to,
+        subject,
+        html,
+      });
+
+      if (error) {
+        console.error('Failed to send email via Resend:', error);
+        return { id: 'email_send_failed' };
+      }
+
+      console.log('Email sent successfully via Resend:', data.id);
+      return { id: data.id };
     } catch (error) {
-      console.error('Failed to send email:', error);
-      // Log the error but don't throw it to prevent breaking the user flow
-      return { messageId: 'email_send_failed' };
+      console.error('Failed to send email via Resend:', error);
+      return { id: 'email_send_failed' };
     }
   }
 
@@ -91,29 +62,38 @@ export class EmailService {
       contentType: string;
     }>,
   ) {
-    // Check if transporter is initialized
-    if (!this.transporter) {
-      console.warn('Email transporter not initialized - skipping email send');
-      return { messageId: 'email_not_configured' };
+    if (!this.resend) {
+      console.warn('Resend not initialized - skipping email send');
+      return { id: 'email_not_configured' };
     }
 
-    const emailFrom = this.configService.get('EMAIL_FROM');
-
-    const mailOptions = {
-      from: emailFrom,
-      to,
-      subject,
-      html,
-      attachments,
-    };
+    const emailFrom = this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
 
     try {
-      const info = await this.transporter.sendMail(mailOptions);
-      console.log('Email with attachment sent successfully:', info.messageId);
-      return info;
+      // Convert attachments to Resend format
+      const resendAttachments = attachments.map(attachment => ({
+        filename: attachment.filename,
+        content: attachment.content.toString('base64'),
+      }));
+
+      const { data, error } = await this.resend.emails.send({
+        from: emailFrom,
+        to,
+        subject,
+        html,
+        attachments: resendAttachments,
+      });
+
+      if (error) {
+        console.error('Failed to send email with attachment via Resend:', error);
+        return { id: 'email_send_failed' };
+      }
+
+      console.log('Email with attachment sent successfully via Resend:', data.id);
+      return { id: data.id };
     } catch (error) {
-      console.error('Failed to send email with attachment:', error);
-      return { messageId: 'email_send_failed' };
+      console.error('Failed to send email with attachment via Resend:', error);
+      return { id: 'email_send_failed' };
     }
   }
 
@@ -153,7 +133,6 @@ export class EmailService {
 
   async sendPasswordReset(to: string, name: string, resetToken: string) {
     const frontendUrl = this.configService.get('FRONTEND_URL');
-    // If FRONTEND_URL is set (web), use it.
     const resetUrl = frontendUrl
       ? `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}`
       : null;

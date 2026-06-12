@@ -234,9 +234,17 @@ export class BookingService {
         clients[0],
       );
 
+      // Send confirmation email to client
+      await this.sendBookingConfirmationToClient(
+        result,
+        business,
+        clients[0],
+      );
+
       // Send receipt email if payment was made with wallet
       if (createBookingDto.paymentMethod === 'balance' && paymentStatus === 'held_in_escrow') {
-        this.sendReceiptEmail(result, clients[0], service, business).catch(err => {
+        // Pass the calculated servicePrice to the receipt email function
+        this.sendReceiptEmail(result, clients[0], servicesData[0], businessesData[0], servicePrice).catch(err => {
           console.error('Failed to send receipt email:', err);
         });
       }
@@ -1609,6 +1617,109 @@ export class BookingService {
     }
   }
 
+  /**
+   * Send booking confirmation email to client
+   */
+  private async sendBookingConfirmationToClient(
+    booking: any,
+    business: any,
+    client: any,
+  ) {
+    try {
+      // Send email notification to client
+      const bookingDate = new Date(booking.date);
+      const formattedDate = bookingDate.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+      const formattedTime = bookingDate.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      // Determine service type from notes
+      let serviceType = 'At Business Location';
+      if (booking.notes) {
+        if (booking.notes.toLowerCase().includes('location preference: home') || 
+            booking.notes.toLowerCase().includes('home service')) {
+          serviceType = 'Home Service';
+        } else if (booking.notes.toLowerCase().includes('location preference: office') || 
+                   booking.notes.toLowerCase().includes('location preference: onsite') ||
+                   booking.notes.toLowerCase().includes('on-site service')) {
+          serviceType = 'On-Site Service';
+        }
+      }
+
+      // Determine payment status text
+      let paymentStatusText = 'Pending';
+      if (booking.paymentStatus === 'held_in_escrow') {
+        paymentStatusText = 'Paid (Wallet)';
+      } else if (booking.paymentStatus === 'paid') {
+        paymentStatusText = 'Paid';
+      }
+
+      await this.emailService.sendEmail(
+        client.email,
+        'Booking Request Submitted',
+        `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h1 style="color: #FF3B8D;">Booking Request Submitted</h1>
+          <p>Hello ${client.name},</p>
+          <p>Your booking request has been successfully submitted! The business will review and confirm your appointment shortly.</p>
+          
+          <div style="background-color: #FFF7FA; padding: 20px; border-radius: 12px; margin: 20px 0; border: 1px solid #F6D8E5;">
+            <h2 style="color: #FF3B8D; margin-top: 0; font-size: 18px;">Booking Details</h2>
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Service:</strong></td>
+                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${booking.service?.name || 'Service'}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Business:</strong></td>
+                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${business.name}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Date:</strong></td>
+                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${formattedDate}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Time:</strong></td>
+                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${formattedTime}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Service Type:</strong></td>
+                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${serviceType}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Payment Status:</strong></td>
+                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${paymentStatusText}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Status:</strong></td>
+                <td style="padding: 8px 0; color: #F59E0B; font-size: 14px; font-weight: 700;">⏳ Pending Confirmation</td>
+              </tr>
+            </table>
+          </div>
+          
+          <p style="color: #666; font-size: 14px; line-height: 1.6;">You will receive another email once the business confirms your booking. If you have any questions, please contact the business directly or reach out to our support team.</p>
+          
+          <br>
+          <p>Best regards,<br><strong>The Beautcia Team</strong></p>
+          <p style="color: #888; font-size: 12px; margin-top: 20px; border-top: 1px solid #EEE; padding-top: 20px;">
+            Need help? Contact us at <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none;">support@beautcia.com</a>
+          </p>
+        </div>
+        `,
+      );
+
+      console.log(`Booking confirmation email sent to ${client.email} for booking ${booking.id}`);
+    } catch (error) {
+      console.error('Failed to send booking confirmation to client:', error);
+      // Don't throw - email failure shouldn't break booking flow
+    }
+  }
+
   async markAsCompleted(id: string, userId: string) {
     // First, get the booking to check permissions and details
     const bookings: any[] = await this.databaseService.query(
@@ -2710,6 +2821,7 @@ export class BookingService {
     client: any,
     service: any,
     business: any,
+    servicePrice: number,
   ) {
     try {
       // Generate receipt number
@@ -2736,62 +2848,200 @@ export class BookingService {
         appointmentDate: new Date(booking.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
         appointmentTime: new Date(booking.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         location: extractLocation(booking.notes),
-        serviceAmount: service.price,
+        serviceAmount: servicePrice,
         bookingFee: 0,
         discount: 0,
-        totalPaid: service.price,
+        totalPaid: servicePrice,
         paymentMethod: 'Wallet Payment',
         paymentStatus: 'Paid',
         transactionId,
         paymentDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
       };
 
-      // Generate HTML
+      // Generate HTML for receipt (used for logging, not for image generation)
       const html = generateReceiptHTML(receiptData);
 
-      // Generate image
-      const imageBuffer = await this.receiptService.generateReceiptImage(html);
-
-      // Email body HTML
+      // Beautiful HTML email receipt with brand styling
       const emailHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h1 style="color: #FF3B8D;">Payment Receipt</h1>
-          <p>Hello ${client.name},</p>
-          <p>Thank you for your payment! Your receipt is attached to this email as an image.</p>
-          <div style="background-color: #FFF7FA; padding: 20px; border-radius: 12px; margin: 20px 0;">
-            <p><strong>Receipt Number:</strong> ${receiptNumber}</p>
-            <p><strong>Service:</strong> ${service.name}</p>
-            <p><strong>Amount Paid:</strong> ₦${service.price.toLocaleString()}</p>
-            <p><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
-          </div>
-          <p>You can download and save the attached receipt image for your records.</p>
-          <br>
-          <p>Best regards,<br>The Beautcia Team</p>
-        </div>
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #F9F2F5;">
+          <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #F9F2F5;">
+            <tr>
+              <td align="center" style="padding: 40px 20px;">
+                <table role="presentation" style="max-width: 600px; width: 100%; border-collapse: collapse;">
+                  
+                  <!-- Header with Logo -->
+                  <tr>
+                    <td style="background-color: #FFFFFF; border-radius: 20px 20px 0 0; padding: 30px; text-align: center;">
+                      <img src="${process.env.RECEIPT_LOGO_URL || 'https://beautcia-backend.vercel.app/logo.png'}" alt="Beautcia" style="width: 80px; height: 80px; margin-bottom: 10px;" />
+                      <h1 style="color: #FF3B8D; font-size: 36px; margin: 10px 0; letter-spacing: 2px;">BEAUTCIA</h1>
+                      <p style="color: #666; font-size: 14px; margin: 0;">Book. Pay. Glow.</p>
+                    </td>
+                  </tr>
+                  
+                  <!-- Receipt Title -->
+                  <tr>
+                    <td style="background-color: #FFFFFF; padding: 30px; text-align: center;">
+                      <h2 style="color: #1A1A1A; font-size: 28px; margin: 0 0 10px 0;">PAYMENT RECEIPT</h2>
+                      <p style="color: #666; font-size: 14px; margin: 0;">Thank you for choosing Beautcia</p>
+                    </td>
+                  </tr>
+                  
+                  <!-- Receipt Number Card -->
+                  <tr>
+                    <td style="background-color: #FFF7FA; padding: 20px; border: 1px solid #F6D8E5;">
+                      <table role="presentation" style="width: 100%;">
+                        <tr>
+                          <td style="text-align: center;">
+                            <p style="color: #999; font-size: 12px; margin: 0 0 5px 0; text-transform: uppercase; letter-spacing: 0.5px;">Receipt Number</p>
+                            <p style="color: #1A1A1A; font-size: 20px; font-weight: bold; margin: 0;">${receiptNumber}</p>
+                          </td>
+                          <td style="text-align: center; border-left: 1px solid #F6D8E5;">
+                            <p style="color: #999; font-size: 12px; margin: 0 0 5px 0; text-transform: uppercase; letter-spacing: 0.5px;">Date</p>
+                            <p style="color: #1A1A1A; font-size: 16px; font-weight: 600; margin: 0;">${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  
+                  <!-- Greeting -->
+                  <tr>
+                    <td style="background-color: #FFFFFF; padding: 30px;">
+                      <p style="color: #1A1A1A; font-size: 16px; margin: 0 0 15px 0;">Hello <strong>${client.name}</strong>,</p>
+                      <p style="color: #666; font-size: 14px; line-height: 1.6; margin: 0;">Thank you for your payment! Your appointment has been successfully booked and paid for. Below are your payment details:</p>
+                    </td>
+                  </tr>
+                  
+                  <!-- Payment Details Card -->
+                  <tr>
+                    <td style="padding: 0 20px;">
+                      <table role="presentation" style="width: 100%; background-color: #FFFFFF; border-radius: 12px; border: 1px solid #EEE;">
+                        <tr>
+                          <td style="padding: 20px;">
+                            <h3 style="color: #FF3B8D; font-size: 16px; margin: 0 0 15px 0; text-transform: uppercase; letter-spacing: 0.5px;">Payment Details</h3>
+                            
+                            <table role="presentation" style="width: 100%;">
+                              <tr>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE;">
+                                  <p style="color: #666; font-size: 14px; margin: 0;">Service</p>
+                                </td>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE; text-align: right;">
+                                  <p style="color: #1A1A1A; font-size: 14px; font-weight: 600; margin: 0;">${service.name}</p>
+                                </td>
+                              </tr>
+                              <tr>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE;">
+                                  <p style="color: #666; font-size: 14px; margin: 0;">Business</p>
+                                </td>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE; text-align: right;">
+                                  <p style="color: #1A1A1A; font-size: 14px; font-weight: 600; margin: 0;">${business.name}</p>
+                                </td>
+                              </tr>
+                              <tr>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE;">
+                                  <p style="color: #666; font-size: 14px; margin: 0;">Appointment Date</p>
+                                </td>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE; text-align: right;">
+                                  <p style="color: #1A1A1A; font-size: 14px; font-weight: 600; margin: 0;">${new Date(booking.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                                </td>
+                              </tr>
+                              <tr>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE;">
+                                  <p style="color: #666; font-size: 14px; margin: 0;">Transaction ID</p>
+                                </td>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE; text-align: right;">
+                                  <p style="color: #1A1A1A; font-size: 14px; font-weight: 600; margin: 0;">${transactionId}</p>
+                                </td>
+                              </tr>
+                              <tr>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE;">
+                                  <p style="color: #666; font-size: 14px; margin: 0;">Payment Method</p>
+                                </td>
+                                <td style="padding: 10px 0; border-bottom: 1px dashed #EEE; text-align: right;">
+                                  <p style="color: #1A1A1A; font-size: 14px; font-weight: 600; margin: 0;">Wallet Payment</p>
+                                </td>
+                              </tr>
+                              <tr>
+                                <td style="padding: 10px 0;">
+                                  <p style="color: #666; font-size: 14px; margin: 0;">Status</p>
+                                </td>
+                                <td style="padding: 10px 0; text-align: right;">
+                                  <p style="color: #22C55E; font-size: 14px; font-weight: 700; margin: 0;">✓ PAID</p>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  
+                  <!-- Total Amount Card -->
+                  <tr>
+                    <td style="padding: 20px;">
+                      <table role="presentation" style="width: 100%; background: linear-gradient(135deg, #FF3B8D 0%, #FF6CA8 100%); border-radius: 12px;">
+                        <tr>
+                          <td style="padding: 25px; text-align: center;">
+                            <p style="color: #FFFFFF; font-size: 14px; margin: 0 0 10px 0; opacity: 0.9;">Total Amount Paid</p>
+                            <p style="color: #FFFFFF; font-size: 42px; font-weight: bold; margin: 0;">₦${servicePrice.toLocaleString()}</p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  
+                  <!-- Thank You Section -->
+                  <tr>
+                    <td style="background-color: #FFFFFF; padding: 30px; border-radius: 0 0 20px 20px; text-align: center;">
+                      <div style="background-color: #FFF7FA; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                        <p style="font-size: 32px; margin: 0 0 10px 0;">❤️</p>
+                        <p style="color: #1A1A1A; font-size: 16px; font-weight: 600; margin: 0 0 5px 0;">Thank you for using Beautcia!</p>
+                        <p style="color: #666; font-size: 14px; margin: 0;">We look forward to serving you again.</p>
+                      </div>
+                      
+                      <p style="color: #888; font-size: 12px; line-height: 1.6; margin: 20px 0 0 0;">
+                        This is an electronically generated receipt and does not require a signature.<br/>
+                        For support, contact us at <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none;">support@beautcia.com</a>
+                      </p>
+                      
+                      <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #EEE;">
+                        <p style="color: #FF6CA8; font-size: 14px; font-style: italic; margin: 0;">Team Beautcia</p>
+                      </div>
+                    </td>
+                  </tr>
+                  
+                  <!-- Footer -->
+                  <tr>
+                    <td style="padding: 20px; text-align: center;">
+                      <p style="color: #999; font-size: 12px; margin: 0;">
+                        Follow us: Instagram | Facebook | TikTok @beautcia.app<br/>
+                        <a href="https://www.beautcia.com" style="color: #FF3B8D; text-decoration: none;">www.beautcia.com</a>
+                      </p>
+                    </td>
+                  </tr>
+                  
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
       `;
 
-      if (imageBuffer) {
-        // Send email with attachment
-        await this.emailService.sendEmailWithAttachment(
-          client.email,
-          `Payment Receipt - ${receiptNumber}`,
-          emailHtml,
-          [{
-            filename: `receipt-${receiptNumber}.png`,
-            content: imageBuffer,
-            contentType: 'image/png',
-          }]
-        );
-        console.log(`Receipt email sent to ${client.email} for booking ${booking.id}`);
-      } else {
-        // Fallback: Send HTML email without attachment
-        await this.emailService.sendEmail(
-          client.email,
-          `Payment Receipt - ${receiptNumber}`,
-          emailHtml
-        );
-        console.log(`Sent HTML receipt email (image generation failed) for booking ${booking.id}`);
-      }
+      // Send beautiful HTML email receipt
+      console.log('Sending receipt email to:', client.email);
+      await this.emailService.sendEmail(
+        client.email,
+        `Payment Receipt - ${receiptNumber}`,
+        emailHtml
+      );
+      console.log(`Receipt email sent to ${client.email} for booking ${booking.id}`);
     } catch (error) {
       console.error('Failed to send receipt email:', error);
       // Don't throw - receipt email failure shouldn't break payment flow
