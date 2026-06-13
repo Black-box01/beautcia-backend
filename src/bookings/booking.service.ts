@@ -1638,6 +1638,9 @@ export class BookingService {
         minute: '2-digit',
       });
 
+      // Generate receipt number
+      const receiptNumber = `BTA-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${String(booking.id).slice(-5)}`;
+
       // Determine service type from notes
       let serviceType = 'At Business Location';
       if (booking.notes) {
@@ -1651,65 +1654,237 @@ export class BookingService {
         }
       }
 
-      // Determine payment status text
+      // Determine payment status text and color
       let paymentStatusText = 'Pending';
+      let paymentStatusColor = '#F59E0B';
       if (booking.paymentStatus === 'held_in_escrow') {
-        paymentStatusText = 'Paid (Wallet)';
+        paymentStatusText = 'Paid';
+        paymentStatusColor = '#10B981';
       } else if (booking.paymentStatus === 'paid') {
         paymentStatusText = 'Paid';
+        paymentStatusColor = '#10B981';
       }
+
+      // Get service price
+      const servicePrice = booking.service?.price || booking.servicePrice || 0;
+      const formattedPrice = `₦${servicePrice.toLocaleString()}`;
+
+      // Get location from business
+      const businessLocation = business.location || business.address || 'Location TBD';
 
       await this.emailService.sendEmail(
         client.email,
-        'Booking Request Submitted',
+        `Booking Receipt - ${receiptNumber}`,
         `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h1 style="color: #FF3B8D;">Booking Request Submitted</h1>
-          <p>Hello ${client.name},</p>
-          <p>Your booking request has been successfully submitted! The business will review and confirm your appointment shortly.</p>
-          
-          <div style="background-color: #FFF7FA; padding: 20px; border-radius: 12px; margin: 20px 0; border: 1px solid #F6D8E5;">
-            <h2 style="color: #FF3B8D; margin-top: 0; font-size: 18px;">Booking Details</h2>
-            <table style="width: 100%; border-collapse: collapse;">
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Service:</strong></td>
-                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${booking.service?.name || 'Service'}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Business:</strong></td>
-                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${business.name}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Date:</strong></td>
-                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${formattedDate}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Time:</strong></td>
-                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${formattedTime}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Service Type:</strong></td>
-                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${serviceType}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Payment Status:</strong></td>
-                <td style="padding: 8px 0; color: #1A1A1A; font-size: 14px; font-weight: 600;">${paymentStatusText}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #666; font-size: 14px;"><strong>Status:</strong></td>
-                <td style="padding: 8px 0; color: #F59E0B; font-size: 14px; font-weight: 700;">⏳ Pending Confirmation</td>
-              </tr>
-            </table>
-          </div>
-          
-          <p style="color: #666; font-size: 14px; line-height: 1.6;">You will receive another email once the business confirms your booking. If you have any questions, please contact the business directly or reach out to our support team.</p>
-          
-          <br>
-          <p>Best regards,<br><strong>The Beautcia Team</strong></p>
-          <p style="color: #888; font-size: 12px; margin-top: 20px; border-top: 1px solid #EEE; padding-top: 20px;">
-            Need help? Contact us at <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none;">support@beautcia.com</a>
-          </p>
-        </div>
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #FAFAFA;">
+          <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #FAFAFA;">
+            <tr>
+              <td align="center" style="padding: 40px 20px;">
+                <table role="presentation" style="max-width: 600px; width: 100%; border-collapse: collapse; background-color: #FFFFFF; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+                  
+                  <!-- Header Section -->
+                  <tr>
+                    <td style="background: linear-gradient(135deg, #FF3B8D 0%, #FF6CA8 100%); padding: 40px 30px; text-align: center;">
+                      <img src="${process.env.RECEIPT_LOGO_URL || 'https://beautcia-backend.vercel.app/logo.png'}" alt="Beautcia" style="width: 70px; height: 70px; margin-bottom: 15px;" />
+                      <h1 style="color: #FFFFFF; font-size: 32px; margin: 10px 0 5px 0; letter-spacing: 3px; font-weight: 700;">BEAUTCIA</h1>
+                      <p style="color: #FFFFFF; font-size: 13px; margin: 0 0 20px 0; opacity: 0.95; letter-spacing: 1px;">Book. Pay. Glow.</p>
+                      <h2 style="color: #FFFFFF; font-size: 26px; margin: 0 0 8px 0; font-weight: 700;">RECEIPT</h2>
+                      <p style="color: #FFFFFF; font-size: 14px; margin: 0; opacity: 0.9;">Thank you for choosing Beautcia</p>
+                    </td>
+                  </tr>
+                  
+                  <!-- Receipt Info Card -->
+                  <tr>
+                    <td style="padding: 25px 30px; background-color: #FFF7FA; border-bottom: 1px solid #F6D8E5;">
+                      <table role="presentation" style="width: 100%;">
+                        <tr>
+                          <td style="width: 50%; text-align: left;">
+                            <p style="color: #888; font-size: 11px; margin: 0 0 5px 0; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">Receipt No.</p>
+                            <p style="color: #1A1A1A; font-size: 16px; font-weight: 700; margin: 0; font-family: 'Courier New', monospace;">${receiptNumber}</p>
+                          </td>
+                          <td style="width: 50%; text-align: right;">
+                            <p style="color: #888; font-size: 11px; margin: 0 0 5px 0; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">Date & Time</p>
+                            <p style="color: #1A1A1A; font-size: 14px; font-weight: 600; margin: 0;">${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  
+                  <!-- Greeting -->
+                  <tr>
+                    <td style="padding: 30px 30px 20px 30px;">
+                      <p style="color: #1A1A1A; font-size: 16px; margin: 0 0 8px 0;">Hello <strong>${client.name}</strong>,</p>
+                      <p style="color: #666; font-size: 14px; line-height: 1.6; margin: 0;">Your booking request has been successfully submitted! Below are your booking and payment details:</p>
+                    </td>
+                  </tr>
+                  
+                  <!-- Billed To & Service Provider -->
+                  <tr>
+                    <td style="padding: 0 30px 25px 30px;">
+                      <table role="presentation" style="width: 100%;">
+                        <tr>
+                          <td style="width: 50%; padding-right: 10px;">
+                            <div style="background-color: #F8F8F8; padding: 18px; border-radius: 10px;">
+                              <p style="color: #888; font-size: 11px; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">Billed To</p>
+                              <p style="color: #1A1A1A; font-size: 15px; font-weight: 700; margin: 0 0 5px 0;">${client.name}</p>
+                              <p style="color: #666; font-size: 12px; margin: 0 0 3px 0;">Client</p>
+                              <p style="color: #888; font-size: 12px; margin: 0; word-break: break-all;">${client.email}</p>
+                            </div>
+                          </td>
+                          <td style="width: 50%; padding-left: 10px;">
+                            <div style="background-color: #F8F8F8; padding: 18px; border-radius: 10px;">
+                              <p style="color: #888; font-size: 11px; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">Service Provider</p>
+                              <p style="color: #1A1A1A; font-size: 15px; font-weight: 700; margin: 0 0 5px 0;">${business.name}</p>
+                              <p style="color: #666; font-size: 12px; margin: 0 0 3px 0;">Beauty Professional</p>
+                              <p style="color: #888; font-size: 12px; margin: 0;">${businessLocation}</p>
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  
+                  <!-- Service & Appointment Details -->
+                  <tr>
+                    <td style="padding: 0 30px 25px 30px;">
+                      <div style="border: 1px solid #E8E8E8; border-radius: 10px; overflow: hidden;">
+                        <div style="background-color: #FF3B8D; padding: 12px 18px;">
+                          <p style="color: #FFFFFF; font-size: 13px; margin: 0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Service & Appointment Details</p>
+                        </div>
+                        <table role="presentation" style="width: 100%; background-color: #FFFFFF;">
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 13px; width: 45%;">Service</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 13px; font-weight: 600;">${booking.service?.name || 'Service'}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 13px;">Service Type</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 13px; font-weight: 600;">${serviceType}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 13px;">Appointment Date</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 13px; font-weight: 600;">${formattedDate}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 13px;">Appointment Time</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 13px; font-weight: 600;">${formattedTime}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 14px 18px; color: #666; font-size: 13px;">Location</td>
+                            <td style="padding: 14px 18px; color: #1A1A1A; font-size: 13px; font-weight: 600;">${businessLocation}</td>
+                          </tr>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                  
+                  <!-- Payment Summary -->
+                  <tr>
+                    <td style="padding: 0 30px 25px 30px;">
+                      <div style="border: 1px solid #E8E8E8; border-radius: 10px; overflow: hidden;">
+                        <div style="background-color: #1A1A1A; padding: 12px 18px;">
+                          <p style="color: #FFFFFF; font-size: 13px; margin: 0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Payment Summary</p>
+                        </div>
+                        <table role="presentation" style="width: 100%; background-color: #FFFFFF;">
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 14px;">Service Amount</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 14px; font-weight: 600; text-align: right;">${formattedPrice}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 14px;">Booking Fee</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 14px; font-weight: 600; text-align: right;">₦0.00</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 14px;">Discount</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 14px; font-weight: 600; text-align: right;">₦0.00</td>
+                          </tr>
+                          <tr style="background-color: #FFF7FA;">
+                            <td style="padding: 18px; color: #FF3B8D; font-size: 16px; font-weight: 700;">Total Paid</td>
+                            <td style="padding: 18px; color: #FF3B8D; font-size: 20px; font-weight: 700; text-align: right;">${formattedPrice}</td>
+                          </tr>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                  
+                  <!-- Payment Information -->
+                  <tr>
+                    <td style="padding: 0 30px 25px 30px;">
+                      <div style="background-color: #F8F8F8; padding: 18px; border-radius: 10px; border-left: 4px solid #FF3B8D;">
+                        <table role="presentation" style="width: 100%;">
+                          <tr>
+                            <td style="padding: 6px 0; color: #666; font-size: 13px; width: 45%;">Payment Method</td>
+                            <td style="padding: 6px 0; color: #1A1A1A; font-size: 13px; font-weight: 600; text-align: right;">${booking.paymentMethod === 'balance' ? 'Wallet Payment' : booking.paymentMethod === 'flutterwave' ? 'Card Payment' : 'Pending'}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 6px 0; color: #666; font-size: 13px;">Payment Status</td>
+                            <td style="padding: 6px 0; text-align: right;">
+                              <span style="background-color: ${paymentStatusColor}; color: #FFFFFF; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700;">${paymentStatusText}</span>
+                            </td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 6px 0; color: #666; font-size: 13px;">Transaction ID</td>
+                            <td style="padding: 6px 0; color: #1A1A1A; font-size: 13px; font-weight: 600; text-align: right; font-family: 'Courier New', monospace;">${booking.transactionId || 'Pending'}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding: 6px 0; color: #666; font-size: 13px;">Payment Date</td>
+                            <td style="padding: 6px 0; color: #1A1A1A; font-size: 13px; font-weight: 600; text-align: right;">${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</td>
+                          </tr>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                  
+                  <!-- Booking Status -->
+                  <tr>
+                    <td style="padding: 0 30px 25px 30px; text-align: center;">
+                      <div style="background-color: #FFF7FA; border: 2px solid #FF3B8D; border-radius: 10px; padding: 18px; display: inline-block;">
+                        <p style="color: #FF3B8D; font-size: 28px; margin: 0 0 8px 0;">⏳</p>
+                        <p style="color: #FF3B8D; font-size: 16px; font-weight: 700; margin: 0;">Pending Confirmation</p>
+                        <p style="color: #666; font-size: 13px; margin: 8px 0 0 0;">The business will review and confirm your appointment shortly</p>
+                      </div>
+                    </td>
+                  </tr>
+                  
+                  <!-- Thank You Section -->
+                  <tr>
+                    <td style="padding: 30px; text-align: center; background-color: #FFFFFF; border-top: 1px solid #F0F0F0;">
+                      <div style="background: linear-gradient(135deg, #FFF7FA 0%, #FFE8F3 100%); border-radius: 12px; padding: 25px; margin-bottom: 20px;">
+                        <p style="font-size: 40px; margin: 0 0 12px 0;">❤️</p>
+                        <p style="color: #1A1A1A; font-size: 18px; font-weight: 700; margin: 0 0 8px 0;">Thank you for using Beautcia!</p>
+                        <p style="color: #666; font-size: 14px; margin: 0;">We look forward to serving you again.</p>
+                      </div>
+                      
+                      <p style="color: #888; font-size: 12px; line-height: 1.6; margin: 20px 0 0 0;">
+                        This is an electronically generated receipt and does not require a signature.<br/>
+                        For support, contact us at <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none; font-weight: 600;">support@beautcia.com</a>
+                      </p>
+                      
+                      <div style="margin-top: 20px; padding-top: 20px; border-top: 2px solid #F0F0F0;">
+                        <p style="color: #FF3B8D; font-size: 15px; font-weight: 700; margin: 0 0 15px 0;">Team Beautcia</p>
+                        
+                        <!-- Contact Information -->
+                        <p style="color: #666; font-size: 13px; margin: 0 0 10px 0; line-height: 1.8;">
+                          <strong>Socials:</strong> Instagram, TikTok → @beautcia.app<br/>
+                          <strong>Email:</strong> <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none;">support@beautcia.com</a><br/>
+                          <strong>Website:</strong> <a href="https://www.beautcia.com" style="color: #FF3B8D; text-decoration: none;">www.beautcia.com</a>
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                  
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
         `,
       );
 
