@@ -239,6 +239,7 @@ export class BookingService {
         result,
         business,
         clients[0],
+        servicesData[0],
       );
 
       // Send receipt email if payment was made with wallet
@@ -1624,6 +1625,7 @@ export class BookingService {
     booking: any,
     business: any,
     client: any,
+    service: any,
   ) {
     try {
       // Send email notification to client
@@ -1665,8 +1667,8 @@ export class BookingService {
         paymentStatusColor = '#10B981';
       }
 
-      // Get service price
-      const servicePrice = booking.service?.price || booking.servicePrice || 0;
+      // Get service price - prioritize service data from database
+      const servicePrice = service?.price || service?.homeServicePrice || service?.onSitePrice || booking.servicePrice || 0;
       const formattedPrice = `₦${servicePrice.toLocaleString()}`;
 
       // Get location from business
@@ -1690,7 +1692,7 @@ export class BookingService {
                   
                   <!-- Header Section -->
                   <tr>
-                    <td style="background: linear-gradient(135deg, #FF3B8D 0%, #FF6CA8 100%); padding: 40px 30px; text-align: center;">
+                    <td style="background: linear-gradient(135deg, #8B5E3C 0%, #A67C52 100%); padding: 40px 30px; text-align: center;">
                       <img src="${process.env.RECEIPT_LOGO_URL || 'https://beautcia-backend.vercel.app/logo.png'}" alt="Beautcia" style="width: 70px; height: 70px; margin-bottom: 15px;" />
                       <h1 style="color: #FFFFFF; font-size: 32px; margin: 10px 0 5px 0; letter-spacing: 3px; font-weight: 700;">BEAUTCIA</h1>
                       <p style="color: #FFFFFF; font-size: 13px; margin: 0 0 20px 0; opacity: 0.95; letter-spacing: 1px;">Book. Pay. Glow.</p>
@@ -1701,7 +1703,7 @@ export class BookingService {
                   
                   <!-- Receipt Info Card -->
                   <tr>
-                    <td style="padding: 25px 30px; background-color: #FFF7FA; border-bottom: 1px solid #F6D8E5;">
+                    <td style="padding: 25px 30px; background-color: #FDF5EB; border-bottom: 1px solid #E8D5C0;">
                       <table role="presentation" style="width: 100%;">
                         <tr>
                           <td style="width: 50%; text-align: left;">
@@ -1755,13 +1757,13 @@ export class BookingService {
                   <tr>
                     <td style="padding: 0 30px 25px 30px;">
                       <div style="border: 1px solid #E8E8E8; border-radius: 10px; overflow: hidden;">
-                        <div style="background-color: #FF3B8D; padding: 12px 18px;">
+                        <div style="background-color: #8B5E3C; padding: 12px 18px;">
                           <p style="color: #FFFFFF; font-size: 13px; margin: 0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Service & Appointment Details</p>
                         </div>
                         <table role="presentation" style="width: 100%; background-color: #FFFFFF;">
                           <tr>
                             <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 13px; width: 45%;">Service</td>
-                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 13px; font-weight: 600;">${booking.service?.name || 'Service'}</td>
+                            <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 13px; font-weight: 600;">${service?.name || booking.service?.name || 'Service'}</td>
                           </tr>
                           <tr>
                             <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 13px;">Service Type</td>
@@ -1804,9 +1806,9 @@ export class BookingService {
                             <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #666; font-size: 14px;">Discount</td>
                             <td style="padding: 14px 18px; border-bottom: 1px solid #F0F0F0; color: #1A1A1A; font-size: 14px; font-weight: 600; text-align: right;">₦0.00</td>
                           </tr>
-                          <tr style="background-color: #FFF7FA;">
-                            <td style="padding: 18px; color: #FF3B8D; font-size: 16px; font-weight: 700;">Total Paid</td>
-                            <td style="padding: 18px; color: #FF3B8D; font-size: 20px; font-weight: 700; text-align: right;">${formattedPrice}</td>
+                          <tr style="background-color: #FDF5EB;">
+                            <td style="padding: 18px; color: #8B5E3C; font-size: 16px; font-weight: 700;">Total Paid</td>
+                            <td style="padding: 18px; color: #8B5E3C; font-size: 20px; font-weight: 700; text-align: right;">${formattedPrice}</td>
                           </tr>
                         </table>
                       </div>
@@ -1816,7 +1818,7 @@ export class BookingService {
                   <!-- Payment Information -->
                   <tr>
                     <td style="padding: 0 30px 25px 30px;">
-                      <div style="background-color: #F8F8F8; padding: 18px; border-radius: 10px; border-left: 4px solid #FF3B8D;">
+                      <div style="background-color: #F8F8F8; padding: 18px; border-radius: 10px; border-left: 4px solid #8B5E3C;">
                         <table role="presentation" style="width: 100%;">
                           <tr>
                             <td style="padding: 6px 0; color: #666; font-size: 13px; width: 45%;">Payment Method</td>
@@ -1844,9 +1846,9 @@ export class BookingService {
                   <!-- Booking Status -->
                   <tr>
                     <td style="padding: 0 30px 25px 30px; text-align: center;">
-                      <div style="background-color: #FFF7FA; border: 2px solid #FF3B8D; border-radius: 10px; padding: 18px; display: inline-block;">
-                        <p style="color: #FF3B8D; font-size: 28px; margin: 0 0 8px 0;">⏳</p>
-                        <p style="color: #FF3B8D; font-size: 16px; font-weight: 700; margin: 0;">Pending Confirmation</p>
+                      <div style="background-color: #FDF5EB; border: 2px solid #8B5E3C; border-radius: 10px; padding: 18px; display: inline-block;">
+                        <p style="color: #8B5E3C; font-size: 28px; margin: 0 0 8px 0;">⏳</p>
+                        <p style="color: #8B5E3C; font-size: 16px; font-weight: 700; margin: 0;">Pending Confirmation</p>
                         <p style="color: #666; font-size: 13px; margin: 8px 0 0 0;">The business will review and confirm your appointment shortly</p>
                       </div>
                     </td>
@@ -1855,7 +1857,7 @@ export class BookingService {
                   <!-- Thank You Section -->
                   <tr>
                     <td style="padding: 30px; text-align: center; background-color: #FFFFFF; border-top: 1px solid #F0F0F0;">
-                      <div style="background: linear-gradient(135deg, #FFF7FA 0%, #FFE8F3 100%); border-radius: 12px; padding: 25px; margin-bottom: 20px;">
+                      <div style="background: linear-gradient(135deg, #FDF5EB 0%, #F5E6D3 100%); border-radius: 12px; padding: 25px; margin-bottom: 20px;">
                         <p style="font-size: 40px; margin: 0 0 12px 0;">❤️</p>
                         <p style="color: #1A1A1A; font-size: 18px; font-weight: 700; margin: 0 0 8px 0;">Thank you for using Beautcia!</p>
                         <p style="color: #666; font-size: 14px; margin: 0;">We look forward to serving you again.</p>
@@ -1863,17 +1865,17 @@ export class BookingService {
                       
                       <p style="color: #888; font-size: 12px; line-height: 1.6; margin: 20px 0 0 0;">
                         This is an electronically generated receipt and does not require a signature.<br/>
-                        For support, contact us at <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none; font-weight: 600;">support@beautcia.com</a>
+                        For support, contact us at <a href="mailto:support@beautcia.com" style="color: #8B5E3C; text-decoration: none; font-weight: 600;">support@beautcia.com</a>
                       </p>
                       
                       <div style="margin-top: 20px; padding-top: 20px; border-top: 2px solid #F0F0F0;">
-                        <p style="color: #FF3B8D; font-size: 15px; font-weight: 700; margin: 0 0 15px 0;">Team Beautcia</p>
+                        <p style="color: #8B5E3C; font-size: 15px; font-weight: 700; margin: 0 0 15px 0;">Team Beautcia</p>
                         
                         <!-- Contact Information -->
                         <p style="color: #666; font-size: 13px; margin: 0 0 10px 0; line-height: 1.8;">
                           <strong>Socials:</strong> Instagram, TikTok → @beautcia.app<br/>
-                          <strong>Email:</strong> <a href="mailto:support@beautcia.com" style="color: #FF3B8D; text-decoration: none;">support@beautcia.com</a><br/>
-                          <strong>Website:</strong> <a href="https://www.beautcia.com" style="color: #FF3B8D; text-decoration: none;">www.beautcia.com</a>
+                          <strong>Email:</strong> <a href="mailto:support@beautcia.com" style="color: #8B5E3C; text-decoration: none;">support@beautcia.com</a><br/>
+                          <strong>Website:</strong> <a href="https://www.beautcia.com" style="color: #8B5E3C; text-decoration: none;">www.beautcia.com</a>
                         </p>
                       </div>
                     </td>
