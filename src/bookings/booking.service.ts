@@ -1308,9 +1308,9 @@ export class BookingService {
       let commission = 0;
       
       if (booking.paymentStatus === 'held_in_escrow') {
-        // Full refund from escrow (business was never credited)
-        refundAmount = servicePrice;
-        commission = 0; // No commission charged
+        // Refund 90% from escrow (10% commission retained)
+        commission = servicePrice * 0.1;
+        refundAmount = servicePrice - commission; // 90% of service price
         
         try {
           await this.databaseService.query(
@@ -1318,7 +1318,8 @@ export class BookingService {
             [refundAmount, booking.clientId],
           );
           
-          console.log(`Refunded full amount ₦${refundAmount} from escrow for cancelled booking ${id}`);
+          console.log(`Refunded 90% to client, retained 10% commission for cancelled booking ${id}`);
+          // console.log(`Refunded 90% (₦${refundAmount}) to client, retained 10% commission (₦${commission}) for cancelled booking ${id}`);
         } catch (balanceError) {
           console.error('Error refunding user balance from escrow:', balanceError.message);
         }
@@ -1667,8 +1668,24 @@ export class BookingService {
         paymentStatusColor = '#10B981';
       }
 
-      // Get service price - prioritize service data from database
-      const servicePrice = service?.price || service?.homeServicePrice || service?.onSitePrice || booking.servicePrice || 0;
+      // Get service price - match the logic used during booking creation
+      let servicePrice = service?.price || 0;
+      
+      // Check location preference in notes to determine correct price
+      if (booking.notes) {
+        const notes = booking.notes.toLowerCase();
+        if ((notes.includes('location preference: home') || notes.includes('home service')) && service?.homeServicePrice) {
+          servicePrice = service.homeServicePrice;
+        } else if ((notes.includes('location preference: office') || notes.includes('location preference: onsite') || notes.includes('on-site service')) && service?.onSitePrice) {
+          servicePrice = service.onSitePrice;
+        }
+      }
+      
+      // Fallback to booking.servicePrice if available
+      if (servicePrice === 0 && booking.servicePrice) {
+        servicePrice = booking.servicePrice;
+      }
+      
       const formattedPrice = `₦${servicePrice.toLocaleString()}`;
 
       // Get location from business
@@ -1693,7 +1710,6 @@ export class BookingService {
                   <!-- Header Section -->
                   <tr>
                     <td style="background: linear-gradient(135deg, #8B5E3C 0%, #A67C52 100%); padding: 40px 30px; text-align: center;">
-                      <img src="${process.env.RECEIPT_LOGO_URL || 'https://beautcia-backend.vercel.app/logo.png'}" alt="Beautcia" style="width: 70px; height: 70px; margin-bottom: 15px;" />
                       <h1 style="color: #FFFFFF; font-size: 32px; margin: 10px 0 5px 0; letter-spacing: 3px; font-weight: 700;">BEAUTCIA</h1>
                       <p style="color: #FFFFFF; font-size: 13px; margin: 0 0 20px 0; opacity: 0.95; letter-spacing: 1px;">Book. Pay. Glow.</p>
                       <h2 style="color: #FFFFFF; font-size: 26px; margin: 0 0 8px 0; font-weight: 700;">RECEIPT</h2>
