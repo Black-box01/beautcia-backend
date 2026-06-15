@@ -364,8 +364,7 @@ export class SchedulerService {
                s."homeServicePrice", s."onSitePrice",
                u.email as "clientEmail", u.name as "clientName",
                bus.name as "businessName", bus.email as "businessEmail",
-               bus."ownerId" as "businessOwnerId", bus."balance" as "businessBalance",
-               bus."ownerId" as "businessOwnerId"
+               bus."ownerId" as "businessOwnerId", bus."balance" as "businessBalance"
         FROM "Booking" b
         JOIN "Service" s ON b."serviceId" = s.id
         JOIN "User" u ON b."clientId" = u.id
@@ -527,6 +526,285 @@ export class SchedulerService {
       }
     } catch (error) {
       this.logger.error('Error in handleAutoPaymentProcessing', error);
+    }
+  }
+
+  /**
+   * Process refunds for cancelled/declined appointments
+   * Runs every 5 minutes to check for appointments that need refunds
+   */
+  async handleCancellationRefunds() {
+    this.logger.debug('Checking for cancelled/declined appointments needing refunds...');
+
+    try {
+      // Find cancelled/declined bookings where:
+      // 1. Status is 'cancelled' or 'rejected' (declined)
+      // 2. Payment status is 'held_in_escrow' (paid with wallet)
+      // 3. Has not been refunded yet (refundProcessed = false or null)
+      const cancelledBookings = await this.databaseService.query(`
+        SELECT b.*, 
+               s.name as "serviceName", s.price as "servicePrice",
+               s."homeServicePrice", s."onSitePrice",
+               u.email as "clientEmail", u.name as "clientName", u."pushToken"
+        FROM "Booking" b
+        JOIN "Service" s ON b."serviceId" = s.id
+        JOIN "User" u ON b."clientId" = u.id
+        WHERE b.status IN ('cancelled', 'rejected')
+          AND b."paymentStatus" = 'held_in_escrow'
+          AND (b."refundProcessed" IS NULL OR b."refundProcessed" = false)
+      `);
+
+      if (cancelledBookings.length === 0) {
+        return;
+      }
+
+      this.logger.log(`Found ${cancelledBookings.length} cancelled/declined appointments needing refunds`);
+
+      for (const booking of cancelledBookings) {
+        try {
+          // Calculate service price based on location preference
+          let servicePrice = booking.servicePrice;
+          const notes = booking.notes?.toLowerCase() || '';
+          
+          if (
+            (notes.includes('home service') || notes.includes('location preference: home')) &&
+            booking.homeServicePrice
+          ) {
+            servicePrice = booking.homeServicePrice;
+          } else if (
+            (notes.includes('on-site service') || notes.includes('office service') || 
+             notes.includes('location preference: office') || notes.includes('location preference: onsite')) &&
+            booking.onSitePrice
+          ) {
+            servicePrice = booking.onSitePrice;
+          }
+
+          // Calculate refund amount (90% - 10% cancellation fee)
+          const cancellationFee = servicePrice * 0.1;
+          const refundAmount = servicePrice - cancellationFee;
+
+          // Refund client wallet (90%)
+          await this.databaseService.query(
+            'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+            [refundAmount, booking.clientId],
+          );
+
+          // Mark refund as processed
+          await this.databaseService.query(
+            `UPDATE "Booking" 
+             SET "refundProcessed" = true, 
+                 "refundAmount" = $1,
+                 "cancellationFee" = $2,
+                 "updatedAt" = NOW()
+             WHERE id = $3`,
+            [refundAmount, cancellationFee, booking.id],
+          );
+
+          // Record transaction
+          const { v4: uuidv4 } = require('uuid');
+          const transactionId = uuidv4();
+          
+          await this.databaseService.query(
+            `INSERT INTO "Transaction" 
+             (id, "userId", type, amount, status, description, "createdAt")
+             VALUES ($1, $2, 'cancellation_refund', $3, 'completed', 
+                     'Refund for cancelled appointment (90% after 10% fee)', NOW())`,
+            [transactionId, booking.clientId, refundAmount],
+          );
+
+          // Send email notification to client
+          const bookingDate = new Date(booking.date);
+          const formattedDate = bookingDate.toLocaleDateString();
+          const formattedTime = bookingDate.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          await this.emailService.sendEmail(
+            booking.clientEmail,
+            'Refund Processed for Cancelled Appointment',
+            `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h1 style="color: #8B5E3C;">Refund Processed</h1>
+                <p>Hello ${booking.clientName},</p>
+                <p>Your refund for the cancelled appointment has been processed.</p>
+                <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                  <h3 style="margin-top: 0;">Appointment Details:</h3>
+                  <ul style="list-style: none; padding: 0;">
+                    <li><strong>Service:</strong> ${booking.serviceName}</li>
+                    <li><strong>Date:</strong> ${formattedDate}</li>
+                    <li><strong>Time:</strong> ${formattedTime}</li>
+                    <li><strong>Status:</strong> ${booking.status === 'rejected' ? 'Declined by Business' : 'Cancelled'}</li>
+                  </ul>
+                </div>
+                <div style="background-color: #FFF7FA; padding: 15px; border-radius: 8px; border-left: 4px solid #8B5E3C;">
+                  <h3 style="margin-top: 0; color: #8B5E3C;">💰 Refund Summary:</h3>
+                  <p style="margin: 5px 0;"><strong>Original Amount:</strong> ₦${servicePrice.toFixed(2)}</p>
+                  <p style="margin: 5px 0;"><strong>Cancellation Fee (10%):</strong> -₦${cancellationFee.toFixed(2)}</p>
+                  <p style="margin: 10px 0 5px 0; font-size: 18px; font-weight: bold; color: #8B5E3C;"><strong>Refund Amount:</strong> ₦${refundAmount.toFixed(2)}</p>
+                </div>
+                <p style="margin-top: 20px;">The refund has been added back to your wallet balance.</p>
+                <br>
+                <p>Best regards,<br>The Beautcia Team</p>
+              </div>
+            `,
+          );
+
+          // Send push notification
+          if (booking.pushToken) {
+            await this.sendPushNotification(
+              booking.pushToken,
+              '💰 Refund Processed',
+              `₦${refundAmount.toFixed(2)} has been refunded to your wallet for cancelled ${booking.serviceName}`,
+            );
+          }
+
+          this.logger.log(
+            `Processed refund for cancelled booking ${booking.id}: ₦${refundAmount} to client`,
+          );
+        } catch (error) {
+          this.logger.error(
+            `Failed to process refund for cancelled booking ${booking.id}`,
+            error,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error('Error in handleCancellationRefunds', error);
+    }
+  }
+
+  /**
+   * Send email notifications for rescheduled appointments
+   * Runs every 5 minutes to check for pending reschedule proposals
+   */
+  async handleRescheduleNotifications() {
+    this.logger.debug('Checking for reschedule notifications to send...');
+
+    try {
+      // Find bookings with pending reschedule proposals that haven't been notified
+      const rescheduleBookings = await this.databaseService.query(`
+        SELECT b.*, 
+               s.name as "serviceName",
+               u.email as "clientEmail", u.name as "clientName", u."pushToken",
+               bus.name as "businessName", bus.email as "businessEmail",
+               bus."ownerId" as "businessOwnerId"
+        FROM "Booking" b
+        JOIN "Service" s ON b."serviceId" = s.id
+        JOIN "User" u ON b."clientId" = u.id
+        JOIN "Business" bus ON b."businessId" = bus.id
+        WHERE b."rescheduleProposalStatus" = 'pending'
+          AND b."rescheduleNotificationSent" IS NOT TRUE
+      `);
+
+      if (rescheduleBookings.length === 0) {
+        return;
+      }
+
+      this.logger.log(`Found ${rescheduleBookings.length} reschedule notifications to send`);
+
+      for (const booking of rescheduleBookings) {
+        try {
+          const originalDate = new Date(booking.date);
+          const proposedDate = new Date(booking.rescheduleProposedDate || booking.date);
+          
+          const formattedOriginalDate = originalDate.toLocaleDateString();
+          const formattedOriginalTime = originalDate.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          
+          const formattedNewDate = proposedDate.toLocaleDateString();
+          const formattedNewTime = proposedDate.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          // Send email to client (if business proposed)
+          if (booking.rescheduleProposedBy === 'business') {
+            await this.emailService.sendEmail(
+              booking.clientEmail,
+              '🔄 Appointment Reschedule Request',
+              `
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                  <h1 style="color: #8B5E3C;">Appointment Reschedule Request</h1>
+                  <p>Hello ${booking.clientName},</p>
+                  <p>The business has requested to reschedule your appointment.</p>
+                  <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                    <h3 style="margin-top: 0;">Appointment Details:</h3>
+                    <ul style="list-style: none; padding: 0;">
+                      <li><strong>Service:</strong> ${booking.serviceName}</li>
+                      <li><strong>Business:</strong> ${booking.businessName}</li>
+                    </ul>
+                  </div>
+                  <div style="background-color: #FFF7FA; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                    <p style="margin: 5px 0; color: #999;"><strong>Original Date:</strong></p>
+                    <p style="margin: 5px 0; text-decoration: line-through; color: #999;">${formattedOriginalDate} at ${formattedOriginalTime}</p>
+                    <p style="margin: 15px 0 5px 0; color: #999;"><strong>Proposed New Date:</strong></p>
+                    <p style="margin: 5px 0; font-size: 18px; font-weight: bold; color: #8B5E3C;">${formattedNewDate} at ${formattedNewTime}</p>
+                  </div>
+                  ${booking.rescheduleReason ? `<p><strong>Reason:</strong> ${booking.rescheduleReason}</p>` : ''}
+                  <p style="margin-top: 20px;">Please log in to the app to accept or decline this reschedule request.</p>
+                  <br>
+                  <p>Best regards,<br>The Beautcia Team</p>
+                </div>
+              `,
+            );
+          }
+
+          // Send email to business (if client proposed)
+          if (booking.rescheduleProposedBy === 'client') {
+            await this.emailService.sendEmail(
+              booking.businessEmail,
+              '🔄 Appointment Reschedule Request',
+              `
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                  <h1 style="color: #8B5E3C;">Appointment Reschedule Request</h1>
+                  <p>Hello ${booking.businessName},</p>
+                  <p>The client has requested to reschedule their appointment.</p>
+                  <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                    <h3 style="margin-top: 0;">Appointment Details:</h3>
+                    <ul style="list-style: none; padding: 0;">
+                      <li><strong>Service:</strong> ${booking.serviceName}</li>
+                      <li><strong>Client:</strong> ${booking.clientName}</li>
+                    </ul>
+                  </div>
+                  <div style="background-color: #FFF7FA; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                    <p style="margin: 5px 0; color: #999;"><strong>Original Date:</strong></p>
+                    <p style="margin: 5px 0; text-decoration: line-through; color: #999;">${formattedOriginalDate} at ${formattedOriginalTime}</p>
+                    <p style="margin: 15px 0 5px 0; color: #999;"><strong>Proposed New Date:</strong></p>
+                    <p style="margin: 5px 0; font-size: 18px; font-weight: bold; color: #8B5E3C;">${formattedNewDate} at ${formattedNewTime}</p>
+                  </div>
+                  ${booking.rescheduleReason ? `<p><strong>Reason:</strong> ${booking.rescheduleReason}</p>` : ''}
+                  <p style="margin-top: 20px;">Please log in to the app to accept or decline this reschedule request.</p>
+                  <br>
+                  <p>Best regards,<br>The Beautcia Team</p>
+                </div>
+              `,
+            );
+          }
+
+          // Mark notification as sent
+          await this.databaseService.query(
+            `UPDATE "Booking" 
+             SET "rescheduleNotificationSent" = true, 
+                 "updatedAt" = NOW()
+             WHERE id = $1`,
+            [booking.id],
+          );
+
+          this.logger.log(
+            `Sent reschedule notification for booking ${booking.id}`,
+          );
+        } catch (error) {
+          this.logger.error(
+            `Failed to send reschedule notification for booking ${booking.id}`,
+            error,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error('Error in handleRescheduleNotifications', error);
     }
   }
 }

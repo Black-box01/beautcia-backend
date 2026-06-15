@@ -135,4 +135,36 @@ export class CronController {
       return { status: 'error', message: 'Failed to process appointment lifecycle' };
     }
   }
+
+  @Post('cancellation-refunds')
+  async triggerCancellationRefunds(@Req() req: any) {
+    if (!this.validateCronSecret(req)) {
+      return { status: 'unauthorized', message: 'Invalid cron secret' };
+    }
+    
+    try {
+      this.logger.log('Triggering cancellation refunds...');
+      await this.schedulerService.handleCancellationRefunds();
+      return { status: 'success', message: 'Cancellation refunds processed' };
+    } catch (error) {
+      this.logger.error('Error processing cancellation refunds:', error);
+      return { status: 'error', message: 'Failed to process cancellation refunds' };
+    }
+  }
+
+  @Post('reschedule-notifications')
+  async triggerRescheduleNotifications(@Req() req: any) {
+    if (!this.validateCronSecret(req)) {
+      return { status: 'unauthorized', message: 'Invalid cron secret' };
+    }
+    
+    try {
+      this.logger.log('Triggering reschedule notifications...');
+      await this.schedulerService.handleRescheduleNotifications();
+      return { status: 'success', message: 'Reschedule notifications sent' };
+    } catch (error) {
+      this.logger.error('Error processing reschedule notifications:', error);
+      return { status: 'error', message: 'Failed to send reschedule notifications' };
+    }
+  }
 }
