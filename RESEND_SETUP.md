@@ -42,7 +42,7 @@ EMAIL_SECURE=true
 
 # New:
 RESEND_API_KEY=re_your_actual_api_key_here
-EMAIL_FROM=enquires@beautcia.com
+EMAIL_FROM=Beautcia@beautcia.com
 ```
 
 ### Step 3: Add to Vercel Environment Variables
@@ -53,7 +53,7 @@ vercel env add RESEND_API_KEY production
 # Paste your Resend API key when prompted
 
 vercel env add EMAIL_FROM production
-# Enter: enquires@beautcia.com
+# Enter: Beautcia@beautcia.com
 ```
 
 Or add via Vercel Dashboard:
@@ -73,7 +73,7 @@ vercel --prod
 
 ## Resend Domain Configuration (Important!)
 
-To send emails from your custom domain (`enquires@beautcia.com`), you need to verify your domain in Resend:
+To send emails from your custom domain (`Beautcia@beautcia.com`), you need to verify your domain in Resend:
 
 ### Step 1: Add Domain in Resend Dashboard
 
@@ -215,7 +215,7 @@ const resend = new Resend(apiKey);
 
 // Send email
 await resend.emails.send({
-  from: 'enquires@beautcia.com',
+  from: 'Beautcia@beautcia.com',
   to: 'user@example.com',
   subject: 'Welcome to Beautcia!',
   html: '<h1>Hello!</h1>',
