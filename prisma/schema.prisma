@@ -111,6 +111,11 @@ model Booking {
   
   autoCompletionChecked   Boolean?  @default(false) // Whether auto-completion was processed
   
+  // Price tracking (stored at time of booking)
+  servicePrice          Float?    @db.Real // Price at time of booking
+  serviceHomeServicePrice Float?  @db.Real // Home service price at time of booking
+  serviceOnSitePrice    Float?    @db.Real // On-site service price at time of booking
+  
   // Auto-refund and fees
   autoRefundProcessed Boolean? @default(false) // Whether auto-refund was processed
   autoRefundAmount    Float?   @db.Real // Amount refunded

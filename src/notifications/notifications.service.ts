@@ -938,4 +938,94 @@ export class NotificationsService {
       this.logger.error(`Failed to send cancellation notifications for ${appointment.id}:`, error);
     }
   }
+
+  /**
+   * Get all users (for email notifications)
+   */
+  async getAllUsers() {
+    try {
+      const result = await this.databaseService.query(
+        `SELECT id, name, email, role, "isEmailVerified" 
+         FROM "User" 
+         WHERE "isEmailVerified" = true`,
+      );
+      return result;
+    } catch (error) {
+      this.logger.error('Error getting all users:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get users by role (for email notifications)
+   */
+  async getUsersByRole(role: string) {
+    try {
+      const result = await this.databaseService.query(
+        `SELECT id, name, email, role, "isEmailVerified" 
+         FROM "User" 
+         WHERE role = $1 AND "isEmailVerified" = true`,
+        [role],
+      );
+      return result;
+    } catch (error) {
+      this.logger.error('Error getting users by role:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Send email to a specific user
+   */
+  async sendEmailToUser(
+    userId: string,
+    subject: string,
+    body: string,
+  ) {
+    try {
+      // Get user's email
+      const userResult = await this.databaseService.query(
+        `SELECT email, name FROM "User" WHERE id = $1`,
+        [userId],
+      );
+
+      if (!userResult || userResult.length === 0) {
+        throw new Error(`User ${userId} not found`);
+      }
+
+      const user = userResult[0];
+
+      // Use fetch to call Resend API directly
+      const resendApiKey = process.env.RESEND_API_KEY;
+      const emailFrom = process.env.EMAIL_FROM || 'onboarding@resend.dev';
+
+      if (!resendApiKey) {
+        throw new Error('RESEND_API_KEY not configured');
+      }
+
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: emailFrom,
+          to: user.email,
+          subject: subject,
+          html: body,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData: any = await response.json();
+        throw new Error(errorData.message || 'Failed to send email');
+      }
+
+      this.logger.log(`Email sent to ${user.email} (${userId})`);
+    } catch (error) {
+      this.logger.error(`Failed to send email to user ${userId}:`, error);
+      throw error;
+    }
+  }
 }

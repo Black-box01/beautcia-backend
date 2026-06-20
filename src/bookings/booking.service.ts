@@ -159,8 +159,8 @@ export class BookingService {
       }
 
       const newBookings: any[] = await this.databaseService.query(
-        `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "createdAt", "updatedAt") 
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) 
+        `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "servicePrice", "serviceHomeServicePrice", "serviceOnSitePrice", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) 
          RETURNING *`,
         [
           require('crypto').randomUUID(),
@@ -172,6 +172,9 @@ export class BookingService {
           createBookingDto.serviceId,
           business.id,
           createBookingDto.staffId || null,
+          servicePrice, // Price at time of booking
+          service.homeServicePrice || null, // Home service price at time of booking
+          service.onSitePrice || null, // On-site service price at time of booking
           new Date().toISOString(),
           new Date().toISOString(),
         ],
@@ -410,7 +413,7 @@ export class BookingService {
         `SELECT b.*, 
                 u.email as "clientEmail", u.name as "clientName",
                 s.name as "serviceName", s.description as "serviceDescription", 
-                s.category as "serviceCategory", s.price as "servicePrice",
+                s.category as "serviceCategory", s.price as "serviceCurrentPrice",
                 s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
                 s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
                 st.name as "staffName"

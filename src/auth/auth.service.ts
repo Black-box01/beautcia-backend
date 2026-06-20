@@ -466,6 +466,15 @@ export class AuthService {
         throw new UnauthorizedException('Invalid credentials');
       }
 
+      // Update push token if provided
+      if (loginDto.pushToken) {
+        await this.databaseService.query(
+          'UPDATE "User" SET "pushToken" = $1, "updatedAt" = NOW() WHERE id = $2',
+          [loginDto.pushToken, user.id],
+        );
+        console.log(`[Login] Updated push token for user ${user.id}`);
+      }
+
       // Generate JWT token
       const payload: JwtPayload = {
         userId: user.id,
