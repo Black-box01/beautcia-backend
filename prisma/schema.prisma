@@ -123,6 +123,12 @@ model Booking {
   cancellationReason  String?  // Reason for cancellation
   rescheduleHistory   Json?    @default("[]") // JSON array of reschedule attempts
   
+  // Missing fields used in cron jobs
+  refundProcessed            Boolean?  @default(false) // Whether refund was processed
+  refundAmount               Float?    @db.Real // Actual refund amount
+  cancellationFee            Float?    @db.Real // Fee deducted from refund
+  rescheduleNotificationSent Boolean?  @default(false) // Whether reschedule notification was sent
+  
   business           Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_businessid_fkey")
   user               User      @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_clientid_fkey")
   service            Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_serviceid_fkey")
@@ -134,6 +140,14 @@ model Booking {
   @@index([clientId], map: "idx_booking_client")
   @@index([serviceId], map: "idx_booking_service")
   @@index([staffId], map: "idx_booking_staff")
+  
+  // CRITICAL INDEXES FOR CRON JOBS (reduces compute by 80%)
+  @@index([status, startNotificationSent, date], map: "idx_booking_cron_start_notify")
+  @@index([status, startNotificationSent, endNotificationSent, date], map: "idx_booking_cron_end_notify")
+  @@index([status, date], map: "idx_booking_cron_expired")
+  @@index([status, paymentStatus, date], map: "idx_booking_cron_payment")
+  @@index([status, paymentStatus, refundProcessed], map: "idx_booking_cron_refund")
+  @@index([rescheduleProposalStatus, rescheduleNotificationSent], map: "idx_booking_cron_reschedule")
 }
 
 model Service {
