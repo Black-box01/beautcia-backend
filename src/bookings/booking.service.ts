@@ -1946,21 +1946,22 @@ export class BookingService {
       );
     }
 
-    // Check if booking can be marked as completed (must be confirmed status)
-    if (booking.status !== 'confirmed') {
+    // Check if booking can be marked as completed (must be confirmed or in-progress status)
+    if (booking.status !== 'confirmed' && booking.status !== 'in-progress') {
       throw new BadRequestException(
-        'Booking must be confirmed before marking as completed',
+        'Booking must be confirmed or in-progress before marking as completed',
       );
     }
 
     // Check time restriction (must be at least 2 hours after appointment time)
+    // Skip this check if the appointment was actually started (code verified / in-progress)
     const bookingDate = new Date(booking.date);
     const allowedCompletionTime = new Date(
       bookingDate.getTime() + 2 * 60 * 60 * 1000,
     ); // Date + 2 hours
     const now = new Date();
 
-    if (now < allowedCompletionTime) {
+    if (!booking.appointmentStartedAt && now < allowedCompletionTime) {
       throw new BadRequestException(
         'Booking cannot be completed until 2 hours after the appointment time',
       );
@@ -1970,6 +1971,18 @@ export class BookingService {
     if (booking.paymentStatus === 'paid_to_business') {
       throw new BadRequestException(
         'Payment has already been processed for this booking',
+      );
+    }
+
+    // Check for pending reports (disputes)
+    const reports = await this.databaseService.query(
+      'SELECT * FROM "Report" WHERE "bookingId" = $1 AND status = $2',
+      [id, 'pending'],
+    );
+
+    if (reports.length > 0) {
+      throw new BadRequestException(
+        'Cannot complete booking with pending reports. Please resolve reports first.',
       );
     }
 

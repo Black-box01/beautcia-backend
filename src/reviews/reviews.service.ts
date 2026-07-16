@@ -45,10 +45,10 @@ export class ReviewsService {
       throw new Error('Rating must be between 1 and 5');
     }
 
-    // Check if client has booked with this business
+    // Check if client has booked with this business (completed or paid status)
     const bookings = await this.databaseService.query(
-      'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "businessId" = $2 AND status = $3',
-      [clientId, businessId, 'completed'],
+      'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "businessId" = $2 AND status IN ($3, $4)',
+      [clientId, businessId, 'completed', 'paid'],
     );
 
     if (bookings.length === 0) {
@@ -117,8 +117,8 @@ export class ReviewsService {
     const service = services[0];
 
     const bookings = await this.databaseService.query(
-      'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "serviceId" = $2 AND status = $3',
-      [clientId, serviceId, 'completed'],
+      'SELECT * FROM "Booking" WHERE "clientId" = $1 AND "serviceId" = $2 AND status IN ($3, $4)',
+      [clientId, serviceId, 'completed', 'paid'],
     );
 
     if (bookings.length === 0) {
