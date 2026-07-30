@@ -141,4 +141,15 @@ export class AnalyticsController {
       data: journey,
     };
   }
+
+  @Get('dashboard')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  async getDashboardStats() {
+    const stats = await this.analyticsService.getDashboardStats();
+    return {
+      success: true,
+      data: stats,
+    };
+  }
 }
