@@ -1,0 +1,58 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { BlogService } from './blog.service';
+import { CreateBlogDto } from './dto/create-blog.dto';
+import { UpdateBlogDto } from './dto/update-blog.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+
+@Controller('blog')
+export class BlogController {
+  constructor(private readonly blogService: BlogService) {}
+
+  @Get()
+  async findAll(@Query('status') status?: string) {
+    const posts = await this.blogService.findAll(status);
+    return { success: true, data: posts };
+  }
+
+  @Get(':id')
+  async findOne(@Param('id') id: string) {
+    const post = await this.blogService.findOne(id);
+    return { success: true, data: post };
+  }
+
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  async create(@Body() createBlogDto: CreateBlogDto) {
+    const post = await this.blogService.create(createBlogDto);
+    return { success: true, data: post };
+  }
+
+  @Put(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  async update(@Param('id') id: string, @Body() updateBlogDto: UpdateBlogDto) {
+    const post = await this.blogService.update(id, updateBlogDto);
+    return { success: true, data: post };
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  async remove(@Param('id') id: string) {
+    await this.blogService.remove(id);
+    return { success: true, message: 'Blog post deleted successfully' };
+  }
+}

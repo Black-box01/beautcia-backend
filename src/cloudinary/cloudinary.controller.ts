@@ -55,6 +55,11 @@ export class CloudinaryController {
             uploadResult.url,
           );
           break;
+        case 'blog':
+        case 'testimonial':
+        case 'faq':
+          // Generic upload — no association needed, just return the URL
+          break;
       }
     }
 

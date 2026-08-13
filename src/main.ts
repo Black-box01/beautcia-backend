@@ -47,9 +47,11 @@ async function getOrCreateApp() {
       origin: [
         'http://localhost:3000',
         'http://localhost:3001',
+        'http://localhost:3005',
         'http://localhost:3006',
         'http://192.168.121.75:3000',
         'http://192.168.121.75:3001',
+        'http://192.168.121.75:3005',
         'http://192.168.121.75:3006',
         'https://beautcia-admin.vercel.app',
         'https://beautcia-frontend.vercel.app', // Added common frontend origin as well
@@ -114,9 +116,11 @@ async function bootstrap() {
     origin: [
       'http://localhost:3000',
       'http://localhost:3001',
+      'http://localhost:3005',
       'http://localhost:3006',
       'http://192.168.121.75:3000',
       'http://192.168.121.75:3001',
+      'http://192.168.121.75:3005',
       'http://192.168.121.75:3006',
       'https://beautcia-admin.vercel.app',
       'https://beautcia-frontend.vercel.app',

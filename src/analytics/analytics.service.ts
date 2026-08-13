@@ -510,13 +510,13 @@ export class AnalyticsService {
       // Monthly booking growth (last 12 months)
       const monthlyBookings = await this.databaseService.query(
         `SELECT 
-          TO_CHAR(date_trunc('month', "date"), 'Mon') as month,
+          TO_CHAR(date_trunc('month', "date"), 'Mon YYYY') as month,
           TO_CHAR(date_trunc('month', "date"), 'YYYY-MM') as monthKey,
           COUNT(*) as bookings,
           COUNT(*) FILTER (WHERE status = 'completed') as completed
         FROM "Booking"
         WHERE "date" >= NOW() - INTERVAL '12 months'
-        GROUP BY date_trunc('month', "date"), TO_CHAR(date_trunc('month', "date"), 'Mon'), TO_CHAR(date_trunc('month', "date"), 'YYYY-MM')
+        GROUP BY date_trunc('month', "date"), TO_CHAR(date_trunc('month', "date"), 'Mon YYYY'), TO_CHAR(date_trunc('month', "date"), 'YYYY-MM')
         ORDER BY date_trunc('month', "date")`
       );
 
@@ -524,7 +524,7 @@ export class AnalyticsService {
       const dailyRevenue = await this.databaseService.query(
         `SELECT 
           TO_CHAR(date_trunc('day', "date"), 'Dy') as day,
-          COALESCE(SUM(CAST("totalAmount" AS DECIMAL)), 0) as amount
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)), 0) as amount
         FROM "Booking"
         WHERE "date" >= NOW() - INTERVAL '7 days'
           AND status IN ('completed', 'paid', 'confirmed')
@@ -547,11 +547,11 @@ export class AnalyticsService {
       // User registration trends (monthly)
       const userGrowth = await this.databaseService.query(
         `SELECT 
-          TO_CHAR(date_trunc('month', "createdAt"), 'Mon') as day,
+          TO_CHAR(date_trunc('month', "createdAt"), 'Mon YYYY') as day,
           COUNT(*) as users
         FROM "User"
         WHERE "createdAt" >= NOW() - INTERVAL '7 months'
-        GROUP BY date_trunc('month', "createdAt"), TO_CHAR(date_trunc('month', "createdAt"), 'Mon')
+        GROUP BY date_trunc('month', "createdAt"), TO_CHAR(date_trunc('month', "createdAt"), 'Mon YYYY')
         ORDER BY date_trunc('month', "createdAt")`
       );
 
@@ -560,6 +560,11 @@ export class AnalyticsService {
       const totalBookingsResult = await this.databaseService.query('SELECT COUNT(*) as count FROM "Booking"');
       const completedBookingsResult = await this.databaseService.query(
         'SELECT COUNT(*) as count FROM "Booking" WHERE status = \'completed\''
+      );
+
+      // New users (last 30 days)
+      const newUsersResult = await this.databaseService.query(
+        'SELECT COUNT(*) as count FROM "User" WHERE "createdAt" >= NOW() - INTERVAL \'30 days\''
       );
 
       // Device breakdown (from user push tokens - approximate)
@@ -572,12 +577,15 @@ export class AnalyticsService {
           COUNT(*) as value
         FROM "User"
         WHERE "pushToken" IS NOT NULL
-        GROUP BY name`
+        GROUP BY CASE 
+          WHEN "pushToken" LIKE '%ios%' OR "pushToken" LIKE '%expo%' THEN 'iOS Users'
+          ELSE 'Android Users'
+        END`
       );
 
       // Reports/disputes
       const recentReports = await this.databaseService.query(
-        `SELECT id, "reporterId", "reportedUserId", reason, status, "createdAt"
+        `SELECT id, "userId", "bookingId", reason, status, "createdAt"
         FROM "Report"
         ORDER BY "createdAt" DESC
         LIMIT 10`
@@ -591,16 +599,16 @@ export class AnalyticsService {
         FROM "User"
         WHERE address IS NOT NULL AND address != ''
         GROUP BY city
-        ORDER BY "userCount" DESC
+        ORDER BY userCount DESC
         LIMIT 5`
       );
 
       // Revenue by status
       const revenueStats = await this.databaseService.query(
         `SELECT 
-          COALESCE(SUM(CAST("totalAmount" AS DECIMAL)), 0) as totalRevenue,
-          COALESCE(SUM(CAST("totalAmount" AS DECIMAL)) FILTER (WHERE status = 'completed'), 0) as completedRevenue,
-          COALESCE(SUM(CAST("totalAmount" AS DECIMAL)) FILTER (WHERE status = 'paid'), 0) as paidRevenue
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)), 0) as totalRevenue,
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'completed'), 0) as completedRevenue,
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'paid'), 0) as paidRevenue
         FROM "Booking"
         WHERE status IN ('completed', 'paid', 'confirmed')`
       );
@@ -648,6 +656,7 @@ export class AnalyticsService {
           totalUsers: parseInt(totalUsers[0]?.count || '0'),
           totalBookings: parseInt(totalBookingsResult[0]?.count || '0'),
           completedBookings: parseInt(completedBookingsResult[0]?.count || '0'),
+          newUsers: parseInt(newUsersResult[0]?.count || '0'),
         },
         deviceBreakdown: deviceStats.length > 0
           ? deviceStats.map((r: any) => ({ name: r.name, value: parseInt(r.value) }))

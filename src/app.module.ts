@@ -25,6 +25,9 @@ import { ReportsModule } from './reports/reports.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { CronModule } from './cron/cron.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { BlogModule } from './blog/blog.module';
+import { FaqModule } from './faq/faq.module';
+import { TestimonialsModule } from './testimonials/testimonials.module';
 
 @Module({
   imports: [
@@ -52,6 +55,9 @@ import { AnalyticsModule } from './analytics/analytics.module';
     SchedulerModule,
     CronModule,
     AnalyticsModule,
+    BlogModule,
+    FaqModule,
+    TestimonialsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
