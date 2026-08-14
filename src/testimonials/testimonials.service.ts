@@ -9,14 +9,16 @@ export class TestimonialsService {
 
   constructor(private readonly databaseService: DatabaseService) {}
 
-  async findAll(activeOnly = false): Promise<any[]> {
+  async findAll(siteId = 'main_website', activeOnly = false): Promise<any[]> {
     if (activeOnly) {
       return this.databaseService.query(
-        'SELECT * FROM "Testimonial" WHERE "isActive" = true ORDER BY "order" ASC, "createdAt" DESC',
+        'SELECT * FROM "Testimonial" WHERE "siteId" = $1 AND "isActive" = true ORDER BY "order" ASC, "createdAt" DESC',
+        [siteId],
       );
     }
     return this.databaseService.query(
-      'SELECT * FROM "Testimonial" ORDER BY "order" ASC, "createdAt" DESC',
+      'SELECT * FROM "Testimonial" WHERE "siteId" = $1 ORDER BY "order" ASC, "createdAt" DESC',
+      [siteId],
     );
   }
 
@@ -33,10 +35,11 @@ export class TestimonialsService {
 
   async create(createTestimonialDto: CreateTestimonialDto): Promise<any> {
     const result = await this.databaseService.query(
-      `INSERT INTO "Testimonial" (name, role, avatar, rating, quote, "isActive", "order")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO "Testimonial" ("siteId", name, role, avatar, rating, quote, "isActive", "order")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
       [
+        createTestimonialDto.siteId || 'main_website',
         createTestimonialDto.name,
         createTestimonialDto.role,
         createTestimonialDto.avatar || null,

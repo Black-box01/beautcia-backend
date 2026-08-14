@@ -21,9 +21,18 @@ export class BlogController {
   constructor(private readonly blogService: BlogService) {}
 
   @Get()
-  async findAll(@Query('status') status?: string) {
-    const posts = await this.blogService.findAll(status);
+  async findAll(
+    @Query('status') status?: string,
+    @Query('siteId') siteId: string = 'main_website',
+  ) {
+    const posts = await this.blogService.findAll(siteId, status);
     return { success: true, data: posts };
+  }
+
+  @Get('by-slug/:slug')
+  async findBySlug(@Param('slug') slug: string) {
+    const post = await this.blogService.findBySlug(slug);
+    return { success: true, data: post };
   }
 
   @Get(':id')

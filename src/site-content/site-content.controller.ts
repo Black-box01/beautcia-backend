@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { SiteContentService } from './site-content.service';
@@ -23,20 +24,26 @@ export class SiteContentController {
   // ─── Public Endpoints ────────────────────────────────────────────
 
   @Get()
-  async findAllGrouped() {
-    const data = await this.siteContentService.findAllGrouped();
+  async findAllGrouped(@Query('siteId') siteId: string = 'main_website') {
+    const data = await this.siteContentService.findAllGrouped(siteId);
     return { success: true, data };
   }
 
   @Get('settings/:group')
-  async findSettingsByGroup(@Param('group') group: string) {
-    const settings = await this.siteContentService.findSettingsByGroup(group);
+  async findSettingsByGroup(
+    @Param('group') group: string,
+    @Query('siteId') siteId: string = 'main_website',
+  ) {
+    const settings = await this.siteContentService.findSettingsByGroup(siteId, group);
     return { success: true, data: settings };
   }
 
   @Get('items/:section')
-  async findItemsBySection(@Param('section') section: string) {
-    const items = await this.siteContentService.findItemsBySection(section);
+  async findItemsBySection(
+    @Param('section') section: string,
+    @Query('siteId') siteId: string = 'main_website',
+  ) {
+    const items = await this.siteContentService.findItemsBySection(siteId, section);
     return { success: true, data: items };
   }
 
@@ -45,16 +52,22 @@ export class SiteContentController {
   @Put('settings')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin')
-  async updateSettings(@Body() bulkDto: BulkUpdateSettingsDto) {
-    const results = await this.siteContentService.updateSettings(bulkDto.settings);
+  async updateSettings(
+    @Body() bulkDto: BulkUpdateSettingsDto,
+    @Query('siteId') siteId: string = 'main_website',
+  ) {
+    const results = await this.siteContentService.updateSettings(siteId, bulkDto.settings);
     return { success: true, data: results };
   }
 
   @Post('items')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin')
-  async createItem(@Body() createDto: CreateContentItemDto) {
-    const item = await this.siteContentService.createItem(createDto);
+  async createItem(
+    @Body() createDto: CreateContentItemDto,
+    @Query('siteId') siteId: string = 'main_website',
+  ) {
+    const item = await this.siteContentService.createItem(siteId, createDto);
     return { success: true, data: item };
   }
 
@@ -80,8 +93,8 @@ export class SiteContentController {
   @Post('seed')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin')
-  async seedDefaultContent() {
-    const result = await this.siteContentService.seedDefaultContent();
+  async seedDefaultContent(@Query('siteId') siteId: string = 'main_website') {
+    const result = await this.siteContentService.seedDefaultContent(siteId);
     return { success: true, data: result };
   }
 }

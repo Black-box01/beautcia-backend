@@ -419,6 +419,7 @@ model DeclinedAppointment {
 
 model BlogPost {
   id          String    @id @default(dbgenerated("('blog_'::text || uuid_generate_v4())"))
+  siteId      String    @default("main_website")
   slug        String    @unique
   title       String
   summary     String
@@ -429,20 +430,26 @@ model BlogPost {
   publishedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@index([siteId])
 }
 
 model FAQ {
   id        String   @id @default(dbgenerated("('faq_'::text || uuid_generate_v4())"))
+  siteId    String   @default("main_website")
   question  String
   answer    String
   order     Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([siteId])
 }
 
 model Testimonial {
   id        String   @id @default(dbgenerated("('test_'::text || uuid_generate_v4())"))
+  siteId    String   @default("main_website")
   name      String
   role      String
   avatar    String?
@@ -452,10 +459,13 @@ model Testimonial {
   order     Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([siteId])
 }
 
 model SiteSetting {
   id        String   @id @default(dbgenerated("('setting_'::text || uuid_generate_v4())"))
+  siteId    String   @default("main_website")
   group     String
   key       String
   value     String?
@@ -465,12 +475,13 @@ model SiteSetting {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([group, key])
-  @@index([group])
+  @@unique([siteId, group, key])
+  @@index([siteId])
 }
 
 model ContentItem {
   id        String   @id @default(dbgenerated("('content_'::text || uuid_generate_v4())"))
+  siteId    String   @default("main_website")
   section   String
   order     Int      @default(0)
   data      Json     @default("{}")
@@ -478,5 +489,5 @@ model ContentItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([section, order])
+  @@index([siteId, section, order])
 }

@@ -25,4 +25,8 @@ export class CreateTestimonialDto {
   @IsOptional()
   @IsNumber()
   order?: number;
+
+  @IsOptional()
+  @IsString()
+  siteId?: string;
 }

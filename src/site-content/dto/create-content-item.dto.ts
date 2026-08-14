@@ -1,6 +1,10 @@
 import { IsString, IsOptional, IsBoolean, IsNumber, IsObject } from 'class-validator';
 
 export class CreateContentItemDto {
+  @IsOptional()
+  @IsString()
+  siteId?: string;
+
   @IsString()
   section: string;
 

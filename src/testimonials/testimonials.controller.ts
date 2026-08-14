@@ -21,9 +21,12 @@ export class TestimonialsController {
   constructor(private readonly testimonialsService: TestimonialsService) {}
 
   @Get()
-  async findAll(@Query('active') active?: string) {
+  async findAll(
+    @Query('active') active?: string,
+    @Query('siteId') siteId: string = 'main_website',
+  ) {
     const activeOnly = active === 'true';
-    const testimonials = await this.testimonialsService.findAll(activeOnly);
+    const testimonials = await this.testimonialsService.findAll(siteId, activeOnly);
     return { success: true, data: testimonials };
   }
 

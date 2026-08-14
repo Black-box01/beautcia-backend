@@ -9,9 +9,10 @@ export class FaqService {
 
   constructor(private readonly databaseService: DatabaseService) {}
 
-  async findAll(): Promise<any[]> {
+  async findAll(siteId = 'main_website'): Promise<any[]> {
     return this.databaseService.query(
-      'SELECT * FROM "FAQ" ORDER BY "order" ASC, "createdAt" ASC',
+      'SELECT * FROM "FAQ" WHERE "siteId" = $1 ORDER BY "order" ASC, "createdAt" ASC',
+      [siteId],
     );
   }
 
@@ -28,10 +29,11 @@ export class FaqService {
 
   async create(createFaqDto: CreateFaqDto): Promise<any> {
     const result = await this.databaseService.query(
-      `INSERT INTO "FAQ" (question, answer, "order", "isActive")
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO "FAQ" ("siteId", question, answer, "order", "isActive")
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
       [
+        createFaqDto.siteId || 'main_website',
         createFaqDto.question,
         createFaqDto.answer,
         createFaqDto.order ?? 0,

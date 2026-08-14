@@ -14,4 +14,8 @@ export class CreateFaqDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsString()
+  siteId?: string;
 }

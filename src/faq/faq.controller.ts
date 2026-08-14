@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { FaqService } from './faq.service';
@@ -20,8 +21,8 @@ export class FaqController {
   constructor(private readonly faqService: FaqService) {}
 
   @Get()
-  async findAll() {
-    const faqs = await this.faqService.findAll();
+  async findAll(@Query('siteId') siteId: string = 'main_website') {
+    const faqs = await this.faqService.findAll(siteId);
     return { success: true, data: faqs };
   }
 

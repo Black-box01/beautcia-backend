@@ -18,12 +18,12 @@ export class BlogService {
       .substring(0, 100);
   }
 
-  async findAll(status?: string): Promise<any[]> {
-    let query = 'SELECT * FROM "BlogPost" ORDER BY "createdAt" DESC';
-    const params: any[] = [];
+  async findAll(siteId = 'main_website', status?: string): Promise<any[]> {
+    let query = 'SELECT * FROM "BlogPost" WHERE "siteId" = $1 ORDER BY "createdAt" DESC';
+    const params: any[] = [siteId];
 
     if (status) {
-      query = 'SELECT * FROM "BlogPost" WHERE status = $1 ORDER BY "createdAt" DESC';
+      query = 'SELECT * FROM "BlogPost" WHERE "siteId" = $1 AND status = $2 ORDER BY "createdAt" DESC';
       params.push(status);
     }
 
@@ -69,10 +69,11 @@ export class BlogService {
       : (createBlogDto.status === 'published' ? new Date() : null);
 
     const result = await this.databaseService.query(
-      `INSERT INTO "BlogPost" (slug, title, summary, content, image, author, status, "publishedAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO "BlogPost" ("siteId", slug, title, summary, content, image, author, status, "publishedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
       [
+        createBlogDto.siteId || 'main_website',
         slug,
         createBlogDto.title,
         createBlogDto.summary,

@@ -25,4 +25,8 @@ export class CreateBlogDto {
   @IsOptional()
   @IsString()
   publishedAt?: string;
+
+  @IsOptional()
+  @IsString()
+  siteId?: string;
 }

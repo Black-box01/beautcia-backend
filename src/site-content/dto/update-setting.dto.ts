@@ -1,6 +1,10 @@
 import { IsString, IsOptional } from 'class-validator';
 
 export class UpdateSettingDto {
+  @IsOptional()
+  @IsString()
+  siteId?: string;
+
   @IsString()
   group: string;
 
