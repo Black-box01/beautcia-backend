@@ -28,6 +28,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { BlogModule } from './blog/blog.module';
 import { FaqModule } from './faq/faq.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
+import { SiteContentModule } from './site-content/site-content.module';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { TestimonialsModule } from './testimonials/testimonials.module';
     BlogModule,
     FaqModule,
     TestimonialsModule,
+    SiteContentModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

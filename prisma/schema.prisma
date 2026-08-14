@@ -453,3 +453,30 @@ model Testimonial {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model SiteSetting {
+  id        String   @id @default(dbgenerated("('setting_'::text || uuid_generate_v4())"))
+  group     String
+  key       String
+  value     String?
+  label     String?
+  type      String   @default("text")
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([group, key])
+  @@index([group])
+}
+
+model ContentItem {
+  id        String   @id @default(dbgenerated("('content_'::text || uuid_generate_v4())"))
+  section   String
+  order     Int      @default(0)
+  data      Json     @default("{}")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([section, order])
+}

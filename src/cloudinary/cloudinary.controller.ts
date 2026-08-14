@@ -58,6 +58,8 @@ export class CloudinaryController {
         case 'blog':
         case 'testimonial':
         case 'faq':
+        case 'content':
+        case 'team':
           // Generic upload — no association needed, just return the URL
           break;
       }
