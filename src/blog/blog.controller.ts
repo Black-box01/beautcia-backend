@@ -43,7 +43,7 @@ export class BlogController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async create(@Body() createBlogDto: CreateBlogDto) {
     const post = await this.blogService.create(createBlogDto);
     return { success: true, data: post };
@@ -51,7 +51,7 @@ export class BlogController {
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async update(@Param('id') id: string, @Body() updateBlogDto: UpdateBlogDto) {
     const post = await this.blogService.update(id, updateBlogDto);
     return { success: true, data: post };
@@ -59,7 +59,7 @@ export class BlogController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async remove(@Param('id') id: string) {
     await this.blogService.remove(id);
     return { success: true, message: 'Blog post deleted successfully' };

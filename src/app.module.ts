@@ -24,6 +24,7 @@ import { TransactionModule } from './transactions/transaction.module';
 import { ReportsModule } from './reports/reports.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { CronModule } from './cron/cron.module';
+import { VisitorAnalyticsModule } from './visitor-analytics/visitor-analytics.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { BlogModule } from './blog/blog.module';
 import { FaqModule } from './faq/faq.module';
@@ -55,6 +56,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     ReportsModule,
     SchedulerModule,
     CronModule,
+    VisitorAnalyticsModule,
     AnalyticsModule,
     BlogModule,
     FaqModule,

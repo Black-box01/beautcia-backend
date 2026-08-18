@@ -34,7 +34,7 @@ export class FaqController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async create(@Body() createFaqDto: CreateFaqDto) {
     const faq = await this.faqService.create(createFaqDto);
     return { success: true, data: faq };
@@ -42,7 +42,7 @@ export class FaqController {
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async update(@Param('id') id: string, @Body() updateFaqDto: UpdateFaqDto) {
     const faq = await this.faqService.update(id, updateFaqDto);
     return { success: true, data: faq };
@@ -50,7 +50,7 @@ export class FaqController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async remove(@Param('id') id: string) {
     await this.faqService.remove(id);
     return { success: true, message: 'FAQ deleted successfully' };

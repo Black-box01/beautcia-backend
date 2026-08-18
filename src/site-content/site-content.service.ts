@@ -15,7 +15,7 @@ export class SiteContentService {
    */
   async findAllGrouped(siteId = 'main_website'): Promise<{
     settings: Record<string, any[]>;
-    items: Record<string, any[]>;
+    contentItems: Record<string, any[]>;
   }> {
     const settings = await this.databaseService.query(
       'SELECT * FROM "SiteSetting" WHERE "siteId" = $1 ORDER BY "group", "order"',
@@ -46,7 +46,7 @@ export class SiteContentService {
       itemsGrouped[section].push(item);
     }
 
-    return { settings: settingsGrouped, items: itemsGrouped };
+    return { settings: settingsGrouped, contentItems: itemsGrouped };
   }
 
   /**

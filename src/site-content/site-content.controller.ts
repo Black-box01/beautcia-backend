@@ -51,7 +51,7 @@ export class SiteContentController {
 
   @Put('settings')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async updateSettings(
     @Body() bulkDto: BulkUpdateSettingsDto,
     @Query('siteId') siteId: string = 'main_website',
@@ -62,7 +62,7 @@ export class SiteContentController {
 
   @Post('items')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async createItem(
     @Body() createDto: CreateContentItemDto,
     @Query('siteId') siteId: string = 'main_website',
@@ -73,7 +73,7 @@ export class SiteContentController {
 
   @Put('items/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async updateItem(
     @Param('id') id: string,
     @Body() updateDto: UpdateContentItemDto,
@@ -84,7 +84,7 @@ export class SiteContentController {
 
   @Delete('items/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async deleteItem(@Param('id') id: string) {
     await this.siteContentService.deleteItem(id);
     return { success: true, message: 'Content item deleted successfully' };
@@ -92,7 +92,7 @@ export class SiteContentController {
 
   @Post('seed')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async seedDefaultContent(@Query('siteId') siteId: string = 'main_website') {
     const result = await this.siteContentService.seedDefaultContent(siteId);
     return { success: true, data: result };

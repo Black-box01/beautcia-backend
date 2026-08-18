@@ -38,7 +38,7 @@ export class TestimonialsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async create(@Body() createTestimonialDto: CreateTestimonialDto) {
     const testimonial = await this.testimonialsService.create(createTestimonialDto);
     return { success: true, data: testimonial };
@@ -46,7 +46,7 @@ export class TestimonialsController {
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async update(
     @Param('id') id: string,
     @Body() updateTestimonialDto: UpdateTestimonialDto,
@@ -57,7 +57,7 @@ export class TestimonialsController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'super_admin')
+  @Roles('admin', 'super_admin', 'marketer')
   async remove(@Param('id') id: string) {
     await this.testimonialsService.remove(id);
     return { success: true, message: 'Testimonial deleted successfully' };
