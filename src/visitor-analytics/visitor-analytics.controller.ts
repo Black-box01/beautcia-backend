@@ -14,6 +14,7 @@ import { TrackEventDto } from './dto/track-event.dto';
 import { CaptureLeadDto } from './dto/capture-lead.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('visitor-analytics')
 export class VisitorAnalyticsController {
@@ -46,7 +47,7 @@ export class VisitorAnalyticsController {
   // ─── Admin Dashboard Endpoints (auth required) ───────────────────
 
   @Get('visitors')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
   async getVisitors(
     @Query('siteId') siteId: string = 'main_website',
@@ -70,7 +71,7 @@ export class VisitorAnalyticsController {
   }
 
   @Get('visitors/online')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
   async getOnlineVisitors(@Query('siteId') siteId: string = 'main_website') {
     const visitors = await this.service.getOnlineVisitors(siteId);
@@ -78,7 +79,7 @@ export class VisitorAnalyticsController {
   }
 
   @Get('visitors/:id')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
   async getVisitorDetail(@Param('id') id: string) {
     const result = await this.service.getVisitorDetail(id);
@@ -86,7 +87,7 @@ export class VisitorAnalyticsController {
   }
 
   @Get('stats')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
   async getStats(
     @Query('siteId') siteId: string = 'main_website',
@@ -97,17 +98,19 @@ export class VisitorAnalyticsController {
   }
 
   @Get('leads')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
   async getLeads(
     @Query('siteId') siteId: string = 'main_website',
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('dateFrom') dateFrom?: string,
   ) {
     const result = await this.service.getLeads(
       siteId,
       page ? parseInt(page) : 1,
       limit ? parseInt(limit) : 50,
+      dateFrom,
     );
     return { success: true, data: result };
   }

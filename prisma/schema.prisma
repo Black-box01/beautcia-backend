@@ -491,3 +491,57 @@ model ContentItem {
 
   @@index([siteId, section, order])
 }
+
+model WebsiteVisitor {
+  id            String    @id @default(dbgenerated("('visitor_'::text || uuid_generate_v4())"))
+  siteId        String    @default("main_website")
+  sessionId     String
+  fingerprint   String?
+  ipAddress     String?
+  userAgent     String?
+  referrer      String?
+  utmSource     String?
+  utmMedium     String?
+  utmCampaign   String?
+  landingPage   String?
+  deviceType    String?
+  browser       String?
+  os            String?
+  metadata      Json      @default("{}")
+  pageViews     Int       @default(1)
+  clicks        Int       @default(0)
+  duration      Int       @default(0)
+  email         String?
+  contact       String?
+  entryAt       DateTime  @default(now()) @db.Timestamptz(6)
+  lastActiveAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([siteId])
+  @@index([sessionId])
+  @@index([siteId, sessionId])
+  @@index([entryAt])
+  @@index([lastActiveAt])
+  @@index([email])
+}
+
+model VisitorEvent {
+  id              String    @id @default(dbgenerated("('event_'::text || uuid_generate_v4())"))
+  siteId          String    @default("main_website")
+  sessionId       String
+  visitorId       String?
+  eventType       String
+  pagePath        String?
+  pageTitle       String?
+  elementId       String?
+  elementText     String?
+  elementSelector String?
+  metadata        Json      @default("{}")
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([siteId])
+  @@index([sessionId])
+  @@index([visitorId])
+  @@index([eventType])
+  @@index([createdAt])
+  @@index([siteId, eventType, createdAt])
+}

@@ -28,13 +28,13 @@ export class VisitorAnalyticsService {
          SET "lastActiveAt" = NOW(),
              "pageViews" = "pageViews" + 1,
              "duration" = EXTRACT(EPOCH FROM (NOW() - "entryAt"))::INT,
-             "userAgent" = COALESCE($3, "userAgent"),
-             "deviceType" = COALESCE($4, "deviceType"),
-             "browser" = COALESCE($5, "browser"),
-             "os" = COALESCE($6, "os")
+             "userAgent" = COALESCE($2, "userAgent"),
+             "deviceType" = COALESCE($3, "deviceType"),
+             "browser" = COALESCE($4, "browser"),
+             "os" = COALESCE($5, "os")
          WHERE id = $1
          RETURNING id`,
-        [existing[0].id, siteId, dto.userAgent, dto.deviceType, dto.browser, dto.os],
+        [existing[0].id, dto.userAgent, dto.deviceType, dto.browser, dto.os],
       );
       return { visitorId: result[0]?.id || existing[0].id };
     }
@@ -113,6 +113,7 @@ export class VisitorAnalyticsService {
   async captureLead(dto: CaptureLeadDto): Promise<{ updated: boolean }> {
     const { siteId, sessionId, email, contact } = dto;
 
+    // Try to update existing visitor
     const result = await this.databaseService.query(
       `UPDATE "WebsiteVisitor"
        SET "email" = $1, "contact" = COALESCE($2, "contact")
@@ -121,7 +122,20 @@ export class VisitorAnalyticsService {
       [email, contact || null, sessionId, siteId],
     );
 
-    return { updated: result.length > 0 };
+    if (result.length > 0) {
+      return { updated: true };
+    }
+
+    // No existing visitor — create one with the lead info
+    const insertResult = await this.databaseService.query(
+      `INSERT INTO "WebsiteVisitor"
+       ("siteId", "sessionId", "email", "contact", "pageViews")
+       VALUES ($1, $2, $3, $4, 0)
+       RETURNING id`,
+      [siteId, sessionId, email, contact || null],
+    );
+
+    return { updated: insertResult.length > 0 };
   }
 
   // ─── Admin Dashboard Endpoints (auth required) ───────────────────
@@ -229,10 +243,11 @@ export class VisitorAnalyticsService {
       [siteId],
     );
 
-    // Avg session duration
+    // Avg session duration — calculate from lastActiveAt - entryAt for all visitors
     const avgDuration = await this.databaseService.query(
-      `SELECT COALESCE(AVG("duration"), 0) as avg_duration FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}' AND "duration" > 0`,
+      `SELECT COALESCE(AVG(EXTRACT(EPOCH FROM ("lastActiveAt" - "entryAt"))::INT), 0) as avg_duration FROM "WebsiteVisitor"
+       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'
+         AND "lastActiveAt" > "entryAt"`,
       [siteId],
     );
 
@@ -322,12 +337,22 @@ export class VisitorAnalyticsService {
     };
   }
 
-  async getLeads(siteId: string, page = 1, limit = 50): Promise<{ leads: any[]; total: number }> {
+  async getLeads(siteId: string, page = 1, limit = 50, dateFrom?: string): Promise<{ leads: any[]; total: number }> {
     const offset = (page - 1) * limit;
+    const conditions: string[] = ['"siteId" = $1', '"email" IS NOT NULL'];
+    const params: any[] = [siteId];
+    let paramIdx = 2;
+
+    if (dateFrom) {
+      conditions.push(`"entryAt" >= $${paramIdx++}`);
+      params.push(dateFrom);
+    }
+
+    const whereClause = conditions.join(' AND ');
 
     const countResult = await this.databaseService.query(
-      'SELECT COUNT(*) FROM "WebsiteVisitor" WHERE "siteId" = $1 AND "email" IS NOT NULL',
-      [siteId],
+      `SELECT COUNT(*) FROM "WebsiteVisitor" WHERE ${whereClause}`,
+      params,
     );
     const total = parseInt(countResult[0]?.count || '0', 10);
 
@@ -336,10 +361,10 @@ export class VisitorAnalyticsService {
               "deviceType", "browser", "os", "pageViews", "clicks", "duration",
               "entryAt", "lastActiveAt"
        FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "email" IS NOT NULL
+       WHERE ${whereClause}
        ORDER BY "entryAt" DESC
-       LIMIT $2 OFFSET $3`,
-      [siteId, limit, offset],
+       LIMIT $${paramIdx++} OFFSET $${paramIdx}`,
+      [...params, limit, offset],
     );
 
     return { leads, total };

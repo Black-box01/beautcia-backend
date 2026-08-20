@@ -22,6 +22,11 @@ export class RolesGuard implements CanActivate {
     console.log('[RolesGuard] Required roles:', requiredRoles);
     console.log('[RolesGuard] User from JWT:', user);
     console.log('[RolesGuard] User role:', user?.role);
+
+    if (!user) {
+      console.log('[RolesGuard] No user on request — denying access');
+      return false;
+    }
     
     // super_admin has access to everything
     if (user?.role?.toLowerCase() === 'super_admin') {
@@ -30,7 +35,7 @@ export class RolesGuard implements CanActivate {
     }
     
     const hasRole = requiredRoles.some(
-      (role) => user.role?.toLowerCase() === role.toLowerCase(),
+      (role) => user?.role?.toLowerCase() === role.toLowerCase(),
     );
     
     console.log('[RolesGuard] Has required role:', hasRole);

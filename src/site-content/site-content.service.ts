@@ -1,14 +1,315 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 import { CreateContentItemDto } from './dto/create-content-item.dto';
 import { UpdateContentItemDto } from './dto/update-content-item.dto';
 
 @Injectable()
-export class SiteContentService {
+export class SiteContentService implements OnModuleInit {
   private readonly logger = new Logger(SiteContentService.name);
 
   constructor(private readonly databaseService: DatabaseService) {}
+
+  async onModuleInit() {
+    const sites = ['main_website', 'vendor_landing', 'customer_landing'];
+    for (const siteId of sites) {
+      // Ensure features header settings exist
+      const featuresSettings = [
+        { group: 'features', key: 'title', value: 'Everything You Need in One App', label: 'Features Title', type: 'text', order: 0 },
+        { group: 'features', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Features Description', type: 'textarea', order: 1 },
+      ];
+      // Ensure why_beautcia header settings exist
+      const whySettings = [
+        { group: 'why_beautcia', key: 'title', value: 'Booking = Payment. No DMs Required.', label: 'Why Beautcia Title', type: 'text', order: 0 },
+        { group: 'why_beautcia', key: 'description', value: 'Get booked even while you\'re working or sleeping. Track all your appointments and payment history, and run your business better.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
+      ];
+      // Ensure showcase header settings exist
+      const showcaseSettings = [
+        { group: 'showcase', key: 'title', value: 'Beauty Professionals Who Trust Beautcia', label: 'Showcase Title', type: 'text', order: 0 },
+        { group: 'showcase', key: 'description', value: 'From content creators to independent artists, see how beauty professionals are growing their business and connecting with clients through Beautcia.', label: 'Showcase Description', type: 'textarea', order: 1 },
+      ];
+      // Ensure about header settings exist
+      const aboutSettings = [
+        { group: 'about', key: 'eyebrow', value: 'About Beautcia', label: 'About Eyebrow', type: 'text', order: 0 },
+        { group: 'about', key: 'title', value: 'About Beautcia', label: 'About Title', type: 'text', order: 1 },
+        { group: 'about', key: 'description', value: 'Nigeria\'s Booking & Payment App for Beauty Professionals and Wellness Experts', label: 'About Subtitle', type: 'textarea', order: 2 },
+        { group: 'about', key: 'intro_paragraph', value: 'Beautcia is a booking and payment app built for Nigerian beauty and wellness professionals (MUA, tattoo artist, henna artist, barbers, salon owners, nail techs and lash and brow specialists etc) to help them stop losing income to no-shows and WhatsApp chaos, by letting clients book appointments and pay deposits upfront, automatically.', label: 'Intro Paragraph', type: 'textarea', order: 3 },
+        { group: 'about', key: 'story_title', value: 'Our Story: Why We Built Beautcia', label: 'Story Title', type: 'text', order: 4 },
+        { group: 'about', key: 'story_intro', value: 'Beautcia didn\'t start as a business plan. It started with a phone.', label: 'Story Intro', type: 'textarea', order: 5 },
+        { group: 'about', key: 'story_paragraph1', value: 'Lucky\'s younger sibling is a makeup artist, one of thousands of talented beauty professionals across Nigeria running an entire business through WhatsApp. Watching her, he saw the same thing happen over and over: She will have a fully booked Saturday that fell apart because three clients didn\'t show up. Someone promised a deposit they never sent. Hours spent typing the same responses "Good afternoon, please what time are you free?" to five different chats, none of them reliable.', label: 'Story Paragraph 1', type: 'textarea', order: 6 },
+        { group: 'about', key: 'story_paragraph2', value: 'And not just the beauty professionals, he saw the stress of having to find professionals for family members who were visiting from outside the state, and even when they got there the price changed because it was just word of mouth promise and no real structure or evidence to secure the customer\'s deposit.', label: 'Story Paragraph 2', type: 'textarea', order: 7 },
+        { group: 'about', key: 'story_paragraph3', value: 'None of that is a personal failure. It\'s what happens when a market is forced to run a modern service business on a tool that was never built for booking, payments, or scheduling. WhatsApp, Tiktok and Instagram DM are brilliant for conversation. It was never designed to hold a business together.', label: 'Story Paragraph 3', type: 'textarea', order: 8 },
+        { group: 'about', key: 'story_paragraph4', value: 'That gap between the real talent of Nigerian beauty professionals and the informal tools they\'re stuck using is why Beautcia exists.', label: 'Story Paragraph 4', type: 'textarea', order: 9 },
+        { group: 'about', key: 'story_highlight', value: 'We\'re early. We\'re not the biggest platform in this space yet, and we won\'t pretend otherwise. What we are is close to the problem built by people with real relationships inside this industry, not outsiders guessing at what beauty professionals need.', label: 'Story Highlight', type: 'textarea', order: 10 },
+        { group: 'about', key: 'who_title', value: 'Who Beautcia Is For', label: 'Who Title', type: 'text', order: 11 },
+        { group: 'about', key: 'who_description', value: 'Beautcia serves two groups, beauty and wellness professionals who need reliable booking and payment tools, and their clients who want a simple, trustworthy way to book and pay for appointments.', label: 'Who Description', type: 'textarea', order: 12 },
+        { group: 'about', key: 'for_pro_title', value: 'For beauty professionals', label: 'For Professionals Title', type: 'text', order: 13 },
+        { group: 'about', key: 'for_pro_description', value: 'Whether you\'re a student-preneur doing makeup on the side, a freelance MUA building a name for yourself, or a salon owner managing a full team, Beautcia gives you a booking calendar, deposit collection, and automatic reminders, so your income doesn\'t depend on people keeping their word in a chat thread.', label: 'For Professionals Description', type: 'textarea', order: 14 },
+        { group: 'about', key: 'for_clients_title', value: 'For clients', label: 'For Clients Title', type: 'text', order: 15 },
+        { group: 'about', key: 'for_clients_description', value: 'Booking a beauty appointment shouldn\'t mean waiting hours for a WhatsApp reply, or wondering if you\'ve actually secured your slot. With Beautcia, you book, you pay your deposit, you get a reminder, Done. No back-and-forth required.', label: 'For Clients Description', type: 'textarea', order: 16 },
+        { group: 'about', key: 'different_title', value: 'What Makes Beautcia Different?', label: 'Different Title', type: 'text', order: 17 },
+        { group: 'about', key: 'different_paragraph1', value: 'Beautcia is built specifically for the realities of the Nigerian beauty and wellness market, not adapted from a foreign scheduling tool.', label: 'Different Paragraph 1', type: 'textarea', order: 18 },
+        { group: 'about', key: 'different_paragraph2', value: 'Most booking software is built for salons in markets where card payments, fixed addresses, and predictable client behavior are the norm. That\'s not the reality most Nigerian beauty professionals work in. Deposits are cultural, not optional. Trust is earned client by client. And the "system" most professionals currently use, memory, screenshots, and WhatsApp Business is held together by sheer discipline.', label: 'Different Paragraph 2', type: 'textarea', order: 19 },
+        { group: 'about', key: 'different_paragraph3', value: 'We built Beautcia around that reality instead of ignoring it.', label: 'Different Paragraph 3', type: 'textarea', order: 20 },
+        { group: 'about', key: 'based_title', value: 'Where Is Beautcia Based?', label: 'Based Title', type: 'text', order: 21 },
+        { group: 'about', key: 'based_description', value: 'Beautcia is a Nigerian company, built for the Nigerian beauty and wellness market. We are in Port Harcourt, Rivers State, Nigeria.', label: 'Based Description', type: 'textarea', order: 22 },
+        { group: 'about', key: 'mission_title', value: 'Our Mission', label: 'Mission Title', type: 'text', order: 23 },
+        { group: 'about', key: 'mission_description', value: 'To give every Nigerian beauty and wellness professional from the student doing makeup between classes to the salon owner managing a full team the tools to run their business on their own terms, without losing income to unreliable systems.', label: 'Mission Description', type: 'textarea', order: 24 },
+        { group: 'about', key: 'vision_title', value: 'Our Vision', label: 'Vision Title', type: 'text', order: 25 },
+        { group: 'about', key: 'vision_description', value: 'To become the leading booking and payment platform for beauty and wellness professionals across Africa, empowering them to build sustainable businesses.', label: 'Vision Description', type: 'textarea', order: 26 },
+        { group: 'about', key: 'closing_text', value: 'Beautcia, built by people who\'ve watched this industry up close, for the professionals who deserve better than a WhatsApp chat as their business system.', label: 'Closing Text', type: 'textarea', order: 27 },
+      ];
+      for (const s of [...featuresSettings, ...whySettings, ...showcaseSettings, ...aboutSettings]) {
+        await this.databaseService.query(
+          `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
+          [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+        );
+      }
+
+      // Ensure why_images content items exist
+      const whyImages = [
+        { section: 'why_images', order: 0, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246630/shared_mmxzey.jpg', alt: 'Beautcia', tag: 'Services I shared' } },
+        { section: 'why_images', order: 1, data: { imageUrl: 'https://images.unsplash.com/photo-1455849318743-b2233052fcff?auto=format&fit=crop&w=800&q=80', alt: 'Beauty professional using Beautcia', tag: '' } },
+        { section: 'why_images', order: 2, data: { imageUrl: 'https://images.unsplash.com/photo-1600948836101-f9ffda59d250?auto=format&fit=crop&w=800&q=80', alt: 'Stylist connecting with clients', tag: '' } },
+      ];
+      const existingWhyImages = await this.databaseService.query(
+        'SELECT COUNT(*) FROM "ContentItem" WHERE "siteId" = $1 AND section = $2',
+        [siteId, 'why_images'],
+      );
+      if (parseInt(existingWhyImages[0]?.count || '0', 10) === 0) {
+        for (const img of whyImages) {
+          await this.databaseService.query(
+            `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
+             VALUES ($1, $2, $3, $4, true)`,
+            [siteId, img.section, img.order, JSON.stringify(img.data)],
+          );
+        }
+      }
+
+      // Ensure features_banner content items exist
+      const existingBanner = await this.databaseService.query(
+        'SELECT COUNT(*) FROM "ContentItem" WHERE "siteId" = $1 AND section = $2',
+        [siteId, 'features_banner'],
+      );
+      if (parseInt(existingBanner[0]?.count || '0', 10) === 0) {
+        const bannerImages = [
+          { section: 'features_banner', order: 0, data: { imageUrl: 'https://images.unsplash.com/photo-1600948836101-f9ffda59d250?auto=format&fit=crop&w=800&q=80', alt: 'Beauty professional managing bookings' } },
+          { section: 'features_banner', order: 1, data: { imageUrl: '/beautcia2.jpeg', alt: 'Beautcia content creator' } },
+          { section: 'features_banner', order: 2, data: { imageUrl: 'https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?auto=format&fit=crop&w=800&q=80', alt: 'Salon interior with modern equipment' } },
+        ];
+        for (const img of bannerImages) {
+          await this.databaseService.query(
+            `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
+             VALUES ($1, $2, $3, $4, true)`,
+            [siteId, img.section, img.order, JSON.stringify(img.data)],
+          );
+        }
+      }
+
+      // Seed default blog posts if none exist
+      const existingBlogPosts = await this.databaseService.query(
+        'SELECT COUNT(*) FROM "BlogPost" WHERE "siteId" = $1',
+        [siteId],
+      );
+      if (parseInt(existingBlogPosts[0]?.count || '0', 10) === 0) {
+        const defaultBlogPosts = [
+          {
+            slug: 'how-online-booking-transforms-beauty-business',
+            title: 'How Online Booking Transforms Beauty Business',
+            summary: 'Discover how moving from WhatsApp to online booking can increase your revenue by 40% and reduce no-shows.',
+            content: 'The beauty industry in Nigeria has long relied on informal booking methods. WhatsApp messages, phone calls, and DMs have been the standard way clients book appointments. But this approach has serious limitations that cost professionals time and money.\n\nOnline booking changes everything. When clients can see your availability and book instantly, you eliminate hours of back-and-forth messaging. They can book at 2 AM while you sleep, ensuring you never miss a potential client.\n\nThe results speak for themselves. Professionals who switch to online booking typically see a 40% increase in bookings within the first three months. Why? Because you remove friction from the booking process.',
+            image: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80',
+            author: 'Beautcia Team',
+            status: 'published',
+            publishedAt: new Date('2025-01-15'),
+          },
+          {
+            slug: 'reducing-no-shows-with-deposit-system',
+            title: 'Reducing No-Shows with Deposit System',
+            summary: 'Learn how requiring deposits can cut no-shows by 80% and protect your income.',
+            content: `No-shows are the silent killer of beauty businesses. When a client doesn't show up, you lose not just the income from that appointment, but also the time you could have spent serving another paying client.
+
+The deposit system solves this problem elegantly. When clients pay a deposit upfront, they have skin in the game. They're financially committed to showing up. Research shows that requiring deposits can reduce no-shows by up to 80%.
+
+But how do you collect deposits without making the process awkward or complicated?`,
+            image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80',
+            author: 'Beautcia Team',
+            status: 'published',
+            publishedAt: new Date('2025-01-10'),
+          },
+          {
+            slug: 'building-personal-brand-beauty-professional',
+            title: 'Building Your Personal Brand as a Beauty Professional',
+            summary: 'Your personal brand is your most valuable asset. Here\'s how to build one that attracts high-paying clients.',
+            content: `In the beauty industry, your personal brand is everything. It's what separates you from the hundreds of other professionals offering similar services. A strong brand attracts clients who value your work and are willing to pay premium prices.
+
+But building a brand isn't just about having a nice logo or posting regularly on Instagram. It's about creating a consistent experience that reflects your values, style, and expertise.
+
+Start by defining what makes you unique. What's your specialty? What's your approach to client service? What do you want to be known for?`,
+            image: 'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=800&q=80',
+            author: 'Beautcia Team',
+            status: 'published',
+            publishedAt: new Date('2025-01-05'),
+          },
+        ];
+        for (const post of defaultBlogPosts) {
+          await this.databaseService.query(
+            `INSERT INTO "BlogPost" ("siteId", slug, title, summary, content, image, author, status, "publishedAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+             ON CONFLICT (slug) DO NOTHING`,
+            [siteId, post.slug, post.title, post.summary, post.content, post.image, post.author, post.status, post.publishedAt],
+          );
+        }
+      }
+
+      // Seed default FAQs if none exist
+      const existingFAQs = await this.databaseService.query(
+        'SELECT COUNT(*) FROM "FAQ" WHERE "siteId" = $1',
+        [siteId],
+      );
+      if (parseInt(existingFAQs[0]?.count || '0', 10) === 0) {
+        const defaultFAQs = [
+          { question: 'What is Beautcia?', answer: 'Beautcia is a booking and payment platform designed specifically for Nigerian beauty and wellness professionals. It helps you manage appointments, collect deposits, and grow your business without the chaos of WhatsApp booking.', order: 0 },
+          { question: 'How does Beautcia help reduce no-shows?', answer: 'Beautcia requires clients to pay a deposit when booking. This financial commitment significantly reduces no-shows because clients have skin in the game. You can also set your own deposit policies and cancellation rules.', order: 1 },
+          { question: 'Can I use Beautcia if I\'m a freelance MUA?', answer: 'Absolutely! Beautcia is perfect for freelance makeup artists, whether you\'re just starting out or have an established client base. You can manage your calendar, collect deposits, and build your brand all in one place.', order: 2 },
+          { question: 'How do I get paid through Beautcia?', answer: 'Clients pay their deposit through Beautcia when they book. The remaining balance can be collected in person on the day of service via cash or bank transfer. We\'re working on full payment integration for the future.', order: 3 },
+          { question: 'Is Beautcia free to use?', answer: 'Beautcia offers a free tier with essential features. Premium plans are available for professionals who need advanced features like team management, analytics, and priority support.', order: 4 },
+          { question: 'How is Beautcia different from other booking apps?', answer: 'Unlike generic booking apps, Beautcia is built specifically for the Nigerian beauty market. We understand the unique challenges you face: deposit collection, no-shows, WhatsApp chaos, and the need for mobile-first solutions.', order: 5 },
+          { question: 'Can my clients book appointments at any time?', answer: 'Yes! Your clients can book appointments 24/7 through Beautcia. They can see your real-time availability and book instantly without waiting for you to respond to messages.', order: 6 },
+          { question: 'What if I need help using Beautcia?', answer: 'Our support team is always ready to help. You can reach us through the app\'s help center, email, or our social media channels. We also provide tutorials and guides to help you get the most out of Beautcia.', order: 7 },
+        ];
+        for (const faq of defaultFAQs) {
+          await this.databaseService.query(
+            `INSERT INTO "FAQ" ("siteId", question, answer, "order", "isActive", "updatedAt")
+             VALUES ($1, $2, $3, $4, true, NOW())`,
+            [siteId, faq.question, faq.answer, faq.order],
+          );
+        }
+      }
+
+      // Seed default testimonials if none exist
+      const existingTestimonials = await this.databaseService.query(
+        'SELECT COUNT(*) FROM "Testimonial" WHERE "siteId" = $1',
+        [siteId],
+      );
+      if (parseInt(existingTestimonials[0]?.count || '0', 10) === 0) {
+        const defaultTestimonials = [
+          { name: 'Adaeze O.', role: 'Freelance MUA', avatar: 'A', rating: 5, quote: 'Beautcia changed my business completely. I used to spend hours replying to WhatsApp messages and dealing with no-shows. Now clients book and pay deposits automatically. My income increased by 50% in just two months!', order: 0 },
+          { name: 'Chioma N.', role: 'Nail Technician', avatar: 'C', rating: 5, quote: 'The deposit system is a game-changer. Clients who pay deposits actually show up. I\'ve reduced my no-show rate from 30% to almost zero. This app understands what Nigerian beauty professionals need.', order: 1 },
+          { name: 'Fatima B.', role: 'Salon Owner', avatar: 'F', rating: 5, quote: 'Managing my team\'s appointments was a nightmare before Beautcia. Now everything is in one place. Clients can book online, pay deposits, and get reminders. My salon runs so much smoother now.', order: 2 },
+          { name: 'Blessing E.', role: 'Lash Artist', avatar: 'B', rating: 5, quote: 'I love how professional Beautcia makes me look. Clients appreciate the easy booking process and the fact that they can secure their appointments with a deposit. It\'s built for us!', order: 3 },
+          { name: 'Tolu A.', role: 'Barber', avatar: 'T', rating: 5, quote: 'As a barber, I was skeptical about booking apps. But Beautcia proved me wrong. It\'s simple, fast, and my clients love it. No more double bookings or missed appointments.', order: 4 },
+          { name: 'Amara K.', role: 'Hair Stylist', avatar: 'A', rating: 5, quote: 'Beautcia helped me transition from a side hustle to a full-time business. The automated reminders and deposit system give me peace of mind. I can focus on my craft instead of chasing clients.', order: 5 },
+        ];
+        for (const testimonial of defaultTestimonials) {
+          await this.databaseService.query(
+            `INSERT INTO "Testimonial" ("siteId", name, role, avatar, rating, quote, "isActive", "order", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, true, $7, NOW())`,
+            [siteId, testimonial.name, testimonial.role, testimonial.avatar, testimonial.rating, testimonial.quote, testimonial.order],
+          );
+        }
+      }
+
+      // Seed section header settings for each site (so admin can edit them)
+      const sectionHeaderSettings: { group: string; key: string; value: string; label: string; type: string; order: number }[] = [];
+
+      // Social links settings (shared defaults)
+      const socialSettings = [
+        { group: 'social', key: 'facebookUrl', value: 'https://www.facebook.com/share/14Xa78npsGr/?mibextid=wwXIfr', label: 'Facebook URL', type: 'url', order: 0 },
+        { group: 'social', key: 'instagramUrl', value: 'https://www.instagram.com/beautcia?igsh=bmQwOXI3eTZneWQ3', label: 'Instagram URL', type: 'url', order: 1 },
+        { group: 'social', key: 'xUrl', value: 'https://x.com/Beautcia1315881', label: 'X (Twitter) URL', type: 'url', order: 2 },
+        { group: 'social', key: 'tiktokUrl', value: 'https://www.tiktok.com/@beautcia?_r=1&_t=ZS-95amweAsToG', label: 'TikTok URL', type: 'url', order: 3 },
+      ];
+
+      if (siteId === 'vendor_landing') {
+      sectionHeaderSettings.push(
+        { group: 'features', key: 'title', value: 'Everything You Need to Get Paid & Grow', label: 'Features Title', type: 'text', order: 0 },
+        { group: 'features', key: 'description', value: 'Powerful features designed specifically for beauty professionals and business owners', label: 'Features Description', type: 'textarea', order: 1 },
+        { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
+        { group: 'how_it_works', key: 'title', value: 'Here is How Beautcia Works', label: 'How It Works Title', type: 'text', order: 1 },
+        { group: 'how_it_works', key: 'subtitle', value: 'Get paid before your clients even show up in 3 simple steps', label: 'How It Works Subtitle', type: 'textarea', order: 2 },
+        { group: 'testimonials', key: 'kicker', value: 'Testimonials', label: 'Testimonials Kicker', type: 'text', order: 0 },
+        { group: 'testimonials', key: 'title', value: 'What Beauty Business Owners Are Saying', label: 'Testimonials Title', type: 'text', order: 1 },
+        { group: 'testimonials', key: 'subtitle', value: 'Real stories from real beauty professionals who get paid with Beautcia', label: 'Testimonials Subtitle', type: 'textarea', order: 2 },
+        { group: 'faq', key: 'kicker', value: 'FAQ', label: 'FAQ Kicker', type: 'text', order: 0 },
+        { group: 'faq', key: 'title', value: 'Common Questions from Beauty Professionals', label: 'FAQ Title', type: 'text', order: 1 },
+        { group: 'faq', key: 'subtitle', value: 'Everything you need to know about getting paid with Beautcia', label: 'FAQ Subtitle', type: 'textarea', order: 2 },
+        { group: 'cta', key: 'kicker', value: 'Start Getting Paid Today', label: 'CTA Kicker', type: 'text', order: 0 },
+        { group: 'cta', key: 'title', value: 'Whether you are a makeup artist, hair stylist, nail tech, lash tech, brow artist, esthetician, massage therapist, spa worker, wellness professional, mobile beautician, salon owner, student entrepreneur, or you do beauty on the side after your 9 to 5…', label: 'CTA Title', type: 'textarea', order: 1 },
+        { group: 'cta', key: 'subtitle', value: 'Beautcia holds payment before every appointment. No more losing money to no-shows. Get booked, get paid, and grow your business—all in ONE app. We only charge a 10% platform fee when you get paid. No monthly subscription. No hidden charges.', label: 'CTA Subtitle', type: 'textarea', order: 2 },
+        { group: 'footer', key: 'aboutText', value: 'Get paid before your clients even show up. Beautcia holds payment before every appointment so your money is always protected. The digital infrastructure for beauty professionals.', label: 'Footer About Text', type: 'textarea', order: 0 },
+        { group: 'footer', key: 'copyrightText', value: 'Beautcia', label: 'Copyright Text', type: 'text', order: 1 },
+      );
+    } else if (siteId === 'customer_landing') {
+      sectionHeaderSettings.push(
+        { group: 'features', key: 'title', value: 'Everything You Need For Your Beauty Appointments', label: 'Features Title', type: 'text', order: 0 },
+        { group: 'features', key: 'description', value: 'From discovery to booking to payment — we\'ve got you covered', label: 'Features Description', type: 'textarea', order: 1 },
+        { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
+        { group: 'how_it_works', key: 'title', value: 'Book Your Beauty Service In 3 Easy Steps', label: 'How It Works Title', type: 'text', order: 1 },
+        { group: 'how_it_works', key: 'subtitle', value: 'From download to appointment in minutes — it is that simple', label: 'How It Works Subtitle', type: 'textarea', order: 2 },
+        { group: 'testimonials', key: 'kicker', value: 'Testimonials', label: 'Testimonials Kicker', type: 'text', order: 0 },
+        { group: 'testimonials', key: 'title', value: 'Loved by happy customers', label: 'Testimonials Title', type: 'text', order: 1 },
+        { group: 'testimonials', key: 'subtitle', value: 'See what our customers are saying about their Beautcia experience', label: 'Testimonials Subtitle', type: 'textarea', order: 2 },
+        { group: 'faq', key: 'kicker', value: 'FAQ', label: 'FAQ Kicker', type: 'text', order: 0 },
+        { group: 'faq', key: 'title', value: 'Common Questions From Customers', label: 'FAQ Title', type: 'text', order: 1 },
+        { group: 'faq', key: 'subtitle', value: 'Everything you need to know about booking with Beautcia', label: 'FAQ Subtitle', type: 'textarea', order: 2 },
+        { group: 'cta', key: 'kicker', value: 'Ready To Look Your Best?', label: 'CTA Kicker', type: 'text', order: 0 },
+        { group: 'cta', key: 'title', value: 'Download Beautcia Today And Book Your Next Beauty Appointment', label: 'CTA Title', type: 'textarea', order: 1 },
+        { group: 'cta', key: 'subtitle', value: 'Join thousands of happy customers who trust Beautcia for their beauty needs. It is free, fast, and easy.', label: 'CTA Subtitle', type: 'textarea', order: 2 },
+        { group: 'footer', key: 'aboutText', value: 'Your trusted platform for booking beauty services. Connect with verified professionals, book instantly, and look your best.', label: 'Footer About Text', type: 'textarea', order: 0 },
+        { group: 'footer', key: 'copyrightText', value: 'Beautcia', label: 'Copyright Text', type: 'text', order: 1 },
+      );
+    } else {
+      // main_website
+      sectionHeaderSettings.push(
+        { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
+        { group: 'how_it_works', key: 'title', value: 'How Beautcia Works', label: 'How It Works Title', type: 'text', order: 1 },
+        { group: 'how_it_works', key: 'subtitle', value: 'From booking to payment — seamless experience', label: 'How It Works Subtitle', type: 'textarea', order: 2 },
+        { group: 'testimonials', key: 'kicker', value: 'Testimonials', label: 'Testimonials Kicker', type: 'text', order: 0 },
+        { group: 'testimonials', key: 'title', value: 'What Our Users Are Saying', label: 'Testimonials Title', type: 'text', order: 1 },
+        { group: 'testimonials', key: 'subtitle', value: 'Real stories from real beauty professionals and customers', label: 'Testimonials Subtitle', type: 'textarea', order: 2 },
+        { group: 'faq', key: 'kicker', value: 'FAQ', label: 'FAQ Kicker', type: 'text', order: 0 },
+        { group: 'faq', key: 'title', value: 'Frequently Asked Questions', label: 'FAQ Title', type: 'text', order: 1 },
+        { group: 'faq', key: 'subtitle', value: 'Everything you need to know about Beautcia', label: 'FAQ Subtitle', type: 'textarea', order: 2 },
+        { group: 'cta', key: 'kicker', value: 'Join Us', label: 'CTA Kicker', type: 'text', order: 0 },
+        { group: 'cta', key: 'title', value: 'Join the Beautcia Movement', label: 'CTA Title', type: 'text', order: 1 },
+        { group: 'cta', key: 'subtitle', value: 'Thousands of beauty professionals are growing their business with Beautcia. Are you ready to level up?', label: 'CTA Subtitle', type: 'textarea', order: 2 },
+        { group: 'footer', key: 'aboutText', value: 'Your beauty business, simplified. Connect with clients, manage appointments, and grow your business — all from the palm of your hand.', label: 'Footer About Text', type: 'textarea', order: 0 },
+        { group: 'footer', key: 'copyrightText', value: 'Beautcia', label: 'Copyright Text', type: 'text', order: 1 },
+      );
+    }
+
+      // Developer credit settings (shared across all sites)
+      const devCreditSettings = [
+        { group: 'footer', key: 'devCreditName', value: 'Black-Box Tech', label: 'Developer Credit Name', type: 'text', order: 10 },
+        { group: 'footer', key: 'devCreditUrl', value: 'https://blackboxtech.online', label: 'Developer Credit Website', type: 'url', order: 11 },
+        { group: 'footer', key: 'devCreditEmail', value: 'info@blackboxtech.online', label: 'Developer Credit Email', type: 'email', order: 12 },
+        { group: 'footer', key: 'devCreditPhone1', value: '+2348050205349', label: 'Developer Credit Phone 1', type: 'tel', order: 13 },
+        { group: 'footer', key: 'devCreditPhone2', value: '+2349024787192', label: 'Developer Credit Phone 2', type: 'tel', order: 14 },
+      ];
+      for (const s of devCreditSettings) {
+        await this.databaseService.query(
+          `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
+          [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+        );
+      }
+
+      for (const s of [...sectionHeaderSettings, ...socialSettings]) {
+        await this.databaseService.query(
+          `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
+          [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+        );
+      }
+    }
+
+    this.logger.log('Ensured features + why_beautcia settings, why_images, features_banner, blog posts, FAQs, testimonials, and section headers exist');
+  }
 
   /**
    * Returns all settings grouped by group + all content items grouped by section
@@ -196,11 +497,28 @@ export class SiteContentService {
     const settingsCount = parseInt(existingSettings[0]?.count || '0', 10);
 
     if (settingsCount > 0) {
+      // Ensure features header settings exist even for existing databases
+      const featuresSettings = [
+        { group: 'features', key: 'title', value: 'Everything You Need in One App', label: 'Features Title', type: 'text', order: 0 },
+        { group: 'features', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Features Description', type: 'textarea', order: 1 },
+      ];
+      const whySettings = [
+        { group: 'why_beautcia', key: 'title', value: 'Booking = Payment. No DMs Required.', label: 'Why Beautcia Title', type: 'text', order: 0 },
+        { group: 'why_beautcia', key: 'description', value: 'Get booked even while you\'re working or sleeping. Track all your appointments and payment history, and run your business better.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
+      ];
+      for (const s of [...featuresSettings, ...whySettings]) {
+        await this.databaseService.query(
+          `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
+          [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+        );
+      }
       return { seeded: false, message: 'Settings already exist. Skipping seed.' };
     }
 
-    // Seed default site settings
-    const defaultSettings = [
+    // Seed default site settings (shared across all sites)
+    const sharedSettings = [
       // General
       { group: 'general', key: 'siteName', value: 'Beautcia', label: 'Site Name', type: 'text', order: 0 },
       { group: 'general', key: 'siteTagline', value: 'Easy way for quality beauty service', label: 'Site Tagline', type: 'text', order: 1 },
@@ -209,12 +527,6 @@ export class SiteContentService {
       { group: 'general', key: 'supportPhone', value: '+2348055199229', label: 'Support Phone', type: 'text', order: 4 },
       { group: 'general', key: 'supportWhatsApp', value: '+2348055199229', label: 'Support WhatsApp', type: 'text', order: 5 },
       { group: 'general', key: 'businessHours', value: 'Mon-Fri: 9AM-5PM, Sat: 10AM-2PM', label: 'Business Hours', type: 'text', order: 6 },
-
-      // Hero
-      { group: 'hero', key: 'headline', value: 'Welcome to Beautcia', label: 'Hero Headline', type: 'text', order: 0 },
-      { group: 'hero', key: 'subheadline', value: 'Find, Book, and Enjoy Premium Services', label: 'Hero Subheadline', type: 'text', order: 1 },
-      { group: 'hero', key: 'ctaText', value: 'Get Started', label: 'CTA Button Text', type: 'text', order: 2 },
-      { group: 'hero', key: 'ctaSubtext', value: 'Join thousands of satisfied customers', label: 'CTA Subtext', type: 'text', order: 3 },
 
       // Social
       { group: 'social', key: 'facebookUrl', value: 'https://www.facebook.com/share/1QLqVDix66/', label: 'Facebook URL', type: 'url', order: 0 },
@@ -229,12 +541,79 @@ export class SiteContentService {
       // CTA
       { group: 'cta', key: 'headline', value: 'Ready to Look and Feel Your Best?', label: 'CTA Headline', type: 'text', order: 0 },
       { group: 'cta', key: 'description', value: 'Download the Beautcia app today and discover a world of beauty at your fingertips.', label: 'CTA Description', type: 'textarea', order: 1 },
+
+      // Features header
+      { group: 'features', key: 'title', value: 'Everything You Need in One App', label: 'Features Title', type: 'text', order: 0 },
+      { group: 'features', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Features Description', type: 'textarea', order: 1 },
+
+      // Why Beautcia header
+      { group: 'why_beautcia', key: 'title', value: 'Booking = Payment. No DMs Required.', label: 'Why Beautcia Title', type: 'text', order: 0 },
+      { group: 'why_beautcia', key: 'description', value: 'Get booked even while you\'re working or sleeping. Track all your appointments and payment history, and run your business better.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
+
+      // Showcase header
+      { group: 'showcase', key: 'title', value: 'Beauty Professionals Who Trust Beautcia', label: 'Showcase Title', type: 'text', order: 0 },
+      { group: 'showcase', key: 'description', value: 'From content creators to independent artists, see how beauty professionals are growing their business and connecting with clients through Beautcia.', label: 'Showcase Description', type: 'textarea', order: 1 },
+
+      // About header
+      { group: 'about', key: 'eyebrow', value: 'About Beautcia', label: 'About Eyebrow', type: 'text', order: 0 },
+      { group: 'about', key: 'title', value: 'About Beautcia', label: 'About Title', type: 'text', order: 1 },
+      { group: 'about', key: 'description', value: 'Nigeria\'s Booking & Payment App for Beauty Professionals and Wellness Experts', label: 'About Subtitle', type: 'textarea', order: 2 },
+      { group: 'about', key: 'intro_paragraph', value: 'Beautcia is a booking and payment app built for Nigerian beauty and wellness professionals (MUA, tattoo artist, henna artist, barbers, salon owners, nail techs and lash and brow specialists etc) to help them stop losing income to no-shows and WhatsApp chaos, by letting clients book appointments and pay deposits upfront, automatically.', label: 'Intro Paragraph', type: 'textarea', order: 3 },
+      { group: 'about', key: 'story_title', value: 'Our Story: Why We Built Beautcia', label: 'Story Title', type: 'text', order: 4 },
+      { group: 'about', key: 'story_intro', value: 'Beautcia didn\'t start as a business plan. It started with a phone.', label: 'Story Intro', type: 'textarea', order: 5 },
+      { group: 'about', key: 'story_paragraph1', value: 'Lucky\'s younger sibling is a makeup artist, one of thousands of talented beauty professionals across Nigeria running an entire business through WhatsApp. Watching her, he saw the same thing happen over and over: She will have a fully booked Saturday that fell apart because three clients didn\'t show up. Someone promised a deposit they never sent. Hours spent typing the same responses "Good afternoon, please what time are you free?" to five different chats, none of them reliable.', label: 'Story Paragraph 1', type: 'textarea', order: 6 },
+      { group: 'about', key: 'story_paragraph2', value: 'And not just the beauty professionals, he saw the stress of having to find professionals for family members who were visiting from outside the state, and even when they got there the price changed because it was just word of mouth promise and no real structure or evidence to secure the customer\'s deposit.', label: 'Story Paragraph 2', type: 'textarea', order: 7 },
+      { group: 'about', key: 'story_paragraph3', value: 'None of that is a personal failure. It\'s what happens when a market is forced to run a modern service business on a tool that was never built for booking, payments, or scheduling. WhatsApp, Tiktok and Instagram DM are brilliant for conversation. It was never designed to hold a business together.', label: 'Story Paragraph 3', type: 'textarea', order: 8 },
+      { group: 'about', key: 'story_paragraph4', value: 'That gap between the real talent of Nigerian beauty professionals and the informal tools they\'re stuck using is why Beautcia exists.', label: 'Story Paragraph 4', type: 'textarea', order: 9 },
+      { group: 'about', key: 'story_highlight', value: 'We\'re early. We\'re not the biggest platform in this space yet, and we won\'t pretend otherwise. What we are is close to the problem built by people with real relationships inside this industry, not outsiders guessing at what beauty professionals need.', label: 'Story Highlight', type: 'textarea', order: 10 },
+      { group: 'about', key: 'who_title', value: 'Who Beautcia Is For', label: 'Who Title', type: 'text', order: 11 },
+      { group: 'about', key: 'who_description', value: 'Beautcia serves two groups, beauty and wellness professionals who need reliable booking and payment tools, and their clients who want a simple, trustworthy way to book and pay for appointments.', label: 'Who Description', type: 'textarea', order: 12 },
+      { group: 'about', key: 'for_pro_title', value: 'For beauty professionals', label: 'For Professionals Title', type: 'text', order: 13 },
+      { group: 'about', key: 'for_pro_description', value: 'Whether you\'re a student-preneur doing makeup on the side, a freelance MUA building a name for yourself, or a salon owner managing a full team, Beautcia gives you a booking calendar, deposit collection, and automatic reminders, so your income doesn\'t depend on people keeping their word in a chat thread.', label: 'For Professionals Description', type: 'textarea', order: 14 },
+      { group: 'about', key: 'for_clients_title', value: 'For clients', label: 'For Clients Title', type: 'text', order: 15 },
+      { group: 'about', key: 'for_clients_description', value: 'Booking a beauty appointment shouldn\'t mean waiting hours for a WhatsApp reply, or wondering if you\'ve actually secured your slot. With Beautcia, you book, you pay your deposit, you get a reminder, Done. No back-and-forth required.', label: 'For Clients Description', type: 'textarea', order: 16 },
+      { group: 'about', key: 'different_title', value: 'What Makes Beautcia Different?', label: 'Different Title', type: 'text', order: 17 },
+      { group: 'about', key: 'different_paragraph1', value: 'Beautcia is built specifically for the realities of the Nigerian beauty and wellness market, not adapted from a foreign scheduling tool.', label: 'Different Paragraph 1', type: 'textarea', order: 18 },
+      { group: 'about', key: 'different_paragraph2', value: 'Most booking software is built for salons in markets where card payments, fixed addresses, and predictable client behavior are the norm. That\'s not the reality most Nigerian beauty professionals work in. Deposits are cultural, not optional. Trust is earned client by client. And the "system" most professionals currently use, memory, screenshots, and WhatsApp Business is held together by sheer discipline.', label: 'Different Paragraph 2', type: 'textarea', order: 19 },
+      { group: 'about', key: 'different_paragraph3', value: 'We built Beautcia around that reality instead of ignoring it.', label: 'Different Paragraph 3', type: 'textarea', order: 20 },
+      { group: 'about', key: 'based_title', value: 'Where Is Beautcia Based?', label: 'Based Title', type: 'text', order: 21 },
+      { group: 'about', key: 'based_description', value: 'Beautcia is a Nigerian company, built for the Nigerian beauty and wellness market. We are in Port Harcourt, Rivers State, Nigeria.', label: 'Based Description', type: 'textarea', order: 22 },
+      { group: 'about', key: 'mission_title', value: 'Our Mission', label: 'Mission Title', type: 'text', order: 23 },
+      { group: 'about', key: 'mission_description', value: 'To give every Nigerian beauty and wellness professional from the student doing makeup between classes to the salon owner managing a full team the tools to run their business on their own terms, without losing income to unreliable systems.', label: 'Mission Description', type: 'textarea', order: 24 },
+      { group: 'about', key: 'vision_title', value: 'Our Vision', label: 'Vision Title', type: 'text', order: 25 },
+      { group: 'about', key: 'vision_description', value: 'To become the leading booking and payment platform for beauty and wellness professionals across Africa, empowering them to build sustainable businesses.', label: 'Vision Description', type: 'textarea', order: 26 },
+      { group: 'about', key: 'closing_text', value: 'Beautcia, built by people who\'ve watched this industry up close, for the professionals who deserve better than a WhatsApp chat as their business system.', label: 'Closing Text', type: 'textarea', order: 27 },
     ];
+
+    // Site-specific hero settings
+    const heroSettingsBySite: Record<string, typeof sharedSettings> = {
+      main_website: [
+        { group: 'hero', key: 'eyebrow', value: 'Your Beauty Business, Simplified', label: 'Eyebrow Text', type: 'text', order: 0 },
+        { group: 'hero', key: 'headline', value: 'Get Paid Before the Customer Even Sits in Your Chair', label: 'Hero Headline', type: 'text', order: 1 },
+        { group: 'hero', key: 'lead', value: 'Your clients aren\'t booking because they can still cancel without consequence. Let\'s make sure every appointment is secure. Bookings are only confirmed after payment — no DMs required.', label: 'Lead Paragraph', type: 'textarea', order: 2 },
+        { group: 'hero', key: 'subtitle', value: 'For MUAs, Nail Techs, Hairstylists, Barbers, Tattoo Artists, Henna Artists, Estheticians, Aestheticians & Wellness Professionals', label: 'Subtitle / Audience', type: 'textarea', order: 3 },
+      ],
+      vendor_landing: [
+        { group: 'hero', key: 'eyebrow', value: 'Get Paid Before Your Clients Even Show Up', label: 'Eyebrow Text', type: 'text', order: 0 },
+        { group: 'hero', key: 'headline', value: 'Stop Losing Money to No-Shows & Cancellations', label: 'Hero Headline', type: 'text', order: 1 },
+        { group: 'hero', key: 'lead', value: 'Beautcia holds payment before every appointment so your money is always protected. Get booked, get paid, and let new customers find you— all in ONE app.', label: 'Lead Paragraph', type: 'textarea', order: 2 },
+        { group: 'hero', key: 'subtitle', value: '', label: 'Subtitle / Audience', type: 'textarea', order: 3 },
+      ],
+      customer_landing: [
+        { group: 'hero', key: 'eyebrow', value: 'Your Beauty, Simplified', label: 'Eyebrow Text', type: 'text', order: 0 },
+        { group: 'hero', key: 'headline', value: 'Book Beauty Professionals In Seconds', label: 'Hero Headline', type: 'text', order: 1 },
+        { group: 'hero', key: 'lead', value: 'You don\'t have to guess if your stylist will be free, book them and show up confidently', label: 'Lead Paragraph', type: 'textarea', order: 2 },
+        { group: 'hero', key: 'subtitle', value: '', label: 'Subtitle / Audience', type: 'textarea', order: 3 },
+      ],
+    };
+
+    const heroSettings = heroSettingsBySite[siteId] || heroSettingsBySite['main_website'];
+    const defaultSettings = [...sharedSettings, ...heroSettings];
 
     for (const s of defaultSettings) {
       await this.databaseService.query(
-        `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order")
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
          ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
         [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
       );
@@ -253,33 +632,47 @@ export class SiteContentService {
 
     // Seed default content items
     const defaultItems = [
-      // Features
-      { section: 'features', order: 0, data: { title: 'Easy Booking', description: 'Book appointments with your favorite beauty professionals in just a few taps.', icon: 'calendar' } },
-      { section: 'features', order: 1, data: { title: 'Top Professionals', description: 'Connect with certified and reviewed beauty experts near you.', icon: 'star' } },
-      { section: 'features', order: 2, data: { title: 'Secure Payments', description: 'Pay safely through the app with multiple payment options.', icon: 'shield' } },
-      { section: 'features', order: 3, data: { title: 'Real Reviews', description: 'Read honest reviews from real customers to make informed choices.', icon: 'message' } },
-      { section: 'features', order: 4, data: { title: 'Location Based', description: 'Find beauty services near you with location-aware search.', icon: 'map' } },
-      { section: 'features', order: 5, data: { title: 'Instant Confirmation', description: 'Get instant booking confirmation and reminders so you never miss an appointment.', icon: 'bell' } },
+      // Hero Features (feature strip at bottom of hero section)
+      { section: 'hero_features', order: 0, data: { title: 'Easy & Simple', description: 'Easy to use, intuitive interface', icon: 'easy' } },
+      { section: 'hero_features', order: 1, data: { title: 'All App Platform', description: 'Available on iOS and Android', icon: 'platform' } },
+      { section: 'hero_features', order: 2, data: { title: 'Secure payment', description: 'Secure data and encrypted payment system', icon: 'secure' } },
+      { section: 'hero_features', order: 3, data: { title: 'Responsive Design', description: 'Designed by beauty pros, for beauty pros.', icon: 'responsive' } },
 
-      // How It Works
-      { section: 'how_it_works', order: 0, data: { title: 'Search & Discover', description: 'Browse beauty services and professionals in your area.', stepNumber: 1 } },
-      { section: 'how_it_works', order: 1, data: { title: 'Book Appointment', description: 'Choose your service, pick a time, and book instantly.', stepNumber: 2 } },
-      { section: 'how_it_works', order: 2, data: { title: 'Enjoy & Review', description: 'Get your treatment, enjoy the experience, and leave a review.', stepNumber: 3 } },
+      // Features (Why Beautcia section cards)
+      { section: 'features', order: 0, data: { title: 'Find Trusted Professionals', description: 'Browse through verified beauty professionals near you by specialty, reviews, or availability.', icon: 'search' } },
+      { section: 'features', order: 1, data: { title: 'Seamless Booking Experience', description: 'Check real-time availability, book instantly, and get automatic reminders – no phone calls needed.', icon: 'calendar' } },
+      { section: 'features', order: 2, data: { title: 'Track Appointments & History', description: 'Keep tabs on all your past and future appointments, preferred services, and notes for a consistent experience.', icon: 'history' } },
+
+      // How It Works (matches actual website flow)
+      { section: 'how_it_works', order: 0, data: { title: 'Client Books', description: 'Your client finds you on the app and books your service.', step: 1 } },
+      { section: 'how_it_works', order: 1, data: { title: 'Pays Deposit', description: 'Appointment is only confirmed once payment is made.', step: 2 } },
+      { section: 'how_it_works', order: 2, data: { title: 'Auto-Reminder', description: 'Automatic reminders are sent to reduce no-shows.', step: 3 } },
+      { section: 'how_it_works', order: 3, data: { title: 'You Render Service', description: 'Show up, do your thing, and deliver excellence.', step: 4 } },
+      { section: 'how_it_works', order: 4, data: { title: 'You Get Paid', description: 'Your payment reflects on your dashboard after completion.', step: 5 } },
 
       // Stats
-      { section: 'stats', order: 0, data: { value: '3253+', label: 'Downloads', suffix: '+' } },
-      { section: 'stats', order: 1, data: { value: '2534', label: 'Active Users', suffix: '+' } },
-      { section: 'stats', order: 2, data: { value: '4.8', label: 'App Rating', suffix: '' } },
+      { section: 'stats', order: 0, data: { value: '2000', label: 'Users', suffix: '+' } },
+      { section: 'stats', order: 1, data: { value: '300', label: 'Downloads', suffix: '+' } },
+      { section: 'stats', order: 2, data: { value: '809', label: '5-Star Rating', suffix: '' } },
 
       // Showcase
-      { section: 'showcase', order: 0, data: { imageUrl: '', label: 'Hair Styling' } },
-      { section: 'showcase', order: 1, data: { imageUrl: '', label: 'Makeup Artistry' } },
-      { section: 'showcase', order: 2, data: { imageUrl: '', label: 'Nail Design' } },
-      { section: 'showcase', order: 3, data: { imageUrl: '', label: 'Skincare' } },
-      { section: 'showcase', order: 4, data: { imageUrl: '', label: 'Massage Therapy' } },
+      { section: 'showcase', order: 0, data: { imageUrl: '/beautcia1.jpeg', label: 'Artists' } },
+      { section: 'showcase', order: 1, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246629/henna_q6vowg.jpg', label: 'Henna Artistry' } },
+      { section: 'showcase', order: 2, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246630/massage_ijtgea.jpg', label: 'Massage Therapy' } },
+      { section: 'showcase', order: 3, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246630/tattoo_s5fnaw.jpg', label: 'Tattoo Art' } },
+      { section: 'showcase', order: 4, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246631/facial_zelh1w.jpg', label: 'Facial Treatment' } },
+      { section: 'showcase', order: 5, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246631/waxing_fatm7a.jpg', label: 'Waxing' } },
+      { section: 'showcase', order: 6, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246631/tinting_dybidh.jpg', label: 'Tinting' } },
 
-      // Team
-      { section: 'team', order: 0, data: { name: 'Beauty Team', role: 'Founder & CEO', bio: 'Passionate about connecting people with the best beauty professionals.', imageUrl: '' } },
+      // Why Beautcia images
+      { section: 'why_images', order: 0, data: { imageUrl: 'https://res.cloudinary.com/dawrwdnvn/image/upload/v1785246630/shared_mmxzey.jpg', alt: 'Beautcia', tag: 'Services I shared' } },
+      { section: 'why_images', order: 1, data: { imageUrl: 'https://images.unsplash.com/photo-1455849318743-b2233052fcff?auto=format&fit=crop&w=800&q=80', alt: 'Beauty professional using Beautcia', tag: '' } },
+      { section: 'why_images', order: 2, data: { imageUrl: 'https://images.unsplash.com/photo-1600948836101-f9ffda59d250?auto=format&fit=crop&w=800&q=80', alt: 'Stylist connecting with clients', tag: '' } },
+
+      // Features banner images
+      { section: 'features_banner', order: 0, data: { imageUrl: 'https://images.unsplash.com/photo-1600948836101-f9ffda59d250?auto=format&fit=crop&w=800&q=80', alt: 'Beauty professional managing bookings' } },
+      { section: 'features_banner', order: 1, data: { imageUrl: '/beautcia2.jpeg', alt: 'Beautcia content creator' } },
+      { section: 'features_banner', order: 2, data: { imageUrl: 'https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?auto=format&fit=crop&w=800&q=80', alt: 'Salon interior with modern equipment' } },
     ];
 
     // Seed site-specific content items
@@ -372,6 +765,17 @@ export class SiteContentService {
   private async seedCustomerLanding(siteId: string) {
     // Customer-focused content items
     const customerItems = [
+      // Features — customer perspective
+      { section: 'features', order: 0, data: { title: 'Verified Reviews', description: 'Read real reviews from real customers. Make informed decisions based on verified experiences. Rate your own bookings to help others.' } },
+      { section: 'features', order: 1, data: { title: 'Book Confidently', description: "Even if it's your first appointment, your money is safe and your booking slot is secured!" } },
+      { section: 'features', order: 2, data: { title: 'Smart Reminders', description: 'Never miss an appointment again. Get timely reminders before your booking. Reschedule or cancel with ease if plans change.' } },
+      { section: 'features', order: 3, data: { title: 'Transparent Pricing', description: 'See all prices upfront. No hidden fees, no surprises. Compare prices across professionals and choose what fits your budget.' } },
+      { section: 'features', order: 4, data: { title: '24/7 Availability', description: 'Book anytime, anywhere. The app is always available so you can schedule your beauty services whenever inspiration strikes.' } },
+      { section: 'features', order: 5, data: { title: 'Save Favorites', description: 'Found a professional you love? Save them to your favorites for quick rebooking. Build your personal beauty team.' } },
+      { section: 'features', order: 6, data: { title: 'Discover Top Professionals', description: 'Browse verified beauty professionals in your area. Filter by service, location, rating, and availability to find your perfect match.' } },
+      { section: 'features', order: 7, data: { title: 'Book In Seconds', description: 'No more calling around or waiting for callbacks. Book your appointment instantly with just a few taps. Choose your date, time, and service.' } },
+      { section: 'features', order: 8, data: { title: 'Secure Payments', description: 'Pay safely through the app. Your money is protected until your service is complete. No cash needed, no awkward transactions.' } },
+
       // How It Works — customer perspective
       { section: 'how_it_works', order: 0, data: { step: 1, title: 'Download and Sign Up', description: 'Get the Beautcia app from Google Play or App Store. Create your account in seconds with your email or social login. It is free and takes less than a minute.' } },
       { section: 'how_it_works', order: 1, data: { step: 2, title: 'Discover and Book', description: 'Browse beauty professionals near you. Filter by service, rating, price, and availability. See real reviews and photos. Pick your perfect match and book instantly.' } },
