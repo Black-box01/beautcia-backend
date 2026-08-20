@@ -369,4 +369,27 @@ export class VisitorAnalyticsService {
 
     return { leads, total };
   }
+
+  async getAllLeadsForExport(siteId: string, dateFrom?: string): Promise<any[]> {
+    const conditions: string[] = ['"siteId" = $1', '"email" IS NOT NULL'];
+    const params: any[] = [siteId];
+    let paramIdx = 2;
+
+    if (dateFrom) {
+      conditions.push(`"entryAt" >= $${paramIdx++}`);
+      params.push(dateFrom);
+    }
+
+    const whereClause = conditions.join(' AND ');
+
+    return this.databaseService.query(
+      `SELECT id, "email", "contact", "landingPage", "referrer",
+              "deviceType", "browser", "os", "pageViews", "clicks", "duration",
+              "entryAt", "lastActiveAt"
+       FROM "WebsiteVisitor"
+       WHERE ${whereClause}
+       ORDER BY "entryAt" DESC`,
+      params,
+    );
+  }
 }

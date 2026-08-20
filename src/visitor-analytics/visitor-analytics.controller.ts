@@ -114,4 +114,15 @@ export class VisitorAnalyticsController {
     );
     return { success: true, data: result };
   }
+
+  @Get('leads/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin', 'marketer')
+  async exportLeads(
+    @Query('siteId') siteId: string = 'main_website',
+    @Query('dateFrom') dateFrom?: string,
+  ) {
+    const leads = await this.service.getAllLeadsForExport(siteId, dateFrom);
+    return { success: true, data: leads };
+  }
 }
