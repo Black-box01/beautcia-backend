@@ -59,7 +59,36 @@ export class SiteContentService implements OnModuleInit {
         { group: 'about', key: 'vision_description', value: 'To become the leading booking and payment platform for beauty and wellness professionals across Africa, empowering them to build sustainable businesses.', label: 'Vision Description', type: 'textarea', order: 26 },
         { group: 'about', key: 'closing_text', value: 'Beautcia, built by people who\'ve watched this industry up close, for the professionals who deserve better than a WhatsApp chat as their business system.', label: 'Closing Text', type: 'textarea', order: 27 },
       ];
-      for (const s of [...featuresSettings, ...whySettings, ...showcaseSettings, ...aboutSettings]) {
+
+      // Customer landing specific settings
+      const customerFeaturesSettings = [
+        { group: 'features', key: 'title', value: 'Everything You Need For Your Beauty Appointments', label: 'Features Title', type: 'text', order: 0 },
+        { group: 'features', key: 'description', value: 'From discovery to booking to payment — we\'ve got you covered', label: 'Features Description', type: 'textarea', order: 1 },
+      ];
+      const customerHowItWorksSettings = [
+        { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
+        { group: 'how_it_works', key: 'title', value: 'Book Your Beauty Service In 3 Easy Steps', label: 'How It Works Title', type: 'text', order: 1 },
+        { group: 'how_it_works', key: 'subtitle', value: 'From download to appointment in minutes — it is that simple', label: 'How It Works Subtitle', type: 'textarea', order: 2 },
+      ];
+      const customerCtaSettings = [
+        { group: 'cta', key: 'kicker', value: 'Ready To Look Your Best?', label: 'CTA Kicker', type: 'text', order: 0 },
+        { group: 'cta', key: 'title', value: 'Download Beautcia Today And Book Your Next Beauty Appointment', label: 'CTA Title', type: 'textarea', order: 1 },
+        { group: 'cta', key: 'subtitle', value: 'Join thousands of happy customers who trust Beautcia for their beauty needs. It is free, fast, and easy.', label: 'CTA Subtitle', type: 'textarea', order: 2 },
+      ];
+      const customerHeroSettings = [
+        { group: 'hero', key: 'trust_text', value: 'Our customers are happy and stressfree!', label: 'Hero Trust Text', type: 'text', order: 3 },
+      ];
+
+      // Use customer-specific settings for customer_landing, otherwise use default
+      const finalFeaturesSettings = siteId === 'customer_landing' ? customerFeaturesSettings : featuresSettings;
+      const finalWhySettings = siteId === 'customer_landing' ? [] : whySettings; // Customer doesn't use why_beautcia from main website
+      const finalShowcaseSettings = siteId === 'customer_landing' ? [] : showcaseSettings; // Customer doesn't use showcase
+      const finalAboutSettings = siteId === 'customer_landing' ? [] : aboutSettings; // Customer doesn't use about
+      const finalHowItWorksSettings = siteId === 'customer_landing' ? customerHowItWorksSettings : [];
+      const finalCtaSettings = siteId === 'customer_landing' ? customerCtaSettings : [];
+      const finalHeroSettings = siteId === 'customer_landing' ? customerHeroSettings : [];
+
+      for (const s of [...finalFeaturesSettings, ...finalWhySettings, ...finalShowcaseSettings, ...finalAboutSettings, ...finalHowItWorksSettings, ...finalCtaSettings, ...finalHeroSettings]) {
         await this.databaseService.query(
           `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
            VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
@@ -225,6 +254,9 @@ Start by defining what makes you unique. What's your specialty? What's your appr
 
       if (siteId === 'vendor_landing') {
       sectionHeaderSettings.push(
+        { group: 'hero', key: 'eyebrow', value: 'Get Paid Before Your Clients Even Show Up', label: 'Hero Eyebrow', type: 'text', order: 0 },
+        { group: 'hero', key: 'headline', value: 'Stop Losing Money to No-Shows & Cancellations', label: 'Hero Headline', type: 'text', order: 1 },
+        { group: 'hero', key: 'lead', value: 'Beautcia holds payment before every appointment so your money is always protected. Get booked, get paid, and let new customers find you— all in ONE app.', label: 'Hero Lead', type: 'textarea', order: 2 },
         { group: 'features', key: 'title', value: 'Everything You Need to Get Paid & Grow', label: 'Features Title', type: 'text', order: 0 },
         { group: 'features', key: 'description', value: 'Powerful features designed specifically for beauty professionals and business owners', label: 'Features Description', type: 'textarea', order: 1 },
         { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
@@ -244,6 +276,9 @@ Start by defining what makes you unique. What's your specialty? What's your appr
       );
     } else if (siteId === 'customer_landing') {
       sectionHeaderSettings.push(
+        { group: 'hero', key: 'eyebrow', value: 'Your Beauty, Simplified', label: 'Hero Eyebrow', type: 'text', order: 0 },
+        { group: 'hero', key: 'headline', value: 'Book Beauty Professionals In Seconds', label: 'Hero Headline', type: 'text', order: 1 },
+        { group: 'hero', key: 'lead', value: 'You don\'t have to guess if your stylist will be free, book them and show up confidently', label: 'Hero Lead', type: 'textarea', order: 2 },
         { group: 'features', key: 'title', value: 'Everything You Need For Your Beauty Appointments', label: 'Features Title', type: 'text', order: 0 },
         { group: 'features', key: 'description', value: 'From discovery to booking to payment — we\'ve got you covered', label: 'Features Description', type: 'textarea', order: 1 },
         { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
