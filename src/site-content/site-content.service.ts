@@ -65,6 +65,10 @@ export class SiteContentService implements OnModuleInit {
         { group: 'features', key: 'title', value: 'Everything You Need For Your Beauty Appointments', label: 'Features Title', type: 'text', order: 0 },
         { group: 'features', key: 'description', value: 'From discovery to booking to payment — we\'ve got you covered', label: 'Features Description', type: 'textarea', order: 1 },
       ];
+      const customerWhySettings = [
+        { group: 'why_beautcia', key: 'title', value: 'Everything You Need in One App', label: 'Why Beautcia Title', type: 'text', order: 0 },
+        { group: 'why_beautcia', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
+      ];
       const customerHowItWorksSettings = [
         { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
         { group: 'how_it_works', key: 'title', value: 'Book Your Beauty Service In 3 Easy Steps', label: 'How It Works Title', type: 'text', order: 1 },
@@ -79,11 +83,12 @@ export class SiteContentService implements OnModuleInit {
         { group: 'hero', key: 'trust_text', value: 'Our customers are happy and stressfree!', label: 'Hero Trust Text', type: 'text', order: 3 },
       ];
 
-      // Use customer-specific settings for customer_landing, otherwise use default
-      const finalFeaturesSettings = siteId === 'customer_landing' ? customerFeaturesSettings : featuresSettings;
-      const finalWhySettings = siteId === 'customer_landing' ? [] : whySettings; // Customer doesn't use why_beautcia from main website
-      const finalShowcaseSettings = siteId === 'customer_landing' ? [] : showcaseSettings; // Customer doesn't use showcase
-      const finalAboutSettings = siteId === 'customer_landing' ? [] : aboutSettings; // Customer doesn't use about
+      // Use site-specific settings: customer_landing and vendor_landing get their own values in Phase 2
+      const finalFeaturesSettings = siteId === 'customer_landing' ? customerFeaturesSettings 
+        : siteId === 'vendor_landing' ? [] : featuresSettings;
+      const finalWhySettings = siteId === 'customer_landing' ? customerWhySettings : siteId !== 'main_website' ? [] : whySettings;
+      const finalShowcaseSettings = siteId !== 'main_website' ? [] : showcaseSettings; // Only main_website uses showcase
+      const finalAboutSettings = siteId !== 'main_website' ? [] : aboutSettings; // Only main_website uses about
       const finalHowItWorksSettings = siteId === 'customer_landing' ? customerHowItWorksSettings : [];
       const finalCtaSettings = siteId === 'customer_landing' ? customerCtaSettings : [];
       const finalHeroSettings = siteId === 'customer_landing' ? customerHeroSettings : [];
@@ -95,6 +100,19 @@ export class SiteContentService implements OnModuleInit {
            ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
           [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
         );
+      }
+
+      // Force-update why_beautcia settings for customer_landing (overwrite stale main_website values)
+      if (siteId === 'customer_landing') {
+        for (const s of customerWhySettings) {
+          await this.databaseService.query(
+            `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+             ON CONFLICT ("siteId", "group", "key") DO UPDATE
+             SET "value" = $4, "label" = $5, "type" = $6, "updatedAt" = NOW()`,
+            [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+          );
+        }
       }
 
       // Ensure why_images content items exist
@@ -110,11 +128,79 @@ export class SiteContentService implements OnModuleInit {
       if (parseInt(existingWhyImages[0]?.count || '0', 10) === 0) {
         for (const img of whyImages) {
           await this.databaseService.query(
-            `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
-             VALUES ($1, $2, $3, $4, true)`,
+            `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, true, NOW(), NOW())`,
             [siteId, img.section, img.order, JSON.stringify(img.data)],
           );
         }
+      }
+
+      // Ensure customer_landing features items have icons (patch existing items)
+      if (siteId === 'customer_landing') {
+        const iconMap: Record<string, string> = {
+          'Verified Reviews': 'badge-check',
+          'Book Confidently': 'shield-check',
+          'Smart Reminders': 'bell-ring',
+          'Transparent Pricing': 'credit-card',
+          '24/7 Availability': 'clock',
+          'Save Favorites': 'bookmark',
+          'Discover Top Professionals': 'search',
+          'Book In Seconds': 'zap',
+          'Secure Payments': 'lock',
+        };
+        for (const [title, icon] of Object.entries(iconMap)) {
+          await this.databaseService.query(
+            `UPDATE "ContentItem" SET data = jsonb_set(data, '{icon}', $1)
+             WHERE "siteId" = $2 AND section = 'features' AND data->>'title' = $3 AND (data->>'icon' IS NULL OR data->>'icon' = '')`,
+            [JSON.stringify(icon), siteId, title],
+          );
+        }
+      }
+
+      // Ensure customer_landing hero_features items exist
+      if (siteId === 'customer_landing') {
+        const existingHeroFeatures = await this.databaseService.query(
+          'SELECT COUNT(*) FROM "ContentItem" WHERE "siteId" = $1 AND section = $2',
+          [siteId, 'hero_features'],
+        );
+        if (parseInt(existingHeroFeatures[0]?.count || '0', 10) === 0) {
+          const heroFeatures = [
+            { section: 'hero_features', order: 0, data: { title: 'Book Instantly', icon: 'sparkles' } },
+            { section: 'hero_features', order: 1, data: { title: 'Secure Payments', icon: 'credit-card' } },
+            { section: 'hero_features', order: 2, data: { title: 'Top-Rated Pros', icon: 'star' } },
+            { section: 'hero_features', order: 3, data: { title: 'Easy Scheduling', icon: 'calendar' } },
+          ];
+          for (const item of heroFeatures) {
+            await this.databaseService.query(
+              `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+               VALUES ($1, $2, $3, $4, true, NOW(), NOW())`,
+              [siteId, item.section, item.order, JSON.stringify(item.data)],
+            );
+          }
+        }
+      }
+
+      // Fix hero_features icons for customer_landing (patch existing items with wrong icons)
+      if (siteId === 'customer_landing') {
+        const heroIconMap: Record<string, string> = {
+          'Book Instantly': 'sparkles',
+          'Secure Payments': 'credit-card',
+          'Top-Rated Pros': 'star',
+          'Easy Scheduling': 'calendar',
+        };
+        for (const [title, icon] of Object.entries(heroIconMap)) {
+          await this.databaseService.query(
+            `UPDATE "ContentItem" SET data = jsonb_set(data, '{icon}', $1)
+             WHERE "siteId" = $2 AND section = 'hero_features' AND data->>'title' = $3 AND data->>'icon' != $4`,
+            [JSON.stringify(icon), siteId, title, icon],
+          );
+        }
+        // Remove description from hero_features items (they only have title + icon)
+        await this.databaseService.query(
+          `UPDATE "ContentItem" SET data = data - 'description'
+           WHERE "siteId" = $1 AND section = 'hero_features' AND data ? 'description'`,
+          [siteId],
+        );
       }
 
       // Ensure features_banner content items exist
@@ -130,8 +216,8 @@ export class SiteContentService implements OnModuleInit {
         ];
         for (const img of bannerImages) {
           await this.databaseService.query(
-            `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
-             VALUES ($1, $2, $3, $4, true)`,
+            `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, true, NOW(), NOW())`,
             [siteId, img.section, img.order, JSON.stringify(img.data)],
           );
         }
@@ -257,6 +343,10 @@ Start by defining what makes you unique. What's your specialty? What's your appr
         { group: 'hero', key: 'eyebrow', value: 'Get Paid Before Your Clients Even Show Up', label: 'Hero Eyebrow', type: 'text', order: 0 },
         { group: 'hero', key: 'headline', value: 'Stop Losing Money to No-Shows & Cancellations', label: 'Hero Headline', type: 'text', order: 1 },
         { group: 'hero', key: 'lead', value: 'Beautcia holds payment before every appointment so your money is always protected. Get booked, get paid, and let new customers find you— all in ONE app.', label: 'Hero Lead', type: 'textarea', order: 2 },
+        { group: 'hero', key: 'trust_text', value: 'Beautcia changed my business completely. I used to spend hours replying to WhatsApp messages and dealing with no-shows. Now clients book and pay deposits automatically. My income increased by 50% in just two months!', label: 'Hero Trust Text', type: 'textarea', order: 3 },
+        { group: 'hero', key: 'trust_stars', value: '5', label: 'Hero Trust Star Rating', type: 'text', order: 4 },
+        { group: 'hero', key: 'trust_name', value: 'Adaeze O.', label: 'Hero Trust Writer Name', type: 'text', order: 5 },
+        { group: 'hero', key: 'trust_image', value: '', label: 'Hero Trust Profile Image URL', type: 'text', order: 6 },
         { group: 'features', key: 'title', value: 'Everything You Need to Get Paid & Grow', label: 'Features Title', type: 'text', order: 0 },
         { group: 'features', key: 'description', value: 'Powerful features designed specifically for beauty professionals and business owners', label: 'Features Description', type: 'textarea', order: 1 },
         { group: 'how_it_works', key: 'kicker', value: 'How It Works', label: 'How It Works Kicker', type: 'text', order: 0 },
@@ -413,8 +503,8 @@ Start by defining what makes you unique. What's your specialty? What's your appr
 
     for (const setting of updates) {
       const result = await this.databaseService.query(
-        `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type")
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
          ON CONFLICT ("siteId", "group", "key")
          DO UPDATE SET "value" = $4, "label" = COALESCE($5, "SiteSetting"."label"), "type" = COALESCE($6, "SiteSetting"."type"), "updatedAt" = CURRENT_TIMESTAMP
          RETURNING *`,
@@ -438,8 +528,8 @@ Start by defining what makes you unique. What's your specialty? What's your appr
    */
   async createItem(siteId: string, dto: CreateContentItemDto): Promise<any> {
     const result = await this.databaseService.query(
-      `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
        RETURNING *`,
       [
         siteId,
@@ -532,24 +622,57 @@ Start by defining what makes you unique. What's your specialty? What's your appr
     const settingsCount = parseInt(existingSettings[0]?.count || '0', 10);
 
     if (settingsCount > 0) {
-      // Ensure features header settings exist even for existing databases
-      const featuresSettings = [
-        { group: 'features', key: 'title', value: 'Everything You Need in One App', label: 'Features Title', type: 'text', order: 0 },
-        { group: 'features', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Features Description', type: 'textarea', order: 1 },
-      ];
-      const whySettings = [
-        { group: 'why_beautcia', key: 'title', value: 'Booking = Payment. No DMs Required.', label: 'Why Beautcia Title', type: 'text', order: 0 },
-        { group: 'why_beautcia', key: 'description', value: 'Get booked even while you\'re working or sleeping. Track all your appointments and payment history, and run your business better.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
-      ];
-      for (const s of [...featuresSettings, ...whySettings]) {
-        await this.databaseService.query(
-          `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
-           ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
-          [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
-        );
+      // Ensure features header settings exist even for existing databases (only for main_website)
+      if (siteId === 'main_website') {
+        const featuresSettings = [
+          { group: 'features', key: 'title', value: 'Everything You Need in One App', label: 'Features Title', type: 'text', order: 0 },
+          { group: 'features', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Features Description', type: 'textarea', order: 1 },
+        ];
+        const whySettings = [
+          { group: 'why_beautcia', key: 'title', value: 'Booking = Payment. No DMs Required.', label: 'Why Beautcia Title', type: 'text', order: 0 },
+          { group: 'why_beautcia', key: 'description', value: 'Get booked even while you\'re working or sleeping. Track all your appointments and payment history, and run your business better.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
+        ];
+        for (const s of [...featuresSettings, ...whySettings]) {
+          await this.databaseService.query(
+            `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+             ON CONFLICT ("siteId", "group", "key") DO NOTHING`,
+            [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+          );
+        }
       }
-      return { seeded: false, message: 'Settings already exist. Skipping seed.' };
+
+      // Ensure why_beautcia settings exist for customer_landing (force-update to overwrite any stale main_website values)
+      if (siteId === 'customer_landing') {
+        const customerWhySettings = [
+          { group: 'why_beautcia', key: 'title', value: 'Everything You Need in One App', label: 'Why Beautcia Title', type: 'text', order: 0 },
+          { group: 'why_beautcia', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Why Beautcia Description', type: 'textarea', order: 1 },
+        ];
+        for (const s of customerWhySettings) {
+          await this.databaseService.query(
+            `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+             ON CONFLICT ("siteId", "group", "key") DO UPDATE
+             SET "value" = $4, "label" = $5, "type" = $6, "updatedAt" = NOW()`,
+            [siteId, s.group, s.key, s.value, s.label, s.type, s.order],
+          );
+        }
+      }
+
+      // Also ensure site-specific content items exist
+      const existingItems = await this.databaseService.query(
+        'SELECT COUNT(*) FROM "ContentItem" WHERE "siteId" = $1',
+        [siteId],
+      );
+      if (parseInt(existingItems[0]?.count || '0', 10) === 0) {
+        if (siteId === 'vendor_landing') {
+          await this.seedVendorLanding(siteId);
+        } else if (siteId === 'customer_landing') {
+          await this.seedCustomerLanding(siteId);
+        }
+      }
+
+      return { seeded: true, message: 'Content items ensured. Settings already existed.' };
     }
 
     // Seed default site settings (shared across all sites)
@@ -728,8 +851,8 @@ Start by defining what makes you unique. What's your specialty? What's your appr
   private async seedMainWebsiteContent(siteId: string, defaultItems: any[]) {
     for (const item of defaultItems) {
       await this.databaseService.query(
-        `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
-         VALUES ($1, $2, $3, $4, $5)`,
+        `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
         [siteId, item.section, item.order, JSON.stringify(item.data), true],
       );
     }
@@ -738,13 +861,15 @@ Start by defining what makes you unique. What's your specialty? What's your appr
   private async seedVendorLanding(siteId: string) {
     // Vendor-focused content items
     const vendorItems = [
-      // Features — vendor-focused
-      { section: 'features', order: 0, data: { title: 'Get Paid Before You Show Up', description: 'No more chasing payments. Clients pay upfront so your time is always valued and protected.', icon: 'wallet' } },
-      { section: 'features', order: 1, data: { title: 'Zero No-Shows', description: 'Pre-paid bookings mean clients are committed. Say goodbye to empty chairs and wasted products.', icon: 'shield' } },
-      { section: 'features', order: 2, data: { title: 'New Customers Find You', description: 'Your profile appears to nearby customers searching for your services. Grow your client base effortlessly.', icon: 'search' } },
-      { section: 'features', order: 3, data: { title: 'Manage Everything In-App', description: 'Calendar, bookings, payments, and messages — all in one place. Run your business from your phone.', icon: 'calendar' } },
-      { section: 'features', order: 4, data: { title: 'Build Your Reputation', description: 'Collect verified reviews from real clients. Higher ratings mean more bookings and better earnings.', icon: 'star' } },
-      { section: 'features', order: 5, data: { title: 'Flexible Scheduling', description: 'Set your own hours, block unavailable times, and manage appointments on your terms.', icon: 'clock' } },
+      // Features — vendor-focused (8 items)
+      { section: 'features', order: 0, data: { title: 'Get Paid Upfront', description: 'Customers pay before the appointment. No payment, no confirmed booking. Simple.', icon: 'credit-card' } },
+      { section: 'features', order: 1, data: { title: 'No-Show Protection', description: 'If they don\'t show up, you still get paid. Payment is held securely by Beautcia.', icon: 'shield' } },
+      { section: 'features', order: 2, data: { title: 'Instant Payouts', description: 'The moment the service is done, Beautcia sends the money straight to you.', icon: 'zap' } },
+      { section: 'features', order: 3, data: { title: 'Get Discovered', description: 'New customers can find and book you directly on the app. No marketing needed.', icon: 'users' } },
+      { section: 'features', order: 4, data: { title: 'Manage Your Business', description: 'Add your services, set your prices, and manage your availability in minutes.', icon: 'settings' } },
+      { section: 'features', order: 5, data: { title: 'Staff Management', description: 'Add your staff, assign tasks easily, and avoid customer scheduling clashes.', icon: 'briefcase' } },
+      { section: 'features', order: 6, data: { title: 'Real-time Chat', description: 'Communicate directly with customers for special requests and coordination.', icon: 'message' } },
+      { section: 'features', order: 7, data: { title: 'Reviews & Ratings', description: 'Build your reputation with authentic reviews from real customers.', icon: 'star' } },
 
       // How It Works — vendor perspective
       { section: 'how_it_works', order: 0, data: { step: 1, title: 'Create Your Professional Profile', description: 'Sign up, add your services, set your prices, and upload portfolio photos. It takes less than 5 minutes.' } },
@@ -754,8 +879,8 @@ Start by defining what makes you unique. What's your specialty? What's your appr
 
     for (const item of vendorItems) {
       await this.databaseService.query(
-        `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
-         VALUES ($1, $2, $3, $4, $5)`,
+        `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
         [siteId, item.section, item.order, JSON.stringify(item.data), true],
       );
     }
@@ -798,18 +923,40 @@ Start by defining what makes you unique. What's your specialty? What's your appr
   }
 
   private async seedCustomerLanding(siteId: string) {
+    // Seed customer-specific features settings
+    const customerSettings = [
+      { group: 'features', key: 'title', value: 'Everything You Need in One App', label: 'Features Section Title', type: 'text' },
+      { group: 'features', key: 'description', value: 'Build your reputation with verified client reviews and grow your visibility in the beauty community.', label: 'Features Section Description', type: 'textarea' },
+    ];
+
+    for (const setting of customerSettings) {
+      await this.databaseService.query(
+        `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, 0, NOW(), NOW())
+         ON CONFLICT ("siteId", "group", "key") DO UPDATE
+         SET "value" = $4, "label" = $5, "type" = $6, "updatedAt" = NOW()`,
+        [siteId, setting.group, setting.key, setting.value, setting.label, setting.type],
+      );
+    }
+
     // Customer-focused content items
     const customerItems = [
-      // Features — customer perspective
-      { section: 'features', order: 0, data: { title: 'Verified Reviews', description: 'Read real reviews from real customers. Make informed decisions based on verified experiences. Rate your own bookings to help others.' } },
-      { section: 'features', order: 1, data: { title: 'Book Confidently', description: "Even if it's your first appointment, your money is safe and your booking slot is secured!" } },
-      { section: 'features', order: 2, data: { title: 'Smart Reminders', description: 'Never miss an appointment again. Get timely reminders before your booking. Reschedule or cancel with ease if plans change.' } },
-      { section: 'features', order: 3, data: { title: 'Transparent Pricing', description: 'See all prices upfront. No hidden fees, no surprises. Compare prices across professionals and choose what fits your budget.' } },
-      { section: 'features', order: 4, data: { title: '24/7 Availability', description: 'Book anytime, anywhere. The app is always available so you can schedule your beauty services whenever inspiration strikes.' } },
-      { section: 'features', order: 5, data: { title: 'Save Favorites', description: 'Found a professional you love? Save them to your favorites for quick rebooking. Build your personal beauty team.' } },
-      { section: 'features', order: 6, data: { title: 'Discover Top Professionals', description: 'Browse verified beauty professionals in your area. Filter by service, location, rating, and availability to find your perfect match.' } },
-      { section: 'features', order: 7, data: { title: 'Book In Seconds', description: 'No more calling around or waiting for callbacks. Book your appointment instantly with just a few taps. Choose your date, time, and service.' } },
-      { section: 'features', order: 8, data: { title: 'Secure Payments', description: 'Pay safely through the app. Your money is protected until your service is complete. No cash needed, no awkward transactions.' } },
+      // Hero Features — customer perspective (4 items)
+      { section: 'hero_features', order: 0, data: { title: 'Book Instantly', icon: 'sparkles' } },
+      { section: 'hero_features', order: 1, data: { title: 'Secure Payments', icon: 'credit-card' } },
+      { section: 'hero_features', order: 2, data: { title: 'Top-Rated Pros', icon: 'star' } },
+      { section: 'hero_features', order: 3, data: { title: 'Easy Scheduling', icon: 'calendar' } },
+
+      // Features — customer perspective (9 items)
+      { section: 'features', order: 0, data: { title: 'Verified Reviews', description: 'Read real reviews from real customers. Make informed decisions based on verified experiences. Rate your own bookings to help others.', icon: 'badge-check' } },
+      { section: 'features', order: 1, data: { title: 'Book Confidently', description: "Even if it's your first appointment, your money is safe and your booking slot is secured!", icon: 'shield-check' } },
+      { section: 'features', order: 2, data: { title: 'Smart Reminders', description: 'Never miss an appointment again. Get timely reminders before your booking. Reschedule or cancel with ease if plans change.', icon: 'bell-ring' } },
+      { section: 'features', order: 3, data: { title: 'Transparent Pricing', description: 'See all prices upfront. No hidden fees, no surprises. Compare prices across professionals and choose what fits your budget.', icon: 'credit-card' } },
+      { section: 'features', order: 4, data: { title: '24/7 Availability', description: 'Book anytime, anywhere. The app is always available so you can schedule your beauty services whenever inspiration strikes.', icon: 'clock' } },
+      { section: 'features', order: 5, data: { title: 'Save Favorites', description: 'Found a professional you love? Save them to your favorites for quick rebooking. Build your personal beauty team.', icon: 'bookmark' } },
+      { section: 'features', order: 6, data: { title: 'Discover Top Professionals', description: 'Browse verified beauty professionals in your area. Filter by service, location, rating, and availability to find your perfect match.', icon: 'search' } },
+      { section: 'features', order: 7, data: { title: 'Book In Seconds', description: 'No more calling around or waiting for callbacks. Book your appointment instantly with just a few taps. Choose your date, time, and service.', icon: 'zap' } },
+      { section: 'features', order: 8, data: { title: 'Secure Payments', description: 'Pay safely through the app. Your money is protected until your service is complete. No cash needed, no awkward transactions.', icon: 'lock' } },
 
       // How It Works — customer perspective
       { section: 'how_it_works', order: 0, data: { step: 1, title: 'Download and Sign Up', description: 'Get the Beautcia app from Google Play or App Store. Create your account in seconds with your email or social login. It is free and takes less than a minute.' } },
@@ -819,8 +966,8 @@ Start by defining what makes you unique. What's your specialty? What's your appr
 
     for (const item of customerItems) {
       await this.databaseService.query(
-        `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive")
-         VALUES ($1, $2, $3, $4, $5)`,
+        `INSERT INTO "ContentItem" ("siteId", section, "order", data, "isActive", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
         [siteId, item.section, item.order, JSON.stringify(item.data), true],
       );
     }
