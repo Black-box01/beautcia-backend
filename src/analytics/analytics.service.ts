@@ -701,4 +701,77 @@ export class AnalyticsService {
       isPositive: growth >= 0,
     };
   }
+
+  async getRecentActivity() {
+    try {
+      // New bookings in last 24 hours
+      const newBookings = await this.databaseService.query(
+        `SELECT b.id, b."createdAt", b.status,
+                COALESCE(c.name, 'Unknown') as "clientName",
+                COALESCE(s.name, 'Unknown') as "serviceName",
+                COALESCE(biz.name, 'Unknown') as "businessName"
+         FROM "Booking" b
+         LEFT JOIN "User" c ON b."clientId" = c.id
+         LEFT JOIN "Service" s ON b."serviceId" = s.id
+         LEFT JOIN "Business" biz ON b."businessId" = biz.id
+         WHERE b."createdAt" >= NOW() - INTERVAL '24 hours'
+         ORDER BY b."createdAt" DESC
+         LIMIT 5`,
+      );
+
+      // New transactions in last 24 hours
+      const newTransactions = await this.databaseService.query(
+        `SELECT t.id, t."createdAt", t.amount, t.type, t.status,
+                COALESCE(u.name, 'Unknown') as "userName"
+         FROM "Transaction" t
+         LEFT JOIN "User" u ON t."userId" = u.id
+         WHERE t."createdAt" >= NOW() - INTERVAL '24 hours'
+         ORDER BY t."createdAt" DESC
+         LIMIT 5`,
+      );
+
+      // Open/pending disputes
+      const openDisputes = await this.databaseService.query(
+        `SELECT r.id, r."createdAt", r.reason, r.status,
+                COALESCE(u.name, 'Unknown') as "userName"
+         FROM "Report" r
+         LEFT JOIN "User" u ON r."userId" = u.id
+         WHERE r.status = 'pending'
+         ORDER BY r."createdAt" DESC
+         LIMIT 5`,
+      );
+
+      // Recently created businesses (not yet confirmed)
+      const pendingBusinesses = await this.databaseService.query(
+        `SELECT id, name, email, "createdAt",
+                COALESCE(city, 'N/A') as city
+         FROM "Business"
+         WHERE confirmed = false
+         ORDER BY "createdAt" DESC
+         LIMIT 5`,
+      );
+
+      return {
+        newBookings: {
+          count: newBookings.length > 0 ? parseInt(String(newBookings[0]?.count || newBookings.length)) : newBookings.length,
+          items: newBookings,
+        },
+        newTransactions: {
+          count: newTransactions.length,
+          items: newTransactions,
+        },
+        openDisputes: {
+          count: openDisputes.length,
+          items: openDisputes,
+        },
+        pendingBusinesses: {
+          count: pendingBusinesses.length,
+          items: pendingBusinesses,
+        },
+      };
+    } catch (error) {
+      this.logger.error('Error fetching recent activity:', error.message);
+      throw error;
+    }
+  }
 }

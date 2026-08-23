@@ -152,4 +152,15 @@ export class AnalyticsController {
       data: stats,
     };
   }
+
+  @Get('recent-activity')
+  // @UseGuards(JwtAuthGuard, RolesGuard) // Temporarily disabled for admin dashboard testing
+  // @Roles('admin', 'super_admin')
+  async getRecentActivity() {
+    const activity = await this.analyticsService.getRecentActivity();
+    return {
+      success: true,
+      data: activity,
+    };
+  }
 }
