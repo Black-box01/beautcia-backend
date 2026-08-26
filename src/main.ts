@@ -88,9 +88,13 @@ async function getOrCreateApp() {
 
     await app.init();
 
-    // Register global audit log interceptor
-    const auditLogService = app.get(AuditLogService);
-    app.useGlobalInterceptors(new AuditLogInterceptor(auditLogService));
+    // Register global audit log interceptor (safe — app still works if this fails)
+    try {
+      const auditLogService = app.get(AuditLogService);
+      app.useGlobalInterceptors(new AuditLogInterceptor(auditLogService));
+    } catch (err) {
+      console.warn('Audit log interceptor not registered:', (err as Error).message);
+    }
 
     cachedApp = expressApp;
     console.log('NestJS app initialized successfully');
@@ -98,32 +102,40 @@ async function getOrCreateApp() {
   return cachedApp;
 }
 
+// Set CORS headers on the response — called for EVERY request including errors
+function setCorsHeaders(req: any, res: any) {
+  const origin = req.headers?.origin || '';
+  if (isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, X-Requested-With');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
 // Vercel serverless function handler
 async function handler(req: any, res: any) {
+  // Always set CORS headers first — even if everything else fails
+  setCorsHeaders(req, res);
+
+  // Handle preflight OPTIONS request immediately
+  if (req.method === 'OPTIONS') {
+    res.status(200).end();
+    return;
+  }
+
   try {
-    const origin = req.headers?.origin || '';
-
-    // Set CORS headers explicitly for Vercel edge (handles preflight OPTIONS)
-    if (isAllowedOrigin(origin)) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-    }
-    res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, X-Requested-With');
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Max-Age', '86400');
-
-    // Handle preflight OPTIONS request immediately
-    if (req.method === 'OPTIONS') {
-      res.status(200).end();
-      return;
-    }
-
     console.log('Vercel handler called:', req.method, req.url);
     const app = await getOrCreateApp();
     app(req, res);
   } catch (error) {
     console.error('Error in Vercel handler:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    // CORS headers already set above — safe to send error response
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Internal server error' });
+    }
   }
 }
 
@@ -154,9 +166,13 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Register global audit log interceptor
-  const auditLogService = app.get(AuditLogService);
-  app.useGlobalInterceptors(new AuditLogInterceptor(auditLogService));
+  // Register global audit log interceptor (safe — app still works if this fails)
+  try {
+    const auditLogService = app.get(AuditLogService);
+    app.useGlobalInterceptors(new AuditLogInterceptor(auditLogService));
+  } catch (err) {
+    console.warn('Audit log interceptor not registered:', (err as Error).message);
+  }
 
   // Enable CORS so the Expo app and Admin dashboard can reach this API
   app.enableCors({

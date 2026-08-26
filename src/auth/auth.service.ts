@@ -519,18 +519,20 @@ export class AuthService {
 
       const token = this.jwtService.sign(payload);
 
-      // Log admin login to audit trail (fire-and-forget)
-      if (['admin', 'super_admin', 'marketer'].includes(user.role?.toLowerCase())) {
-        this.auditLogService.log({
-          userId: user.id,
-          userEmail: user.email,
-          userName: user.name,
-          action: 'LOGIN',
-          entity: 'Auth',
-          description: `${user.name} logged in to admin dashboard`,
-          details: { role: user.role, loginType: 'admin' },
-        }).catch(() => {});
-      }
+      // Log admin login to audit trail (fire-and-forget, never blocks login)
+      try {
+        if (this.auditLogService && ['admin', 'super_admin', 'marketer'].includes(user.role?.toLowerCase())) {
+          this.auditLogService.log({
+            userId: user.id,
+            userEmail: user.email,
+            userName: user.name,
+            action: 'LOGIN',
+            entity: 'Auth',
+            description: `${user.name} logged in to admin dashboard`,
+            details: { role: user.role, loginType: 'admin' },
+          }).catch(() => {});
+        }
+      } catch (_) { /* never block login for audit failures */ }
 
       return {
         user: {
