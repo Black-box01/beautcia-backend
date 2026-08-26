@@ -10,6 +10,17 @@ export class VisitorAnalyticsService {
 
   constructor(private readonly databaseService: DatabaseService) {}
 
+  /**
+   * Build a site filter clause for SQL queries.
+   * When siteId is 'all', returns an empty filter (queries span all sites).
+   */
+  private siteWhere(siteId: string): { clause: string; params: any[] } {
+    if (siteId === 'all') {
+      return { clause: '', params: [] };
+    }
+    return { clause: '"siteId" = $1', params: [siteId] };
+  }
+
   // ─── Public Tracking Endpoints (no auth) ─────────────────────────
 
   async trackVisit(dto: TrackVisitDto, ipAddress?: string): Promise<{ visitorId: string }> {
@@ -147,10 +158,14 @@ export class VisitorAnalyticsService {
     filter?: { hasEmail?: boolean; dateFrom?: string; dateTo?: string },
   ): Promise<{ visitors: any[]; total: number; page: number; limit: number }> {
     const offset = (page - 1) * limit;
-    const conditions: string[] = ['v."siteId" = $1'];
-    const params: any[] = [siteId];
-    let paramIdx = 2;
+    const conditions: string[] = [];
+    const params: any[] = [];
+    let paramIdx = 1;
 
+    if (siteId !== 'all') {
+      conditions.push(`v."siteId" = $${paramIdx++}`);
+      params.push(siteId);
+    }
     if (filter?.hasEmail) {
       conditions.push(`v."email" IS NOT NULL`);
     }
@@ -163,7 +178,7 @@ export class VisitorAnalyticsService {
       params.push(filter.dateTo);
     }
 
-    const whereClause = conditions.join(' AND ');
+    const whereClause = conditions.length > 0 ? conditions.join(' AND ') : '1=1';
 
     const countResult = await this.databaseService.query(
       `SELECT COUNT(*) FROM "WebsiteVisitor" v WHERE ${whereClause}`,
@@ -187,17 +202,18 @@ export class VisitorAnalyticsService {
   }
 
   async getOnlineVisitors(siteId: string): Promise<any[]> {
+    const sw = this.siteWhere(siteId);
+    const siteAnd = sw.clause ? `${sw.clause} AND ` : '';
     return this.databaseService.query(
       `SELECT v.*,
               (SELECT "pagePath" FROM "VisitorEvent" e 
                WHERE e."sessionId" = v."sessionId" AND e."eventType" = 'page_view'
                ORDER BY e."createdAt" DESC LIMIT 1) as "currentPage"
        FROM "WebsiteVisitor" v
-       WHERE v."siteId" = $1
-         AND v."lastActiveAt" > NOW() - INTERVAL '5 minutes'
+       WHERE ${siteAnd}v."lastActiveAt" > NOW() - INTERVAL '5 minutes'
        ORDER BY v."lastActiveAt" DESC
        LIMIT 50`,
-      [siteId],
+      sw.params,
     );
   }
 
@@ -221,105 +237,107 @@ export class VisitorAnalyticsService {
   async getStats(siteId: string, period: 'today' | '7d' | '30d' = '7d'): Promise<any> {
     const intervalMap = { today: '1 day', '7d': '7 days', '30d': '30 days' };
     const interval = intervalMap[period];
+    const sw = this.siteWhere(siteId);
+    const siteAnd = sw.clause ? `${sw.clause} AND ` : '';
 
     // Total visitors
     const totalVisitors = await this.databaseService.query(
       `SELECT COUNT(*) FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'`,
-      [siteId],
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'`,
+      [...sw.params],
     );
 
     // Total page views
     const totalPageViews = await this.databaseService.query(
       `SELECT COALESCE(SUM("pageViews"), 0) as count FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'`,
-      [siteId],
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'`,
+      [...sw.params],
     );
 
     // Total clicks
     const totalClicks = await this.databaseService.query(
       `SELECT COALESCE(SUM("clicks"), 0) as count FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'`,
-      [siteId],
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'`,
+      [...sw.params],
     );
 
     // Avg session duration — calculate from lastActiveAt - entryAt for all visitors
     const avgDuration = await this.databaseService.query(
       `SELECT COALESCE(AVG(EXTRACT(EPOCH FROM ("lastActiveAt" - "entryAt"))::INT), 0) as avg_duration FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'
          AND "lastActiveAt" > "entryAt"`,
-      [siteId],
+      [...sw.params],
     );
 
     // Leads captured
     const leadsCount = await this.databaseService.query(
       `SELECT COUNT(*) FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}' AND "email" IS NOT NULL`,
-      [siteId],
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}' AND "email" IS NOT NULL`,
+      [...sw.params],
     );
 
     // Currently online
     const onlineCount = await this.databaseService.query(
       `SELECT COUNT(*) FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "lastActiveAt" > NOW() - INTERVAL '5 minutes'`,
-      [siteId],
+       WHERE ${siteAnd}"lastActiveAt" > NOW() - INTERVAL '5 minutes'`,
+      [...sw.params],
     );
 
     // Top pages
     const topPages = await this.databaseService.query(
       `SELECT "pagePath", COUNT(*) as views
        FROM "VisitorEvent"
-       WHERE "siteId" = $1 AND "eventType" = 'page_view'
+       WHERE ${siteAnd}"eventType" = 'page_view'
          AND "createdAt" >= NOW() - INTERVAL '${interval}'
        GROUP BY "pagePath"
        ORDER BY views DESC
        LIMIT 10`,
-      [siteId],
+      [...sw.params],
     );
 
     // Top referrers
     const topReferrers = await this.databaseService.query(
       `SELECT "referrer", COUNT(*) as count
        FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'
          AND "referrer" IS NOT NULL AND "referrer" != ''
        GROUP BY "referrer"
        ORDER BY count DESC
        LIMIT 10`,
-      [siteId],
+      [...sw.params],
     );
 
     // Device breakdown
     const devices = await this.databaseService.query(
       `SELECT "deviceType", COUNT(*) as count
        FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'
          AND "deviceType" IS NOT NULL
        GROUP BY "deviceType"
        ORDER BY count DESC`,
-      [siteId],
+      [...sw.params],
     );
 
     // Daily visitors trend (last N days)
     const dailyTrend = await this.databaseService.query(
       `SELECT DATE("entryAt") as date, COUNT(*) as visitors, COALESCE(SUM("pageViews"), 0) as page_views
        FROM "WebsiteVisitor"
-       WHERE "siteId" = $1 AND "entryAt" >= NOW() - INTERVAL '${interval}'
+       WHERE ${siteAnd}"entryAt" >= NOW() - INTERVAL '${interval}'
        GROUP BY DATE("entryAt")
        ORDER BY date ASC`,
-      [siteId],
+      [...sw.params],
     );
 
     // Most clicked elements
     const topClicks = await this.databaseService.query(
       `SELECT "elementText", "elementSelector", COUNT(*) as clicks
        FROM "VisitorEvent"
-       WHERE "siteId" = $1 AND "eventType" = 'click'
+       WHERE ${siteAnd}"eventType" = 'click'
          AND "createdAt" >= NOW() - INTERVAL '${interval}'
        GROUP BY "elementText", "elementSelector"
        ORDER BY clicks DESC
        LIMIT 15`,
-      [siteId],
+      [...sw.params],
     );
 
     return {
@@ -339,9 +357,14 @@ export class VisitorAnalyticsService {
 
   async getLeads(siteId: string, page = 1, limit = 50, dateFrom?: string): Promise<{ leads: any[]; total: number }> {
     const offset = (page - 1) * limit;
-    const conditions: string[] = ['"siteId" = $1', '"email" IS NOT NULL'];
-    const params: any[] = [siteId];
-    let paramIdx = 2;
+    const conditions: string[] = ['"email" IS NOT NULL'];
+    const params: any[] = [];
+    let paramIdx = 1;
+
+    if (siteId !== 'all') {
+      conditions.push(`"siteId" = $${paramIdx++}`);
+      params.push(siteId);
+    }
 
     if (dateFrom) {
       conditions.push(`"entryAt" >= $${paramIdx++}`);
@@ -371,9 +394,14 @@ export class VisitorAnalyticsService {
   }
 
   async getAllLeadsForExport(siteId: string, dateFrom?: string): Promise<any[]> {
-    const conditions: string[] = ['"siteId" = $1', '"email" IS NOT NULL'];
-    const params: any[] = [siteId];
-    let paramIdx = 2;
+    const conditions: string[] = ['"email" IS NOT NULL'];
+    const params: any[] = [];
+    let paramIdx = 1;
+
+    if (siteId !== 'all') {
+      conditions.push(`"siteId" = $${paramIdx++}`);
+      params.push(siteId);
+    }
 
     if (dateFrom) {
       conditions.push(`"entryAt" >= $${paramIdx++}`);

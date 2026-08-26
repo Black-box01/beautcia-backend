@@ -37,7 +37,7 @@ export class UserController {
   @Get()
   async getAllUsers() {
     const users = await this.databaseService.query(
-      `SELECT id, email, name, role, balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt", "phoneNumber", "pushToken", "referralCode", "referredBy"
+      `SELECT id, email, name, role, balance, "isEmailVerified", "profileImageUrl", "createdAt", "updatedAt", "phoneNumber", "pushToken", "referralCode", "referredBy", "state", "city"
        FROM "User"
        ORDER BY "createdAt" DESC`,
     );

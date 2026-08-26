@@ -567,20 +567,15 @@ export class AnalyticsService {
         'SELECT COUNT(*) as count FROM "User" WHERE "createdAt" >= NOW() - INTERVAL \'30 days\''
       );
 
-      // Device breakdown (from user push tokens - approximate)
+      // Device breakdown (from user deviceInfo JSON column)
       const deviceStats = await this.databaseService.query(
         `SELECT 
-          CASE 
-            WHEN "pushToken" LIKE '%ios%' OR "pushToken" LIKE '%expo%' THEN 'iOS Users'
-            ELSE 'Android Users'
-          END as name,
+          COALESCE("deviceInfo"->>'osName', 'Unknown') as name,
           COUNT(*) as value
         FROM "User"
-        WHERE "pushToken" IS NOT NULL
-        GROUP BY CASE 
-          WHEN "pushToken" LIKE '%ios%' OR "pushToken" LIKE '%expo%' THEN 'iOS Users'
-          ELSE 'Android Users'
-        END`
+        WHERE "deviceInfo" IS NOT NULL
+        GROUP BY "deviceInfo"->>'osName'
+        ORDER BY value DESC`
       );
 
       // Reports/disputes
@@ -591,24 +586,52 @@ export class AnalyticsService {
         LIMIT 10`
       );
 
-      // Top cities (by user address)
+      // Dispute metrics
+      const disputeMetrics = await this.databaseService.query(
+        `SELECT
+          COUNT(*) as total,
+          COUNT(*) FILTER (WHERE status = 'resolved') as resolved,
+          COUNT(*) FILTER (WHERE status = 'pending') as pending,
+          CASE WHEN COUNT(*) > 0 
+            THEN ROUND(COUNT(*) FILTER (WHERE status = 'resolved')::numeric / COUNT(*) * 100, 1)
+            ELSE 0 END as resolutionRate
+        FROM "Report"`
+      );
+
+      // Top cities (by user city column)
       const cityStats = await this.databaseService.query(
         `SELECT 
-          COALESCE(SPLIT_PART(address, ',', -1), 'Unknown') as city,
-          COUNT(*) as userCount
+          COALESCE(NULLIF(city, ''), 'Unknown') as city,
+          COUNT(*) as "userCount"
         FROM "User"
-        WHERE address IS NOT NULL AND address != ''
+        WHERE city IS NOT NULL AND city != ''
         GROUP BY city
-        ORDER BY userCount DESC
+        ORDER BY "userCount" DESC
         LIMIT 5`
       );
 
-      // Revenue by status
+      // Active bookings (confirmed or in-progress)
+      const activeBookings = await this.databaseService.query(
+        `SELECT b.id, b.status, b."servicePrice", b.date, b."createdAt", b."paymentStatus",
+               c.name as "clientName", c.id as "clientId",
+               biz.name as "businessName", biz.id as "businessId",
+               s.name as "serviceName"
+        FROM "Booking" b
+        JOIN "User" c ON b."clientId" = c.id
+        JOIN "Business" biz ON b."businessId" = biz.id
+        LEFT JOIN "Service" s ON b."serviceId" = s.id
+        WHERE b.status IN ('confirmed', 'in-progress')
+        ORDER BY b.date DESC LIMIT 5`
+      );
+
+      // Revenue by status + payout breakdown
       const revenueStats = await this.databaseService.query(
         `SELECT 
-          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)), 0) as totalRevenue,
-          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'completed'), 0) as completedRevenue,
-          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'paid'), 0) as paidRevenue
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)), 0) as "totalRevenue",
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'completed'), 0) as "completedRevenue",
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'paid'), 0) as "paidRevenue",
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'completed' AND "paymentStatus" != 'paid_to_business'), 0) as "pendingPayouts",
+          COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'completed' AND "paymentStatus" = 'paid_to_business'), 0) as "completedPayouts"
         FROM "Booking"
         WHERE status IN ('completed', 'paid', 'confirmed')`
       );
@@ -631,6 +654,47 @@ export class AnalyticsService {
         `SELECT COUNT(*) as count FROM "User" 
         WHERE "createdAt" >= date_trunc('month', NOW() - INTERVAL '1 month') 
         AND "createdAt" < date_trunc('month', NOW())`
+      );
+
+      // Traffic sources (from WebsiteVisitor table, last 30 days)
+      const trafficSourceStats = await this.databaseService.query(
+        `SELECT
+          COUNT(*) FILTER (WHERE source_cat = 'Organic Search') as organic,
+          COUNT(*) FILTER (WHERE source_cat = 'Social Media') as social,
+          COUNT(*) FILTER (WHERE source_cat = 'Referrals') as referrals,
+          COUNT(*) FILTER (WHERE source_cat = 'Direct') as direct
+        FROM (
+          SELECT CASE
+            WHEN "utmMedium" = 'organic'
+              OR "utmSource" ILIKE '%google%'
+              OR "utmSource" ILIKE '%bing%'
+              OR "utmSource" ILIKE '%yahoo%'
+              OR "referrer" ILIKE '%google.%'
+              OR "referrer" ILIKE '%bing.%'
+              OR "referrer" ILIKE '%yahoo.%'
+              OR "referrer" ILIKE '%duckduckgo%'
+            THEN 'Organic Search'
+            WHEN "utmMedium" = 'social'
+              OR "utmSource" ILIKE '%facebook%'
+              OR "utmSource" ILIKE '%instagram%'
+              OR "utmSource" ILIKE '%tiktok%'
+              OR "utmSource" ILIKE '%twitter%'
+              OR "utmSource" ILIKE '%linkedin%'
+              OR "referrer" ILIKE '%facebook.%'
+              OR "referrer" ILIKE '%instagram.%'
+              OR "referrer" ILIKE '%tiktok.%'
+              OR "referrer" ILIKE '%twitter.%'
+              OR "referrer" ILIKE '%linkedin.%'
+              OR "referrer" ILIKE '%pinterest.%'
+              OR "referrer" ILIKE '%youtube.%'
+            THEN 'Social Media'
+            WHEN "referrer" IS NOT NULL AND "referrer" != ''
+            THEN 'Referrals'
+            ELSE 'Direct'
+          END as source_cat
+          FROM "WebsiteVisitor"
+          WHERE "entryAt" >= NOW() - INTERVAL '30 days'
+        ) classified`
       );
 
       return {
@@ -660,21 +724,40 @@ export class AnalyticsService {
         },
         deviceBreakdown: deviceStats.length > 0
           ? deviceStats.map((r: any) => ({ name: r.name, value: parseInt(r.value) }))
-          : [{ name: 'iOS Users', value: 68 }, { name: 'Android Users', value: 32 }],
+          : [],
         recentDisputes: recentReports.map((r: any) => ({
           id: r.id,
           reason: r.reason,
           status: r.status,
           createdAt: r.createdAt,
         })),
+        disputeMetrics: {
+          total: parseInt(disputeMetrics[0]?.total || '0'),
+          resolved: parseInt(disputeMetrics[0]?.resolved || '0'),
+          pending: parseInt(disputeMetrics[0]?.pending || '0'),
+          resolutionRate: parseFloat(disputeMetrics[0]?.resolutionrate || '0'),
+        },
+        activeBookings: activeBookings.map((r: any) => ({
+          id: r.id,
+          status: r.status,
+          servicePrice: parseFloat(r.serviceprice || '0'),
+          date: r.date,
+          paymentStatus: r.paymentstatus,
+          clientName: r.clientName,
+          businessName: r.businessName,
+          serviceName: r.servicename,
+        })),
         cityPerformance: cityStats.map((r: any) => ({
           name: r.city,
           users: parseInt(r.usercount),
         })),
         revenue: {
-          total: parseFloat(revenueStats[0]?.totalrevenue || '0'),
-          completed: parseFloat(revenueStats[0]?.completedrevenue || '0'),
-          paid: parseFloat(revenueStats[0]?.paidrevenue || '0'),
+          total: parseFloat(revenueStats[0]?.totalRevenue || '0'),
+          completed: parseFloat(revenueStats[0]?.completedRevenue || '0'),
+          paid: parseFloat(revenueStats[0]?.paidRevenue || '0'),
+          platformEarnings: parseFloat(revenueStats[0]?.totalRevenue || '0') * 0.10,
+          pendingPayouts: parseFloat(revenueStats[0]?.pendingPayouts || '0'),
+          completedPayouts: parseFloat(revenueStats[0]?.completedPayouts || '0'),
         },
         trends: {
           usersGrowth: this.calculateGrowth(
@@ -686,6 +769,20 @@ export class AnalyticsService {
             parseInt(lastMonthBookings[0]?.count || '0')
           ),
         },
+        trafficSources: (() => {
+          const o = parseInt(trafficSourceStats[0]?.organic || '0');
+          const s = parseInt(trafficSourceStats[0]?.social || '0');
+          const r = parseInt(trafficSourceStats[0]?.referrals || '0');
+          const d = parseInt(trafficSourceStats[0]?.direct || '0');
+          const total = o + s + r + d;
+          if (total === 0) return [];
+          return [
+            { name: 'Organic Search', percentage: Math.round((o / total) * 100) },
+            { name: 'Social Media', percentage: Math.round((s / total) * 100) },
+            { name: 'Referrals', percentage: Math.round((r / total) * 100) },
+            { name: 'Direct', percentage: Math.round((d / total) * 100) },
+          ];
+        })(),
       };
     } catch (error) {
       this.logger.error('Error fetching dashboard stats:', error.message);

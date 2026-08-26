@@ -86,4 +86,19 @@ export class TransactionController {
       throw error;
     }
   }
+
+  // Admin endpoint - create a transaction for any user
+  @Post('admin')
+  async adminCreateTransaction(
+    @Body() body: { userId: string; amount: number; type: string; description?: string; status?: string },
+  ) {
+    this.logger.log(`Admin creating transaction for user ${body.userId}. Amount: ${body.amount}, Type: ${body.type}`);
+
+    if (!body.userId || !body.amount || body.amount <= 0) {
+      throw new BadRequestException('Valid userId and positive amount are required');
+    }
+
+    const result = await this.transactionService.adminCreateTransaction(body);
+    return result;
+  }
 }

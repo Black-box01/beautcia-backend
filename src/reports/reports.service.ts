@@ -121,4 +121,45 @@ export class ReportsService {
       [bookingId],
     );
   }
+
+  /**
+   * Admin: Create a dispute/report without participant or time window checks
+   */
+  async adminCreate(body: { bookingId: string; userId: string; reason: string; description?: string; status?: string; priority?: string }) {
+    const { bookingId, userId, reason, description, status, priority } = body;
+
+    // Verify booking exists
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE id = $1',
+      [bookingId],
+    );
+    if (bookings.length === 0) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    // Verify user exists
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [userId],
+    );
+    if (users.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+
+    const result = await this.databaseService.query(
+      `INSERT INTO "Report" (id, "bookingId", "userId", "reason", "description", "status", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+       RETURNING *`,
+      [
+        (await import('uuid')).v4(),
+        bookingId,
+        userId,
+        reason,
+        description || null,
+        status || 'pending',
+      ],
+    );
+
+    return result[0];
+  }
 }

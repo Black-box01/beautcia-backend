@@ -101,4 +101,52 @@ export class TransactionService {
 
     return transactions;
   }
+
+  /**
+   * Admin: Create a transaction for any user
+   */
+  async adminCreateTransaction(body: { userId: string; amount: number; type: string; description?: string; status?: string }) {
+    const { userId, amount, type, description, status } = body;
+
+    // Verify user exists
+    const users = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [userId],
+    );
+    if (users.length === 0) {
+      throw new Error('User not found');
+    }
+
+    // If it's a credit type, also update user balance
+    if (type === 'credit') {
+      await this.databaseService.query(
+        `UPDATE "User" SET balance = COALESCE(balance, 0) + $1, "updatedAt" = NOW() WHERE id = $2`,
+        [amount, userId],
+      );
+    } else if (type === 'debit') {
+      await this.databaseService.query(
+        `UPDATE "User" SET balance = GREATEST(COALESCE(balance, 0) - $1, 0), "updatedAt" = NOW() WHERE id = $2`,
+        [amount, userId],
+      );
+    }
+
+    const transactions = await this.databaseService.query(
+      `INSERT INTO "Transaction" (id, "userId", "amount", "type", "status", "description", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+       RETURNING *`,
+      [
+        (await import('uuid')).v4(),
+        userId,
+        amount,
+        type,
+        status || 'completed',
+        description || `Admin ${type}: ₦${amount}`,
+      ],
+    );
+
+    return {
+      success: true,
+      transaction: transactions[0],
+    };
+  }
 }

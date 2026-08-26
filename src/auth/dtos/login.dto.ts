@@ -1,4 +1,4 @@
-import { IsEmail, IsString, IsOptional } from 'class-validator';
+import { IsEmail, IsString, IsOptional, IsObject } from 'class-validator';
 
 export class LoginDto {
   @IsEmail()
@@ -10,4 +10,13 @@ export class LoginDto {
   @IsOptional()
   @IsString()
   pushToken?: string;
+
+  @IsOptional()
+  @IsObject()
+  deviceInfo?: {
+    osName?: string;
+    osVersion?: string;
+    modelName?: string;
+    deviceType?: string;
+  };
 }

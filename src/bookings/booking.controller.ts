@@ -188,6 +188,14 @@ export class BookingController {
     return this.bookingService.create(req.user.userId, createBookingDto);
   }
 
+  // Admin endpoint - create booking on behalf of any client
+  @Post('admin')
+  @UsePipes(new ValidationPipe())
+  async adminCreate(@Body() createBookingDto: CreateBookingDto & { clientId: string }) {
+    const { clientId, ...bookingData } = createBookingDto;
+    return this.bookingService.create(clientId, bookingData as CreateBookingDto);
+  }
+
   @Put(':id')
   @UsePipes(new ValidationPipe())
   async update(

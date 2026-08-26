@@ -118,6 +118,16 @@ export class UserService {
       values.push(data.phoneNumber);
     }
 
+    if (data.state !== undefined) {
+      fields.push(`"state" = $${index++}`);
+      values.push(data.state);
+    }
+
+    if (data.city !== undefined) {
+      fields.push(`"city" = $${index++}`);
+      values.push(data.city);
+    }
+
     if (fields.length === 0) {
       throw new Error('No fields to update');
     }
@@ -151,6 +161,8 @@ export class UserService {
       role: user.role,
       profileImageUrl: user.profileImageUrl,
       address: user.address,
+      state: user.state,
+      city: user.city,
       phoneNumber: user.phoneNumber,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,

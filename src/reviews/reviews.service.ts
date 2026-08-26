@@ -93,6 +93,62 @@ export class ReviewsService {
     };
   }
 
+  /**
+   * Admin: Create a business review on behalf of any client (bypasses booking check)
+   */
+  async createAdminBusinessReview(
+    clientId: string,
+    businessId: string,
+    rating: number,
+    comment?: string,
+  ) {
+    if (rating < 1 || rating > 5) {
+      throw new Error('Rating must be between 1 and 5');
+    }
+
+    // Verify client exists
+    const clients = await this.databaseService.query(
+      'SELECT * FROM "User" WHERE id = $1',
+      [clientId],
+    );
+    if (clients.length === 0) {
+      throw new NotFoundException('Client not found');
+    }
+
+    // Verify business exists
+    const businesses = await this.databaseService.query(
+      'SELECT * FROM "Business" WHERE id = $1',
+      [businessId],
+    );
+    if (businesses.length === 0) {
+      throw new NotFoundException('Business not found');
+    }
+
+    const newReviews = await this.databaseService.query(
+      `INSERT INTO "Review" (id, rating, comment, "clientId", "businessId", timestamp) 
+       VALUES ($1, $2, $3, $4, $5, NOW()) 
+       RETURNING *`,
+      [
+        (await import('uuid')).v4(),
+        rating,
+        comment || null,
+        clientId,
+        businessId,
+      ],
+    );
+
+    const review = newReviews[0];
+
+    // Update business rating
+    await this.updateBusinessRating(businessId);
+
+    return {
+      ...review,
+      client: clients[0],
+      business: businesses[0],
+    };
+  }
+
   async createServiceReview(
     clientId: string,
     serviceId: string,

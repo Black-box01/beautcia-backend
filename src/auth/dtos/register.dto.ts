@@ -21,4 +21,12 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   pushToken?: string;
+
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
 }

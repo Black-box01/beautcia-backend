@@ -52,6 +52,23 @@ export class ReviewsController {
     );
   }
 
+  // Admin endpoint - create review on behalf of any client (bypasses booking check)
+  @Post('admin/business/:businessId')
+  @UsePipes(new ValidationPipe())
+  async adminCreateBusinessReview(
+    @Param('businessId') businessId: string,
+    @Body('rating') rating: number,
+    @Body('comment') comment: string,
+    @Body('clientId') clientId: string,
+  ) {
+    return this.reviewsService.createAdminBusinessReview(
+      clientId,
+      businessId,
+      rating,
+      comment,
+    );
+  }
+
   @Post('service/:serviceId')
   @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())

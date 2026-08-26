@@ -20,6 +20,9 @@ model User {
   profileImageUrl                  String?
   pushToken                        String?
   address                          String?
+  state                            String?
+  city                             String?
+  deviceInfo                       Json?
   phoneNumber                      String?
   balance                          Float?              @default(0) @db.Real
   referralCode                     String?             @unique

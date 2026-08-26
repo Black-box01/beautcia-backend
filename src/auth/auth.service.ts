@@ -56,20 +56,35 @@ export class AuthService {
       const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
       // Create user with email not verified
+      const insertColumns = ['id', 'email', 'password', 'name', 'role', '"isEmailVerified"', '"referralCode"', '"referredBy"', '"createdAt"', '"updatedAt"'];
+      const insertValues = [
+        uuidv4(),
+        registerDto.email,
+        hashedPassword,
+        registerDto.name,
+        registerDto.role || 'client',
+        false,
+        referralCode,
+        referrerId,
+      ];
+
+      let paramIndex = insertValues.length + 1;
+      if (registerDto.state) {
+        insertColumns.push('"state"');
+        insertValues.push(registerDto.state);
+      }
+      if (registerDto.city) {
+        insertColumns.push('"city"');
+        insertValues.push(registerDto.city);
+      }
+
+      const placeholders = insertValues.map((_, i) => `$${i + 1}`).join(', ');
+
       const users = await this.databaseService.query(
-        `INSERT INTO "User" (id, email, password, name, role, "isEmailVerified", "referralCode", "referredBy", "createdAt", "updatedAt") 
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) 
+        `INSERT INTO "User" (${insertColumns.join(', ')}) 
+         VALUES (${placeholders}, NOW(), NOW()) 
          RETURNING id, email, name, role, "referralCode"`,
-        [
-          uuidv4(),
-          registerDto.email,
-          hashedPassword,
-          registerDto.name,
-          registerDto.role || 'client',
-          false,
-          referralCode,
-          referrerId,
-        ],
+        insertValues,
       );
 
       const user = users[0];
@@ -482,6 +497,15 @@ export class AuthService {
           [loginDto.pushToken, user.id],
         );
         console.log(`[Login] Updated push token for user ${user.id}`);
+      }
+
+      // Update device info if provided
+      if (loginDto.deviceInfo) {
+        await this.databaseService.query(
+          'UPDATE "User" SET "deviceInfo" = $1, "updatedAt" = NOW() WHERE id = $2',
+          [JSON.stringify(loginDto.deviceInfo), user.id],
+        );
+        console.log(`[Login] Updated device info for user ${user.id}`);
       }
 
       // Generate JWT token
