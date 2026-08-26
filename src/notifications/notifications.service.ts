@@ -1,10 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
-import { Expo } from 'expo-server-sdk';
 
-// Initialize Expo client for push notifications
-const expo = new Expo();
+// Lazy-loaded Expo SDK (ESM-only module — cannot use static import in CommonJS)
+let _Expo: any = null;
+let _expoInstance: any = null;
+
+async function getExpo() {
+  if (!_Expo) {
+    const mod = await import('expo-server-sdk');
+    _Expo = mod.Expo;
+    _expoInstance = new _Expo();
+  }
+  return { Expo: _Expo, expo: _expoInstance };
+}
 
 @Injectable()
 export class NotificationsService {
@@ -633,6 +642,8 @@ export class NotificationsService {
     body: string,
   ) {
     try {
+      const { Expo, expo } = await getExpo();
+
       // Validate token before sending
       if (!Expo.isExpoPushToken(pushToken)) {
         this.logger.warn(`Invalid Expo push token: ${pushToken}`);
