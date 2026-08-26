@@ -9,6 +9,29 @@ import { join } from 'path';
 import { AuditLogInterceptor } from './audit-log/audit-log.interceptor';
 import { AuditLogService } from './audit-log/audit-log.service';
 
+// Allowed origins for CORS
+const ALLOWED_ORIGINS = [
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://localhost:3005',
+  'http://localhost:3006',
+  'http://192.168.121.75:3000',
+  'http://192.168.121.75:3001',
+  'http://192.168.121.75:3005',
+  'http://192.168.121.75:3006',
+  'https://beautcia-admin.vercel.app',
+  'https://beautcia-frontend.vercel.app',
+  'https://dashboard.beautcia.com',
+  'https://beautcia-backend.vercel.app',
+];
+
+function isAllowedOrigin(origin: string): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  if (origin.endsWith('.vercel.app')) return true;
+  return false;
+}
+
 // Create a cached instance of the NestJS app for Vercel
 let cachedApp: any = null;
 
@@ -46,20 +69,15 @@ async function getOrCreateApp() {
 
     // Enable CORS so the Expo app and Admin dashboard can reach this API
     app.enableCors({
-      origin: [
-        'http://localhost:3000',
-        'http://localhost:3001',
-        'http://localhost:3005',
-        'http://localhost:3006',
-        'http://192.168.121.75:3000',
-        'http://192.168.121.75:3001',
-        'http://192.168.121.75:3005',
-        'http://192.168.121.75:3006',
-        'https://beautcia-admin.vercel.app',
-        'https://beautcia-frontend.vercel.app', // Added common frontend origin as well
-        'https://dashboard.beautcia.com', // Added common frontend origin as well
-        /\.vercel\.app$/, // Allow all vercel subdomains for flexibility
-      ],
+      origin: (origin, callback) => {
+        // Allow requests with no origin (server-to-server, curl, etc.)
+        if (!origin) return callback(null, true);
+        if (isAllowedOrigin(origin)) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      },
       methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
       credentials: true,
       allowedHeaders: 'Content-Type, Accept, Authorization, X-Requested-With',
@@ -83,6 +101,23 @@ async function getOrCreateApp() {
 // Vercel serverless function handler
 async function handler(req: any, res: any) {
   try {
+    const origin = req.headers?.origin || '';
+
+    // Set CORS headers explicitly for Vercel edge (handles preflight OPTIONS)
+    if (isAllowedOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Max-Age', '86400');
+
+    // Handle preflight OPTIONS request immediately
+    if (req.method === 'OPTIONS') {
+      res.status(200).end();
+      return;
+    }
+
     console.log('Vercel handler called:', req.method, req.url);
     const app = await getOrCreateApp();
     app(req, res);
@@ -125,20 +160,14 @@ async function bootstrap() {
 
   // Enable CORS so the Expo app and Admin dashboard can reach this API
   app.enableCors({
-    origin: [
-      'http://localhost:3000',
-      'http://localhost:3001',
-      'http://localhost:3005',
-      'http://localhost:3006',
-      'http://192.168.121.75:3000',
-      'http://192.168.121.75:3001',
-      'http://192.168.121.75:3005',
-      'http://192.168.121.75:3006',
-      'https://beautcia-admin.vercel.app',
-      'https://beautcia-frontend.vercel.app',
-      'https://dashboard.beautcia.com',
-      /\.vercel\.app$/,
-    ],
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (isAllowedOrigin(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
     allowedHeaders: 'Content-Type, Accept, Authorization, X-Requested-With',
