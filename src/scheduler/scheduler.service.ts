@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class SchedulerService {
@@ -9,6 +10,7 @@ export class SchedulerService {
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
+    private readonly notificationService: NotificationsService,
   ) {}
 
   async handleAppointmentStart() {
@@ -20,8 +22,9 @@ export class SchedulerService {
       SELECT b.*, 
              s.name as "serviceName", s.duration, 
              u.email as "clientEmail", u.name as "clientName",
+             u."pushToken" as "clientPushToken",
              bus.email as "businessEmail", bus.name as "businessName",
-             bus.id as "businessId"
+             bus.id as "businessId", bus."ownerId" as "businessOwnerId"
       FROM "Booking" b
       JOIN "Service" s ON b."serviceId" = s.id
       JOIN "User" u ON b."clientId" = u.id
@@ -69,6 +72,28 @@ export class SchedulerService {
           );
         }
 
+        // Send push notification to client
+        if (booking.clientPushToken) {
+          await this.notificationService.sendPushNotificationByToken(
+            booking.clientPushToken,
+            'Appointment Started',
+            `Your appointment for ${booking.serviceName} at ${booking.businessName} has started. Estimated completion: ${endTimeString}.`,
+          );
+        }
+
+        // Send push notification to business owner
+        const ownerPushResult = await this.databaseService.query(
+          'SELECT "pushToken" FROM "User" WHERE id = $1',
+          [booking.businessOwnerId],
+        );
+        if (ownerPushResult[0]?.pushToken) {
+          await this.notificationService.sendPushNotificationByToken(
+            ownerPushResult[0].pushToken,
+            'Appointment Started',
+            `Your appointment for ${booking.serviceName} with ${booking.clientName} has started. Estimated completion: ${endTimeString}.`,
+          );
+        }
+
         // Mark as sent
         await this.databaseService.query(
           'UPDATE "Booking" SET "startNotificationSent" = true WHERE id = $1',
@@ -94,7 +119,8 @@ export class SchedulerService {
     const bookings = await this.databaseService.query(`
       SELECT b.*, 
              s.name as "serviceName", s.duration, 
-             u.email as "clientEmail", u.name as "clientName"
+             u.email as "clientEmail", u.name as "clientName",
+             u."pushToken" as "clientPushToken"
       FROM "Booking" b
       JOIN "Service" s ON b."serviceId" = s.id
       JOIN "User" u ON b."clientId" = u.id
@@ -118,6 +144,15 @@ export class SchedulerService {
             <p>If everything went well, please leave a review!</p>
           `,
         );
+
+        // Send push notification to client
+        if (booking.clientPushToken) {
+          await this.notificationService.sendPushNotificationByToken(
+            booking.clientPushToken,
+            'Service Completed',
+            `Your appointment for ${booking.serviceName} should be completed. How was it? Leave a review!`,
+          );
+        }
 
         // Mark as sent
         await this.databaseService.query(
@@ -272,7 +307,7 @@ export class SchedulerService {
 
           // Send push notification to client
           if (booking.pushToken) {
-            await this.sendPushNotification(
+            await this.notificationService.sendPushNotificationByToken(
               booking.pushToken,
               'Appointment Auto-Cancelled',
               `Your ${booking.serviceName} appointment was auto-cancelled. ${refundAmount > 0 ? `₦${refundAmount.toFixed(2)} has been refunded to your wallet.` : ''}`,
@@ -312,36 +347,6 @@ export class SchedulerService {
       }
     } catch (error) {
       this.logger.error('Error in handleExpiredPendingAppointments', error);
-    }
-  }
-
-  /**
-   * Send push notification using Expo
-   */
-  private async sendPushNotification(
-    pushToken: string,
-    title: string,
-    body: string,
-  ) {
-    try {
-      const response = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          to: pushToken,
-          title,
-          body,
-          sound: 'default',
-        }),
-      });
-
-      if (!response.ok) {
-        this.logger.error(`Failed to send push notification: ${response.statusText}`);
-      }
-    } catch (error) {
-      this.logger.error('Error sending push notification:', error);
     }
   }
 
@@ -515,7 +520,7 @@ export class SchedulerService {
           );
 
           if (businessOwners.length > 0 && businessOwners[0].pushToken) {
-            await this.sendPushNotification(
+            await this.notificationService.sendPushNotificationByToken(
               businessOwners[0].pushToken,
               '💰 Payment Received',
               `₦${businessPayment.toFixed(2)} has been added to your wallet for ${booking.serviceName}`,
@@ -660,7 +665,7 @@ export class SchedulerService {
 
           // Send push notification
           if (booking.pushToken) {
-            await this.sendPushNotification(
+            await this.notificationService.sendPushNotificationByToken(
               booking.pushToken,
               '💰 Refund Processed',
               `₦${refundAmount.toFixed(2)} has been refunded to your wallet for cancelled ${booking.serviceName}`,

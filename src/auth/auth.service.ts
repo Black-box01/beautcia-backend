@@ -74,6 +74,15 @@ export class AuthService {
 
       const user = users[0];
 
+      // Save push token if provided during registration
+      if (registerDto.pushToken) {
+        await this.databaseService.query(
+          'UPDATE "User" SET "pushToken" = $1, "updatedAt" = NOW() WHERE id = $2',
+          [registerDto.pushToken, user.id],
+        );
+        console.log(`[Register] Updated push token for user ${user.id}`);
+      }
+
       // Send welcome email
       try {
         await this.emailService.sendWelcomeEmail(user.email, user.name);

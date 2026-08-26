@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Logger } from '@nestjs/common';
+import { Controller, Post, Get, Body, Req, UseGuards, Logger } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -26,6 +26,13 @@ export class NotificationsController {
   private readonly logger = new Logger(NotificationsController.name);
 
   constructor(private readonly notificationsService: NotificationsService) {}
+
+  @Get('pending')
+  @UseGuards(JwtAuthGuard)
+  async getPendingNotifications(@Req() req: any) {
+    const userId = req.user.userId;
+    return this.notificationsService.getPendingForUser(userId);
+  }
 
   @Post('admin/send-push')
   @Roles('admin', 'super_admin')

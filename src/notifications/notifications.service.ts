@@ -1,15 +1,58 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
+import { Expo } from 'expo-server-sdk';
+
+// Initialize Expo client for push notifications
+const expo = new Expo();
 
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
+  // Plan B: In-memory queue for fallback polling (last 15 minutes)
+  private notificationQueue: Map<string, Array<{ title: string; body: string; createdAt: number }>> = new Map();
+
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
-  ) {}
+  ) {
+    // Clean up old entries every 5 minutes
+    setInterval(() => this.cleanupQueue(), 5 * 60 * 1000);
+  }
+
+  private cleanupQueue() {
+    const fifteenMinutesAgo = Date.now() - 15 * 60 * 1000;
+    for (const [userId, notifications] of this.notificationQueue.entries()) {
+      const recent = notifications.filter(n => n.createdAt > fifteenMinutesAgo);
+      if (recent.length === 0) {
+        this.notificationQueue.delete(userId);
+      } else {
+        this.notificationQueue.set(userId, recent);
+      }
+    }
+  }
+
+  /**
+   * Queue a notification for Plan B fallback polling
+   */
+  private queueNotification(userId: string, title: string, body: string) {
+    const existing = this.notificationQueue.get(userId) || [];
+    existing.push({ title, body, createdAt: Date.now() });
+    // Keep max 20 notifications per user
+    if (existing.length > 20) existing.splice(0, existing.length - 20);
+    this.notificationQueue.set(userId, existing);
+  }
+
+  /**
+   * Get pending notifications for a user (Plan B fallback)
+   * Returns and clears pending notifications
+   */
+  async getPendingForUser(userId: string): Promise<Array<{ title: string; body: string; createdAt: number }>> {
+    const pending = this.notificationQueue.get(userId) || [];
+    this.notificationQueue.delete(userId);
+    return pending;
+  }
 
   async handleAppointmentReminders() {
     this.logger.log('Checking for appointments in the next 24-48 hours...');
@@ -50,9 +93,8 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'`[
-          (in24Hours.toISOString(), in25Hours.toISOString())
-        ],
+         WHERE b.date >= $1 AND b.date <= $2 AND b.status = 'confirmed'`,
+        [in24Hours.toISOString(), in25Hours.toISOString()],
       );
 
       this.logger.log(
@@ -100,9 +142,8 @@ export class NotificationsService {
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          JOIN "Business" bus ON b."businessId" = bus.id
-         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'`[
-          (tomorrow.toISOString(), dayAfterTomorrow.toISOString())
-        ],
+         WHERE b.date >= $1 AND b.date < $2 AND b.status = 'confirmed'`,
+        [tomorrow.toISOString(), dayAfterTomorrow.toISOString()],
       );
 
       this.logger.log(`Found ${appointments.length} appointments for tomorrow`);
@@ -592,32 +633,41 @@ export class NotificationsService {
     body: string,
   ) {
     try {
-      const response = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          to: pushToken,
-          title,
-          body,
-          sound: 'default',
-          badge: 1,
-        }),
-      });
-
-      // Define interface for Expo push notification response
-      interface ExpoPushResponse {
-        data?: Array<{ status: string; id?: string; message?: string }>;
-        errors?: Array<{ code: string; message: string }>;
+      // Validate token before sending
+      if (!Expo.isExpoPushToken(pushToken)) {
+        this.logger.warn(`Invalid Expo push token: ${pushToken}`);
+        return;
       }
 
-      const result = (await response.json()) as ExpoPushResponse;
-      if (result.errors) {
-        this.logger.error('Failed to send push notification:', result.errors);
-      } else {
-        this.logger.log('Push notification sent successfully');
+      // Send via Expo SDK (handles chunking, retries, receipts)
+      const chunks = expo.chunkPushNotifications([
+        { to: pushToken, title, body, sound: 'default' as const, badge: 1 },
+      ]);
+
+      for (const chunk of chunks) {
+        try {
+          const ticketIds = await expo.sendPushNotificationsAsync(chunk);
+
+          // Check each ticket for errors
+          for (const ticket of ticketIds) {
+            if (ticket.status === 'error') {
+              this.logger.error(`Push ticket error: ${ticket.message}`);
+              // Clear stale token when device is no longer registered
+              if (ticket.details?.error === 'DeviceNotRegistered') {
+                await this.databaseService.query(
+                  'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
+                  [pushToken],
+                );
+                this.logger.log('Cleared stale push token for DeviceNotRegistered');
+              }
+            }
+          }
+        } catch (chunkError) {
+          this.logger.error('Error sending push chunk:', chunkError);
+        }
       }
+
+      this.logger.log('Push notification sent successfully');
     } catch (error) {
       this.logger.error('Error sending push notification:', error);
     }
@@ -667,6 +717,9 @@ export class NotificationsService {
     body: string,
   ) {
     try {
+      // Queue for Plan B fallback polling
+      this.queueNotification(userId, title, body);
+
       // Get user's push token
       const userResult = await this.databaseService.query(
         `SELECT "pushToken" FROM "User" WHERE id = $1`,
@@ -690,6 +743,13 @@ export class NotificationsService {
       this.logger.error(`Error sending push notification to user ${userId}:`, error);
       throw error;
     }
+  }
+
+  /**
+   * Send push notification by token directly (public wrapper for use by other services)
+   */
+  async sendPushNotificationByToken(pushToken: string, title: string, body: string) {
+    await this.sendPushNotification(pushToken, title, body);
   }
 
   /**
@@ -754,11 +814,19 @@ export class NotificationsService {
             'Your appointment has been completed. Thank you for using our service!'
           );
 
-          await this.sendPushNotificationToUser(
-            appointment.businessId,
-            'Payment Processed',
-            `Payment for completed appointment has been processed to your account.`
+          // Get business owner's userId for push notification
+          const ownerResult = await this.databaseService.query(
+            'SELECT "ownerId" FROM "Business" WHERE id = $1',
+            [appointment.businessId],
           );
+          const businessOwnerId = ownerResult[0]?.ownerId;
+          if (businessOwnerId) {
+            await this.sendPushNotificationToUser(
+              businessOwnerId,
+              'Payment Processed',
+              `Payment for completed appointment has been processed to your account.`
+            );
+          }
 
           this.logger.log(`Auto-completed appointment ${appointment.id}`);
         } catch (error) {
@@ -799,11 +867,19 @@ export class NotificationsService {
             `Your appointment was scheduled but hasn't started. Please contact your service provider or reschedule.`
           );
 
-          await this.sendPushNotificationToUser(
-            appointment.businessId,
-            'Missed Appointment',
-            `You have an unstarted appointment. Please enter the appointment code or contact the client to reschedule.`
+          // Get business owner's userId for push notification
+          const noShowOwnerResult = await this.databaseService.query(
+            'SELECT "ownerId" FROM "Business" WHERE id = $1',
+            [appointment.businessId],
           );
+          const noShowBusinessOwnerId = noShowOwnerResult[0]?.ownerId;
+          if (noShowBusinessOwnerId) {
+            await this.sendPushNotificationToUser(
+              noShowBusinessOwnerId,
+              'Missed Appointment',
+              `You have an unstarted appointment. Please enter the appointment code or contact the client to reschedule.`
+            );
+          }
 
           // Update status to no-show
           await this.databaseService.query(`
@@ -935,11 +1011,19 @@ export class NotificationsService {
         `Your rescheduled appointment was not honored. It has been cancelled and ₦${servicePrice} has been refunded to your wallet.`
       );
 
-      await this.sendPushNotificationToUser(
-        appointment.businessId,
-        'Appointment Cancelled',
-        `The rescheduled appointment has been cancelled due to no-show. Full refund has been processed to the client.`
+      // Get business owner's userId for push notification
+      const cancelOwnerResult = await this.databaseService.query(
+        'SELECT "ownerId" FROM "Business" WHERE id = $1',
+        [appointment.businessId],
       );
+      const cancelBusinessOwnerId = cancelOwnerResult[0]?.ownerId;
+      if (cancelBusinessOwnerId) {
+        await this.sendPushNotificationToUser(
+          cancelBusinessOwnerId,
+          'Appointment Cancelled',
+          `The rescheduled appointment has been cancelled due to no-show. Full refund has been processed to the client.`
+        );
+      }
 
       this.logger.log(`Cancellation notifications sent for appointment ${appointment.id}`);
     } catch (error) {

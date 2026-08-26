@@ -1503,7 +1503,7 @@ export class BookingService {
 
         // Send push notification to business owner if they have a push token
         if (owner.pushToken) {
-          await this.sendPushNotification(
+          await this.notificationService.sendPushNotificationByToken(
             owner.pushToken,
             'Booking Cancelled',
             `A booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been cancelled by ${bookingDetails.clientName}`,
@@ -1545,38 +1545,6 @@ export class BookingService {
         'Failed to send cancellation notification to business owner:',
         error,
       );
-    }
-  }
-
-  /**
-   * Send push notification using Expo
-   */
-  private async sendPushNotification(
-    pushToken: string,
-    title: string,
-    body: string,
-  ) {
-    try {
-      const response = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          to: pushToken,
-          title,
-          body,
-          sound: 'default',
-          badge: 1,
-        }),
-      });
-
-      const result: any = await response.json();
-      if (result.errors) {
-        console.error('Failed to send push notification:', result.errors);
-      }
-    } catch (error) {
-      console.error('Error sending push notification:', error);
     }
   }
 
@@ -1630,6 +1598,15 @@ export class BookingService {
           </div>
           `,
         );
+
+        // Send push notification to business owner if they have a push token
+        if (owner.pushToken) {
+          await this.notificationService.sendPushNotificationByToken(
+            owner.pushToken,
+            'New Booking Request',
+            `New booking from ${bookingDetails.clientName} for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time}`,
+          );
+        }
       }
     } catch (error) {
       console.error('Failed to send notification to business owner:', error);
@@ -2157,7 +2134,7 @@ export class BookingService {
 
         // Send push notification to client if they have a push token
         if (client.pushToken) {
-          await this.sendPushNotification(
+          await this.notificationService.sendPushNotificationByToken(
             client.pushToken,
             'Booking Accepted',
             `Your booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been accepted by ${bookingDetails.businessName}`,
@@ -2248,7 +2225,7 @@ export class BookingService {
 
         // Send push notification to client if they have a push token
         if (client.pushToken) {
-          await this.sendPushNotification(
+          await this.notificationService.sendPushNotificationByToken(
             client.pushToken,
             'Booking Declined',
             `Your booking for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been declined by ${bookingDetails.businessName}${reason ? ` with reason: ${reason}` : ''}. Refund amount: ₦${bookingDetails.refundAmount}.`,
@@ -2505,7 +2482,7 @@ export class BookingService {
 
         // Send push notification to client if they have a push token
         if (client.pushToken) {
-          await this.sendPushNotification(
+          await this.notificationService.sendPushNotificationByToken(
             client.pushToken,
             'Payment Received',
             `Your payment for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been received by ${bookingDetails.businessName}.`,
@@ -2574,7 +2551,7 @@ export class BookingService {
 
         // Send push notification to client if they have a push token
         if (client.pushToken) {
-          await this.sendPushNotification(
+          await this.notificationService.sendPushNotificationByToken(
             client.pushToken,
             'Service Completed',
             `Your service for ${bookingDetails.serviceName} on ${bookingDetails.date} at ${bookingDetails.time} has been completed`,
@@ -2775,12 +2752,21 @@ export class BookingService {
     const appointmentDate = new Date(booking.date).toLocaleString();
     
     try {
-      // Notify vendor
-      await this.notificationService.sendPushNotificationToUser(
-        booking.businessId,
-        'Appointment Code Generated',
-        `Your appointment code for ${appointmentDate} is: ${code}. Enter this code to start the appointment.`
+      // Get the business owner's userId (not businessId) for push notification
+      const businessResult = await this.databaseService.query(
+        'SELECT "ownerId" FROM "Business" WHERE id = $1',
+        [booking.businessId],
       );
+      const vendorUserId = businessResult[0]?.ownerId;
+
+      // Notify vendor (using owner's userId, not businessId)
+      if (vendorUserId) {
+        await this.notificationService.sendPushNotificationToUser(
+          vendorUserId,
+          'Appointment Code Generated',
+          `Your appointment code for ${appointmentDate} is: ${code}. Enter this code to start the appointment.`
+        );
+      }
       
       // Notify client
       await this.notificationService.sendPushNotificationToUser(
