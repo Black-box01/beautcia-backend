@@ -598,14 +598,17 @@ export class AnalyticsService {
         FROM "Report"`
       );
 
-      // Top cities (by user city column)
+      // Top cities (by user city column, with real booking revenue)
       const cityStats = await this.databaseService.query(
         `SELECT 
-          COALESCE(NULLIF(city, ''), 'Unknown') as city,
-          COUNT(*) as "userCount"
-        FROM "User"
-        WHERE city IS NOT NULL AND city != ''
-        GROUP BY city
+          COALESCE(NULLIF(u.city, ''), 'Unknown') as city,
+          COUNT(DISTINCT u.id) as "userCount",
+          COUNT(b.id) as "bookingCount",
+          COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as "revenue"
+        FROM "User" u
+        LEFT JOIN "Booking" b ON b."clientId" = u.id
+        WHERE u.city IS NOT NULL AND u.city != ''
+        GROUP BY u.city
         ORDER BY "userCount" DESC
         LIMIT 5`
       );
@@ -750,6 +753,8 @@ export class AnalyticsService {
         cityPerformance: cityStats.map((r: any) => ({
           name: r.city,
           users: parseInt(r.usercount),
+          bookings: parseInt(r.bookingcount),
+          revenue: parseFloat(r.revenue) || 0,
         })),
         revenue: {
           total: parseFloat(revenueStats[0]?.totalRevenue || '0'),
