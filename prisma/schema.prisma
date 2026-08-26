@@ -562,3 +562,26 @@ model VisitorEvent {
   @@index([createdAt])
   @@index([siteId, eventType, createdAt])
 }
+
+model AuditLog {
+  id          String   @id @default(dbgenerated("('audit_'::text || uuid_generate_v4())"))
+  userId      String?
+  userEmail   String?
+  userName    String?
+  action      String
+  entity      String?
+  entityId    String?
+  description String
+  details     Json     @default("{}")
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([action])
+  @@index([entity])
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+  @@index([userEmail])
+  @@index([action, entity])
+  @@index([userId, createdAt(sort: Desc)])
+}

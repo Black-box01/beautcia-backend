@@ -599,19 +599,24 @@ export class AnalyticsService {
       );
 
       // Top cities (by user city column, with real booking revenue)
-      const cityStats = await this.databaseService.query(
-        `SELECT 
-          COALESCE(NULLIF(u.city, ''), 'Unknown') as city,
-          COUNT(DISTINCT u.id) as "userCount",
-          COUNT(b.id) as "bookingCount",
-          COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as "revenue"
-        FROM "User" u
-        LEFT JOIN "Booking" b ON b."clientId" = u.id
-        WHERE u.city IS NOT NULL AND u.city != ''
-        GROUP BY u.city
-        ORDER BY "userCount" DESC
-        LIMIT 5`
-      );
+      let cityStats: any[] = [];
+      try {
+        cityStats = await this.databaseService.query(
+          `SELECT 
+            COALESCE(NULLIF(u.city, ''), 'Unknown') as city,
+            COUNT(DISTINCT u.id) as "userCount",
+            COUNT(b.id) as "bookingCount",
+            COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as "revenue"
+          FROM "User" u
+          LEFT JOIN "Booking" b ON b."clientId" = u.id
+          WHERE u.city IS NOT NULL AND u.city != ''
+          GROUP BY u.city
+          ORDER BY "userCount" DESC
+          LIMIT 5`
+        );
+      } catch (err) {
+        this.logger.warn('City stats query failed:', (err as Error).message);
+      }
 
       // Active bookings (confirmed or in-progress)
       const activeBookings = await this.databaseService.query(
@@ -660,45 +665,50 @@ export class AnalyticsService {
       );
 
       // Traffic sources (from WebsiteVisitor table, last 30 days)
-      const trafficSourceStats = await this.databaseService.query(
-        `SELECT
-          COUNT(*) FILTER (WHERE source_cat = 'Organic Search') as organic,
-          COUNT(*) FILTER (WHERE source_cat = 'Social Media') as social,
-          COUNT(*) FILTER (WHERE source_cat = 'Referrals') as referrals,
-          COUNT(*) FILTER (WHERE source_cat = 'Direct') as direct
-        FROM (
-          SELECT CASE
-            WHEN "utmMedium" = 'organic'
-              OR "utmSource" ILIKE '%google%'
-              OR "utmSource" ILIKE '%bing%'
-              OR "utmSource" ILIKE '%yahoo%'
-              OR "referrer" ILIKE '%google.%'
-              OR "referrer" ILIKE '%bing.%'
-              OR "referrer" ILIKE '%yahoo.%'
-              OR "referrer" ILIKE '%duckduckgo%'
-            THEN 'Organic Search'
-            WHEN "utmMedium" = 'social'
-              OR "utmSource" ILIKE '%facebook%'
-              OR "utmSource" ILIKE '%instagram%'
-              OR "utmSource" ILIKE '%tiktok%'
-              OR "utmSource" ILIKE '%twitter%'
-              OR "utmSource" ILIKE '%linkedin%'
-              OR "referrer" ILIKE '%facebook.%'
-              OR "referrer" ILIKE '%instagram.%'
-              OR "referrer" ILIKE '%tiktok.%'
-              OR "referrer" ILIKE '%twitter.%'
-              OR "referrer" ILIKE '%linkedin.%'
-              OR "referrer" ILIKE '%pinterest.%'
-              OR "referrer" ILIKE '%youtube.%'
-            THEN 'Social Media'
-            WHEN "referrer" IS NOT NULL AND "referrer" != ''
-            THEN 'Referrals'
-            ELSE 'Direct'
-          END as source_cat
-          FROM "WebsiteVisitor"
-          WHERE "entryAt" >= NOW() - INTERVAL '30 days'
-        ) classified`
-      );
+      let trafficSourceStats: any[] = [];
+      try {
+        trafficSourceStats = await this.databaseService.query(
+          `SELECT
+            COUNT(*) FILTER (WHERE source_cat = 'Organic Search') as organic,
+            COUNT(*) FILTER (WHERE source_cat = 'Social Media') as social,
+            COUNT(*) FILTER (WHERE source_cat = 'Referrals') as referrals,
+            COUNT(*) FILTER (WHERE source_cat = 'Direct') as direct
+          FROM (
+            SELECT CASE
+              WHEN "utmMedium" = 'organic'
+                OR "utmSource" ILIKE '%google%'
+                OR "utmSource" ILIKE '%bing%'
+                OR "utmSource" ILIKE '%yahoo%'
+                OR "referrer" ILIKE '%google.%'
+                OR "referrer" ILIKE '%bing.%'
+                OR "referrer" ILIKE '%yahoo.%'
+                OR "referrer" ILIKE '%duckduckgo%'
+              THEN 'Organic Search'
+              WHEN "utmMedium" = 'social'
+                OR "utmSource" ILIKE '%facebook%'
+                OR "utmSource" ILIKE '%instagram%'
+                OR "utmSource" ILIKE '%tiktok%'
+                OR "utmSource" ILIKE '%twitter%'
+                OR "utmSource" ILIKE '%linkedin%'
+                OR "referrer" ILIKE '%facebook.%'
+                OR "referrer" ILIKE '%instagram.%'
+                OR "referrer" ILIKE '%tiktok.%'
+                OR "referrer" ILIKE '%twitter.%'
+                OR "referrer" ILIKE '%linkedin.%'
+                OR "referrer" ILIKE '%pinterest.%'
+                OR "referrer" ILIKE '%youtube.%'
+              THEN 'Social Media'
+              WHEN "referrer" IS NOT NULL AND "referrer" != ''
+              THEN 'Referrals'
+              ELSE 'Direct'
+            END as source_cat
+            FROM "WebsiteVisitor"
+            WHERE "entryAt" >= NOW() - INTERVAL '30 days'
+          ) classified`
+        );
+      } catch (err) {
+        this.logger.warn('Traffic sources query failed:', (err as Error).message);
+      }
 
       return {
         bookingGrowth: monthlyBookings.map((r: any) => ({
@@ -710,10 +720,10 @@ export class AnalyticsService {
           day: r.day,
           amount: parseFloat(r.amount) || 0,
         })),
-        topServices: topServices.map((r: any, i: number) => ({
+        topServices: topServices.map((r: any) => ({
           name: r.name,
           count: parseInt(r.count),
-          growth: i === 0 ? '+12%' : i === 1 ? '+8%' : '+24%',
+          growth: '0%',
         })),
         userGrowth: userGrowth.map((r: any) => ({
           day: r.day,

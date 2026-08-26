@@ -6,6 +6,8 @@ import {
 } from '@nestjs/platform-express';
 import express from 'express';
 import { join } from 'path';
+import { AuditLogInterceptor } from './audit-log/audit-log.interceptor';
+import { AuditLogService } from './audit-log/audit-log.service';
 
 // Create a cached instance of the NestJS app for Vercel
 let cachedApp: any = null;
@@ -67,6 +69,11 @@ async function getOrCreateApp() {
     app.enableShutdownHooks();
 
     await app.init();
+
+    // Register global audit log interceptor
+    const auditLogService = app.get(AuditLogService);
+    app.useGlobalInterceptors(new AuditLogInterceptor(auditLogService));
+
     cachedApp = expressApp;
     console.log('NestJS app initialized successfully');
   }
@@ -111,6 +118,11 @@ async function bootstrap() {
   }
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Register global audit log interceptor
+  const auditLogService = app.get(AuditLogService);
+  app.useGlobalInterceptors(new AuditLogInterceptor(auditLogService));
+
   // Enable CORS so the Expo app and Admin dashboard can reach this API
   app.enableCors({
     origin: [

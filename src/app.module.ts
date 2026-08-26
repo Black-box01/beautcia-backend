@@ -30,6 +30,7 @@ import { BlogModule } from './blog/blog.module';
 import { FaqModule } from './faq/faq.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
 import { SiteContentModule } from './site-content/site-content.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     FaqModule,
     TestimonialsModule,
     SiteContentModule,
+    AuditLogModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

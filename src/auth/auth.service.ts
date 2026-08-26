@@ -12,6 +12,7 @@ import { JwtPayload } from './strategies/jwt.strategy';
 import { EmailService } from '../email/email.service';
 import { ConfigService } from '@nestjs/config';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 @Injectable()
 export class AuthService {
@@ -20,6 +21,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly emailService: EmailService,
     private readonly configService: ConfigService,
+    private readonly auditLogService: AuditLogService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -516,6 +518,19 @@ export class AuthService {
       };
 
       const token = this.jwtService.sign(payload);
+
+      // Log admin login to audit trail (fire-and-forget)
+      if (['admin', 'super_admin', 'marketer'].includes(user.role?.toLowerCase())) {
+        this.auditLogService.log({
+          userId: user.id,
+          userEmail: user.email,
+          userName: user.name,
+          action: 'LOGIN',
+          entity: 'Auth',
+          description: `${user.name} logged in to admin dashboard`,
+          details: { role: user.role, loginType: 'admin' },
+        }).catch(() => {});
+      }
 
       return {
         user: {
