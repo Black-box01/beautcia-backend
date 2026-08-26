@@ -18,7 +18,7 @@ export class WithdrawalService {
   async findAll() {
     this.logger.log('Getting all withdrawals for admin');
     const withdrawals = await this.databaseService.query(
-      `SELECT w.*, b.name as "businessName"
+      `SELECT w.*, b.name as "businessName", b.balance as "businessBalance", b.email as "businessEmail", b.id as "businessId"
        FROM "Withdrawal" w
        JOIN "Business" b ON w."businessId" = b.id
        ORDER BY w."createdAt" DESC`,
@@ -28,6 +28,9 @@ export class WithdrawalService {
       ...w,
       business: {
         name: w.businessName,
+        balance: w.businessBalance ?? 0,
+        email: w.businessEmail,
+        id: w.businessId,
       },
     }));
   }

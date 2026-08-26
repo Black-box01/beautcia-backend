@@ -373,6 +373,36 @@ export class BookingController {
     );
   }
 
+  @Post(':id/client-location')
+  @UseGuards(JwtAuthGuard)
+  async submitClientLocation(
+    @Param('id') id: string,
+    @Body() body: {
+      lat: number;
+      lng: number;
+      address?: string;
+      city?: string;
+      state?: string;
+      country?: string;
+      postalCode?: string;
+      accuracy?: number;
+    },
+    @Request() req,
+  ) {
+    return this.bookingService.submitClientLocation(
+      id,
+      req.user.userId,
+      body.lat,
+      body.lng,
+      body.address,
+      body.city,
+      body.state,
+      body.country,
+      body.postalCode,
+      body.accuracy,
+    );
+  }
+
   @Get('admin/vendor-locations')
   @UseGuards(JwtAuthGuard)
   async getVendorLocations(@Request() req) {
@@ -411,6 +441,47 @@ export class BookingController {
        LEFT JOIN "Service" s ON b."serviceId" = s.id
        WHERE b."vendorStartLat" IS NOT NULL
        ORDER BY b."updatedAt" DESC`
+    );
+  }
+
+  @Get('admin/client-locations')
+  @UseGuards(JwtAuthGuard)
+  async getClientLocations(@Request() req) {
+    // Verify admin access
+    const user = await this.databaseService.query(
+      'SELECT role FROM "User" WHERE id = $1',
+      [req.user.userId]
+    );
+
+    if (user.length === 0 || !['admin', 'super_admin'].includes(user[0].role)) {
+      throw new ForbiddenException('Admin access required');
+    }
+
+    // Fetch bookings with client location data
+    return this.databaseService.query(
+      `SELECT 
+        b.id,
+        b.date,
+        b.status,
+        b."clientStartLat",
+        b."clientStartLng",
+        b."clientStartAddress",
+        b."clientStartCity",
+        b."clientStartState",
+        b."clientStartCountry",
+        b."clientStartPostalCode",
+        b."clientStartAccuracy",
+        b."clientLocationCapturedAt" as "capturedAt",
+        u.name as "clientName",
+        u.email as "clientEmail",
+        bus.name as "businessName",
+        s.name as "serviceName"
+       FROM "Booking" b
+       LEFT JOIN "User" u ON b."clientId" = u.id
+       LEFT JOIN "Business" bus ON b."businessId" = bus.id
+       LEFT JOIN "Service" s ON b."serviceId" = s.id
+       WHERE b."clientStartLat" IS NOT NULL
+       ORDER BY b."clientLocationCapturedAt" DESC`
     );
   }
 }

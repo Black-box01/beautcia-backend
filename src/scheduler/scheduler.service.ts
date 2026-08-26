@@ -404,8 +404,16 @@ export class SchedulerService {
             servicePrice = booking.onSitePrice;
           }
 
-          const businessPayment = servicePrice * 0.9; // 90% to business
-          const commission = servicePrice * 0.1; // 10% commission
+          const completedCountResult = await this.databaseService.query(
+            `SELECT COUNT(*) as count FROM "Booking" 
+             WHERE "businessId" = $1 AND status IN ('completed', 'paid') 
+             AND "paymentStatus" = 'paid_to_business'`,
+            [booking.businessId],
+          );
+          const completedCount = parseInt(completedCountResult[0]?.count || '0', 10);
+          const isFreeBooking = completedCount < 3;
+          const businessPayment = isFreeBooking ? servicePrice : servicePrice * 0.9;
+          const commission = isFreeBooking ? 0 : servicePrice * 0.1;
 
           // Credit business wallet
           await this.databaseService.query(

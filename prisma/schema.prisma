@@ -108,6 +108,17 @@ model Booking {
   vendorStartCountry    String?
   vendorStartPostalCode String?
   vendorStartAccuracy   Float?    @db.Real
+
+  // Client location tracking (dispute resolution)
+  clientStartLat        Float?    @db.Real
+  clientStartLng        Float?    @db.Real
+  clientStartAddress    String?
+  clientStartCity       String?
+  clientStartState      String?
+  clientStartCountry    String?
+  clientStartPostalCode String?
+  clientStartAccuracy   Float?    @db.Real
+  clientLocationCapturedAt DateTime? @db.Timestamptz(6)
   
   autoCompletionChecked   Boolean?  @default(false) // Whether auto-completion was processed
   
@@ -282,17 +293,20 @@ model Review {
 }
 
 model Report {
-  id          String   @id @default(dbgenerated("('report_'::text || uuid_generate_v4())"))
-  bookingId   String
-  userId      String
-  reason      String
-  description String?
-  status      String   @default("pending")
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  id               String   @id @default(dbgenerated("('report_'::text || uuid_generate_v4())"))
+  bookingId        String
+  userId           String
+  reason           String
+  description      String?
+  attachments      String[] @default([])
+  paymentAmount    Float?
+  paymentDescription String?
+  status           String   @default("pending")
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
-  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking          Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([bookingId], map: "idx_report_booking")
   @@index([userId], map: "idx_report_user")

@@ -22,6 +22,20 @@ export class BookingService {
     private readonly receiptService: ReceiptService,
   ) {}
 
+  /**
+   * Count completed/paid bookings for a business to determine fee eligibility.
+   * New vendors get their first 3 bookings free (no 10% platform fee).
+   */
+  private async getCompletedBookingCount(businessId: string): Promise<number> {
+    const result = await this.databaseService.query(
+      `SELECT COUNT(*) as count FROM "Booking" 
+       WHERE "businessId" = $1 AND status IN ('completed', 'paid') 
+       AND "paymentStatus" = 'paid_to_business'`,
+      [businessId],
+    );
+    return parseInt(result[0]?.count || '0', 10);
+  }
+
   async create(userId: string, createBookingDto: CreateBookingDto) {
     try {
       console.log('Creating booking for user:', userId);
@@ -2010,10 +2024,12 @@ export class BookingService {
         servicePrice = booking.serviceHomeServicePrice;
       }
 
-      const businessPayment = servicePrice * 0.9; // 90% to business
-      const commission = servicePrice * 0.1; // 10% commission
+      const completedCount = await this.getCompletedBookingCount(booking.businessId);
+      const isFreeBooking = completedCount < 3;
+      const businessPayment = isFreeBooking ? servicePrice : servicePrice * 0.9;
+      const commission = isFreeBooking ? 0 : servicePrice * 0.1;
 
-      // Update business balance (add 90% of service price)
+      // Update business balance
       await this.databaseService.query(
         'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
         [businessPayment, booking.businessId],
@@ -2332,6 +2348,11 @@ export class BookingService {
         servicePrice = booking.serviceOnSitePrice;
       }
 
+      const completedCount = await this.getCompletedBookingCount(booking.businessId);
+      const isFreeBooking = completedCount < 3;
+      const businessPayment = isFreeBooking ? servicePrice : servicePrice * 0.9;
+      const commission = isFreeBooking ? 0 : servicePrice * 0.1;
+
       console.log('[Receive Payment] Payment calculation:', {
         bookingId: booking.id,
         notes: booking.notes,
@@ -2339,12 +2360,11 @@ export class BookingService {
         homeServicePrice: booking.serviceHomeServicePrice,
         onSitePrice: booking.serviceOnSitePrice,
         finalServicePrice: servicePrice,
-        businessPayment: servicePrice * 0.9,
-        commission: servicePrice * 0.1
+        completedBookings: completedCount,
+        isFreeBooking,
+        businessPayment,
+        commission
       });
-
-      const businessPayment = servicePrice * 0.9; // 90% to business
-      const commission = servicePrice * 0.1; // 10% commission
 
       // Credit the BUSINESS wallet balance (Business table)
       await this.databaseService.query(
@@ -2866,6 +2886,59 @@ export class BookingService {
     };
   }
 
+  // Submit client location for dispute resolution
+  async submitClientLocation(
+    bookingId: string,
+    userId: string,
+    lat: number,
+    lng: number,
+    address?: string,
+    city?: string,
+    state?: string,
+    country?: string,
+    postalCode?: string,
+    accuracy?: number,
+  ) {
+    const bookings = await this.databaseService.query(
+      'SELECT * FROM "Booking" WHERE id = $1',
+      [bookingId]
+    );
+
+    if (bookings.length === 0) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    const booking = bookings[0];
+
+    // Verify user is the client who owns this booking
+    if (booking.clientId !== userId) {
+      throw new ForbiddenException('Only the client can submit their location for this booking');
+    }
+
+    // Update booking with client location data (overwrite any previous capture for live updates)
+    await this.databaseService.query(
+      `UPDATE "Booking" 
+       SET "clientStartLat" = $2,
+           "clientStartLng" = $3,
+           "clientStartAddress" = COALESCE($4, "clientStartAddress"),
+           "clientStartCity" = COALESCE($5, "clientStartCity"),
+           "clientStartState" = COALESCE($6, "clientStartState"),
+           "clientStartCountry" = COALESCE($7, "clientStartCountry"),
+           "clientStartPostalCode" = COALESCE($8, "clientStartPostalCode"),
+           "clientStartAccuracy" = COALESCE($9, "clientStartAccuracy"),
+           "clientLocationCapturedAt" = NOW(),
+           "updatedAt" = NOW()
+       WHERE id = $1`,
+      [bookingId, lat, lng, address, city, state, country, postalCode, accuracy]
+    );
+
+    return {
+      success: true,
+      message: 'Client location saved successfully',
+      capturedAt: new Date(),
+    };
+  }
+
   // Recurring appointment payment request methods
   async getPendingRecurringRequests(userId: string) {
     const requests = await this.databaseService.query(
@@ -2932,10 +3005,13 @@ export class BookingService {
         [request.servicePrice, userId],
       );
 
-      // Add to business balance (90%)
+      // Add to business balance (first 3 bookings free, then 90%)
+      const completedCount = await this.getCompletedBookingCount(request.businessId);
+      const isFreeBooking = completedCount < 3;
+      const businessPayment = isFreeBooking ? request.servicePrice : request.servicePrice * 0.9;
       await this.databaseService.query(
         'UPDATE "Business" SET balance = balance + $1 WHERE id = $2',
-        [request.servicePrice * 0.9, request.businessId],
+        [businessPayment, request.businessId],
       );
     }
 

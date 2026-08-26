@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, IsUUID } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsUUID, IsArray, IsNumber } from 'class-validator';
 
 export class CreateReportDto {
   @IsNotEmpty()
@@ -12,4 +12,17 @@ export class CreateReportDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  attachments?: string[];
+
+  @IsOptional()
+  @IsNumber()
+  paymentAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  paymentDescription?: string;
 }

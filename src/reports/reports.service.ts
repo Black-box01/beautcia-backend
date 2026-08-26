@@ -11,7 +11,7 @@ export class ReportsService {
   constructor(private readonly databaseService: DatabaseService) {}
 
   async create(userId: string, createReportDto: CreateReportDto) {
-    const { bookingId, reason, description } = createReportDto;
+    const { bookingId, reason, description, attachments, paymentAmount, paymentDescription } = createReportDto;
 
     // Check if booking exists
     const bookings = await this.databaseService.query(
@@ -54,12 +54,12 @@ export class ReportsService {
       );
     }
 
-    // Insert report
+    // Insert report with optional attachments and payment details
     const result = await this.databaseService.query(
-      `INSERT INTO "Report" ("bookingId", "userId", "reason", "description")
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO "Report" ("bookingId", "userId", "reason", "description", "attachments", "paymentAmount", "paymentDescription")
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [bookingId, userId, reason, description],
+      [bookingId, userId, reason, description || null, attachments || [], paymentAmount || null, paymentDescription || null],
     );
 
     return result[0];

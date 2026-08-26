@@ -848,7 +848,15 @@ export class NotificationsService {
     }
 
     const servicePrice = services[0].price;
-    const platformFee = servicePrice * 0.10; // 10% platform fee
+    const completedCountResult = await this.databaseService.query(
+      `SELECT COUNT(*) as count FROM "Booking" 
+       WHERE "businessId" = $1 AND status IN ('completed', 'paid') 
+       AND "paymentStatus" = 'paid_to_business'`,
+      [appointment.businessId],
+    );
+    const completedCount = parseInt(completedCountResult[0]?.count || '0', 10);
+    const isFreeBooking = completedCount < 3;
+    const platformFee = isFreeBooking ? 0 : servicePrice * 0.10;
     const vendorAmount = servicePrice - platformFee;
 
     // Add to vendor balance
