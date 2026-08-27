@@ -163,4 +163,16 @@ export class AnalyticsController {
       data: activity,
     };
   }
+
+  @Get('page')
+  async getAnalyticsPage(
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const data = await this.analyticsService.getAnalyticsPage(dateFrom, dateTo);
+    return {
+      success: true,
+      data,
+    };
+  }
 }

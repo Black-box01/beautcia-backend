@@ -886,4 +886,304 @@ export class AnalyticsService {
       throw error;
     }
   }
+
+  /**
+   * Analytics page data — real database values for revenue, users, bookings.
+   * Accepts optional dateFrom/dateTo to filter by the global date range.
+   */
+  async getAnalyticsPage(dateFrom?: string, dateTo?: string) {
+    try {
+      // Build date filter fragments
+      const hasDateFilter = !!(dateFrom || dateTo);
+      const bookingDateFilter = hasDateFilter
+        ? `AND b.date >= '${dateFrom || '2020-01-01'}'::date AND b.date <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        : '';
+      const bookingDateFilterWhere = hasDateFilter
+        ? `WHERE b.date >= '${dateFrom || '2020-01-01'}'::date AND b.date <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        : '';
+      const userDateFilter = hasDateFilter
+        ? `AND "createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        : '';
+      const userDateFilterWhere = hasDateFilter
+        ? `WHERE "createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        : '';
+
+      // 1. Monthly revenue (last 6 months from Booking table, or date-filtered)
+      let monthlyRevenue: any[] = [];
+      try {
+        const revenueWhere = hasDateFilter
+          ? `${bookingDateFilterWhere} AND b."paymentStatus" IN ('paid', 'paid_to_business')`
+          : `WHERE b.date >= date_trunc('month', NOW()) - interval '5 months' AND b."paymentStatus" IN ('paid', 'paid_to_business')`;
+        monthlyRevenue = await this.databaseService.query(
+          `SELECT TO_CHAR(date_trunc('month', b.date), 'Mon') as month,
+                  TO_CHAR(date_trunc('month', b.date), 'YYYY-MM') as monthKey,
+                  COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as revenue
+           FROM "Booking" b
+           ${revenueWhere}
+           GROUP BY date_trunc('month', b.date), TO_CHAR(date_trunc('month', b.date), 'Mon')
+           ORDER BY date_trunc('month', b.date)`
+        );
+      } catch (e) { this.logger.warn('Monthly revenue query failed:', (e as Error).message); }
+
+      // 2. User acquisition — new clients vs vendors per month (last 6 months or date-filtered)
+      let userAcquisition: any[] = [];
+      try {
+        const userWhere = hasDateFilter
+          ? userDateFilterWhere
+          : `WHERE "createdAt" >= date_trunc('month', NOW()) - interval '5 months'`;
+        userAcquisition = await this.databaseService.query(
+          `SELECT TO_CHAR(date_trunc('month', "createdAt"), 'Mon') as month,
+                  TO_CHAR(date_trunc('month', "createdAt"), 'YYYY-MM') as monthKey,
+                  COUNT(*) FILTER (WHERE role = 'client') as clients,
+                  COUNT(*) FILTER (WHERE role IN ('business', 'vendor')) as vendors
+           FROM "User"
+           ${userWhere}
+           GROUP BY date_trunc('month', "createdAt"), TO_CHAR(date_trunc('month', "createdAt"), 'Mon')
+           ORDER BY date_trunc('month', "createdAt")`
+        );
+      } catch (e) { this.logger.warn('User acquisition query failed:', (e as Error).message); }
+
+      // 3. Booking categories — bookings grouped by service category
+      let bookingCategories: any[] = [];
+      try {
+        bookingCategories = await this.databaseService.query(
+          `SELECT COALESCE(NULLIF(s.category, ''), 'Other') as name,
+                  COUNT(*) as value
+           FROM "Booking" b
+           JOIN "Service" s ON b."serviceId" = s.id
+           ${bookingDateFilterWhere}
+           GROUP BY COALESCE(NULLIF(s.category, ''), 'Other')
+           ORDER BY value DESC
+           LIMIT 5`
+        );
+      } catch (e) { this.logger.warn('Booking categories query failed:', (e as Error).message); }
+
+      // 4. Peak booking hours — bookings grouped by hour of day
+      let hourlyBookings: any[] = [];
+      try {
+        hourlyBookings = await this.databaseService.query(
+          `SELECT EXTRACT(HOUR FROM b.date) as hour,
+                  COUNT(*) as count
+           FROM "Booking" b
+           ${bookingDateFilterWhere}
+           GROUP BY EXTRACT(HOUR FROM b.date)
+           ORDER BY hour`
+        );
+      } catch (e) { this.logger.warn('Hourly bookings query failed:', (e as Error).message); }
+
+      // 5. Booking status breakdown
+      let bookingStatuses: any[] = [];
+      try {
+        bookingStatuses = await this.databaseService.query(
+          `SELECT COALESCE(b.status, 'unknown') as status,
+                  COUNT(*) as count
+           FROM "Booking" b
+           ${bookingDateFilterWhere}
+           GROUP BY COALESCE(b.status, 'unknown')
+           ORDER BY count DESC`
+        );
+      } catch (e) { this.logger.warn('Booking status query failed:', (e as Error).message); }
+
+      // 6. Top 10 services by revenue
+      let topServices: any[] = [];
+      try {
+        const svcWhere = hasDateFilter
+          ? `WHERE b."paymentStatus" IN ('paid', 'paid_to_business') ${bookingDateFilter}`
+          : `WHERE b."paymentStatus" IN ('paid', 'paid_to_business')`;
+        topServices = await this.databaseService.query(
+          `SELECT s.name as service,
+                  COALESCE(NULLIF(s.category, ''), 'Other') as category,
+                  COUNT(*) as bookings,
+                  COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as revenue
+           FROM "Booking" b
+           JOIN "Service" s ON b."serviceId" = s.id
+           ${svcWhere}
+           GROUP BY s.id, s.name, s.category
+           ORDER BY revenue DESC
+           LIMIT 10`
+        );
+      } catch (e) { this.logger.warn('Top services query failed:', (e as Error).message); }
+
+      // 7. Top 10 businesses by revenue
+      let topBusinesses: any[] = [];
+      try {
+        const busWhere = hasDateFilter
+          ? `WHERE b."paymentStatus" IN ('paid', 'paid_to_business') ${bookingDateFilter}`
+          : `WHERE b."paymentStatus" IN ('paid', 'paid_to_business')`;
+        topBusinesses = await this.databaseService.query(
+          `SELECT bus.name as business,
+                  bus.city as city,
+                  COUNT(b.id) as bookings,
+                  COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as revenue,
+                  COALESCE(bus.rating, 0) as rating
+           FROM "Booking" b
+           JOIN "Business" bus ON b."businessId" = bus.id
+           ${busWhere}
+           GROUP BY bus.id, bus.name, bus.city, bus.rating
+           ORDER BY revenue DESC
+           LIMIT 10`
+        );
+      } catch (e) { this.logger.warn('Top businesses query failed:', (e as Error).message); }
+
+      // 8. Payment status breakdown
+      let paymentStatuses: any[] = [];
+      try {
+        paymentStatuses = await this.databaseService.query(
+          `SELECT COALESCE(b."paymentStatus", 'unknown') as status,
+                  COUNT(*) as count,
+                  COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as amount
+           FROM "Booking" b
+           ${bookingDateFilterWhere}
+           GROUP BY COALESCE(b."paymentStatus", 'unknown')
+           ORDER BY count DESC`
+        );
+      } catch (e) { this.logger.warn('Payment status query failed:', (e as Error).message); }
+
+      // 9. Weekly booking trend (last 8 weeks or date-filtered)
+      let weeklyBookings: any[] = [];
+      try {
+        const weekWhere = hasDateFilter
+          ? bookingDateFilterWhere
+          : `WHERE b.date >= date_trunc('week', NOW()) - interval '7 weeks'`;
+        weeklyBookings = await this.databaseService.query(
+          `SELECT TO_CHAR(date_trunc('week', b.date), 'Mon DD') as week,
+                  TO_CHAR(date_trunc('week', b.date), 'YYYY-MM-DD') as weekKey,
+                  COUNT(*) as bookings,
+                  COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as revenue
+           FROM "Booking" b
+           ${weekWhere}
+           GROUP BY date_trunc('week', b.date), TO_CHAR(date_trunc('week', b.date), 'Mon DD')
+           ORDER BY date_trunc('week', b.date)`
+        );
+      } catch (e) { this.logger.warn('Weekly bookings query failed:', (e as Error).message); }
+
+      // 10. Comprehensive summary KPIs
+      let summary = {
+        totalRevenue: 0, newUsers: 0, totalBookings: 0, avgOrderValue: 0,
+        totalBusinesses: 0, totalVendors: 0, totalClients: 0,
+        completedBookings: 0, cancelledBookings: 0, pendingBookings: 0,
+        totalRefunds: 0, completionRate: 0, cancellationRate: 0,
+        totalReviews: 0, avgRating: 0,
+      };
+      try {
+        const kpiWhere = hasDateFilter ? bookingDateFilterWhere : '';
+        const kpiRows = await this.databaseService.query(
+          `SELECT
+             COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as "totalRevenue",
+             COUNT(*) as "totalBookings",
+             COUNT(*) FILTER (WHERE b.status = 'completed') as "completedBookings",
+             COUNT(*) FILTER (WHERE b.status = 'cancelled') as "cancelledBookings",
+             COUNT(*) FILTER (WHERE b.status = 'pending') as "pendingBookings",
+             COALESCE(SUM(CASE WHEN b."autoRefundProcessed" THEN CAST(b."autoRefundAmount" AS DECIMAL) ELSE 0 END), 0) as "totalRefunds"
+           FROM "Booking" b
+           ${kpiWhere}`
+        );
+        const newUserFilter = hasDateFilter
+          ? `"createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${dateTo || '2099-12-31'}'::date + interval '1 day'`
+          : `"createdAt" >= date_trunc('month', NOW())`;
+        const userRows = await this.databaseService.query(
+          `SELECT
+             COUNT(*) FILTER (WHERE ${newUserFilter}) as "newUsers",
+             COUNT(*) FILTER (WHERE role = 'client') as "totalClients",
+             COUNT(*) FILTER (WHERE role IN ('business', 'vendor')) as "totalVendors"
+           FROM "User"`
+        );
+        const businessRows = await this.databaseService.query(
+          `SELECT COUNT(*) as count FROM "Business"`
+        );
+        const reviewRows = await this.databaseService.query(
+          `SELECT COUNT(*) as count, COALESCE(AVG(CAST(rating AS DECIMAL)), 0) as "avgRating" FROM "Review"`
+        );
+
+        const totalRevenue = parseFloat(kpiRows[0]?.totalrevenue || '0');
+        const totalBookings = parseInt(kpiRows[0]?.totalbookings || '0');
+        const completedBookings = parseInt(kpiRows[0]?.completedbookings || '0');
+        const cancelledBookings = parseInt(kpiRows[0]?.cancelledbookings || '0');
+        const pendingBookings = parseInt(kpiRows[0]?.pendingbookings || '0');
+        const totalRefunds = parseFloat(kpiRows[0]?.totalrefunds || '0');
+        const newUsers = parseInt(userRows[0]?.newusers || '0');
+        const totalClients = parseInt(userRows[0]?.totalclients || '0');
+        const totalVendors = parseInt(userRows[0]?.totalvendors || '0');
+        const totalBusinesses = parseInt(businessRows[0]?.count || '0');
+        const totalReviews = parseInt(reviewRows[0]?.count || '0');
+        const avgRating = parseFloat(reviewRows[0]?.avgRating || '0');
+        const avgOrderValue = totalBookings > 0 ? totalRevenue / totalBookings : 0;
+        const completionRate = totalBookings > 0 ? Math.round((completedBookings / totalBookings) * 100) : 0;
+        const cancellationRate = totalBookings > 0 ? Math.round((cancelledBookings / totalBookings) * 100) : 0;
+
+        summary = {
+          totalRevenue, newUsers, totalBookings, avgOrderValue,
+          totalBusinesses, totalVendors, totalClients,
+          completedBookings, cancelledBookings, pendingBookings,
+          totalRefunds, completionRate, cancellationRate,
+          totalReviews, avgRating: Math.round(avgRating * 10) / 10,
+        };
+      } catch (e) { this.logger.warn('Summary KPI query failed:', (e as Error).message); }
+
+      return {
+        monthlyRevenue: monthlyRevenue.map((r: any) => ({
+          month: r.month,
+          monthKey: r.monthkey,
+          revenue: parseFloat(r.revenue) || 0,
+        })),
+        userAcquisition: userAcquisition.map((r: any) => ({
+          month: r.month,
+          monthKey: r.monthkey,
+          clients: parseInt(r.clients) || 0,
+          vendors: parseInt(r.vendors) || 0,
+        })),
+        bookingCategories: bookingCategories.map((r: any) => ({
+          name: r.name,
+          value: parseInt(r.value) || 0,
+        })),
+        hourlyBookings: hourlyBookings.map((r: any) => {
+          const h = parseInt(r.hour);
+          const label = h === 0 ? '12am' : h < 12 ? `${h}am` : h === 12 ? '12pm' : `${h - 12}pm`;
+          return { hour: label, count: parseInt(r.count) || 0 };
+        }),
+        bookingStatuses: bookingStatuses.map((r: any) => ({
+          status: r.status,
+          count: parseInt(r.count) || 0,
+        })),
+        topServices: topServices.map((r: any) => ({
+          service: r.service,
+          category: r.category,
+          bookings: parseInt(r.bookings) || 0,
+          revenue: parseFloat(r.revenue) || 0,
+        })),
+        topBusinesses: topBusinesses.map((r: any) => ({
+          business: r.business,
+          city: r.city || '—',
+          bookings: parseInt(r.bookings) || 0,
+          revenue: parseFloat(r.revenue) || 0,
+          rating: parseFloat(r.rating) || 0,
+        })),
+        paymentStatuses: paymentStatuses.map((r: any) => ({
+          status: r.status,
+          count: parseInt(r.count) || 0,
+          amount: parseFloat(r.amount) || 0,
+        })),
+        weeklyBookings: weeklyBookings.map((r: any) => ({
+          week: r.week,
+          weekKey: r.weekkey,
+          bookings: parseInt(r.bookings) || 0,
+          revenue: parseFloat(r.revenue) || 0,
+        })),
+        summary,
+      };
+    } catch (error) {
+      this.logger.error('Analytics page data error:', (error as Error).message);
+      return {
+        monthlyRevenue: [], userAcquisition: [], bookingCategories: [], hourlyBookings: [],
+        bookingStatuses: [], topServices: [], topBusinesses: [], paymentStatuses: [], weeklyBookings: [],
+        summary: {
+          totalRevenue: 0, newUsers: 0, totalBookings: 0, avgOrderValue: 0,
+          totalBusinesses: 0, totalVendors: 0, totalClients: 0,
+          completedBookings: 0, cancelledBookings: 0, pendingBookings: 0,
+          totalRefunds: 0, completionRate: 0, cancellationRate: 0,
+          totalReviews: 0, avgRating: 0,
+        },
+      };
+    }
+  }
 }
