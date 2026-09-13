@@ -58,8 +58,8 @@ export class AuthService {
       const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
       // Create user with email not verified
-      const insertColumns = ['id', 'email', 'password', 'name', 'role', '"isEmailVerified"', '"referralCode"', '"referredBy"', '"createdAt"', '"updatedAt"'];
-      const insertValues = [
+      const insertColumns = ['id', 'email', 'password', 'name', 'role', '"isEmailVerified"', '"referralCode"', '"referredBy"'];
+      const insertValues: any[] = [
         uuidv4(),
         registerDto.email,
         hashedPassword,
@@ -70,7 +70,6 @@ export class AuthService {
         referrerId,
       ];
 
-      let paramIndex = insertValues.length + 1;
       if (registerDto.state) {
         insertColumns.push('"state"');
         insertValues.push(registerDto.state);
@@ -79,6 +78,9 @@ export class AuthService {
         insertColumns.push('"city"');
         insertValues.push(registerDto.city);
       }
+
+      // Timestamps use NOW() directly in SQL (not as a parameter)
+      insertColumns.push('"createdAt"', '"updatedAt"');
 
       const placeholders = insertValues.map((_, i) => `$${i + 1}`).join(', ');
 

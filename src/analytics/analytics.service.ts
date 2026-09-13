@@ -503,12 +503,20 @@ export class AnalyticsService {
   }
 
   /**
+   * Execute a query safely — returns fallback on error so Promise.all doesn't abort.
+   */
+  private async safeQuery(sql: string, fallback: any[] = []): Promise<any[]> {
+    try { return await this.databaseService.query(sql); }
+    catch (e) { this.logger.warn('Query failed:', (e as Error).message); return fallback; }
+  }
+
+  /**
    * Get comprehensive dashboard statistics
    */
   async getDashboardStats() {
     try {
       // Monthly booking growth (last 12 months)
-      const monthlyBookings = await this.databaseService.query(
+      let monthlyBookings: any = this.databaseService.query(
         `SELECT 
           TO_CHAR(date_trunc('month', "date"), 'Mon YYYY') as month,
           TO_CHAR(date_trunc('month', "date"), 'YYYY-MM') as monthKey,
@@ -521,7 +529,7 @@ export class AnalyticsService {
       );
 
       // Daily revenue (last 7 days)
-      const dailyRevenue = await this.databaseService.query(
+      let dailyRevenue: any = this.databaseService.query(
         `SELECT 
           TO_CHAR(date_trunc('day', "date"), 'Dy') as day,
           COALESCE(SUM(CAST("servicePrice" AS DECIMAL)), 0) as amount
@@ -533,7 +541,7 @@ export class AnalyticsService {
       );
 
       // Top services by booking count
-      const topServices = await this.databaseService.query(
+      let topServices: any = this.databaseService.query(
         `SELECT 
           s.name,
           COUNT(b.id) as count
@@ -545,7 +553,7 @@ export class AnalyticsService {
       );
 
       // User registration trends (monthly)
-      const userGrowth = await this.databaseService.query(
+      let userGrowth: any = this.databaseService.query(
         `SELECT 
           TO_CHAR(date_trunc('month', "createdAt"), 'Mon YYYY') as day,
           COUNT(*) as users
@@ -556,19 +564,19 @@ export class AnalyticsService {
       );
 
       // Conversion funnel
-      const totalUsers = await this.databaseService.query('SELECT COUNT(*) as count FROM "User"');
-      const totalBookingsResult = await this.databaseService.query('SELECT COUNT(*) as count FROM "Booking"');
-      const completedBookingsResult = await this.databaseService.query(
+      let totalUsers: any = this.databaseService.query('SELECT COUNT(*) as count FROM "User"');
+      let totalBookingsResult: any = this.databaseService.query('SELECT COUNT(*) as count FROM "Booking"');
+      let completedBookingsResult: any = this.databaseService.query(
         'SELECT COUNT(*) as count FROM "Booking" WHERE status = \'completed\''
       );
 
       // New users (last 30 days)
-      const newUsersResult = await this.databaseService.query(
+      let newUsersResult: any = this.databaseService.query(
         'SELECT COUNT(*) as count FROM "User" WHERE "createdAt" >= NOW() - INTERVAL \'30 days\''
       );
 
       // Device breakdown (from user deviceInfo JSON column)
-      const deviceStats = await this.databaseService.query(
+      let deviceStats: any = this.databaseService.query(
         `SELECT 
           COALESCE("deviceInfo"->>'osName', 'Unknown') as name,
           COUNT(*) as value
@@ -579,7 +587,7 @@ export class AnalyticsService {
       );
 
       // Reports/disputes
-      const recentReports = await this.databaseService.query(
+      let recentReports: any = this.databaseService.query(
         `SELECT id, "userId", "bookingId", reason, status, "createdAt"
         FROM "Report"
         ORDER BY "createdAt" DESC
@@ -587,7 +595,7 @@ export class AnalyticsService {
       );
 
       // Dispute metrics
-      const disputeMetrics = await this.databaseService.query(
+      let disputeMetrics: any = this.databaseService.query(
         `SELECT
           COUNT(*) as total,
           COUNT(*) FILTER (WHERE status = 'resolved') as resolved,
@@ -598,28 +606,44 @@ export class AnalyticsService {
         FROM "Report"`
       );
 
-      // Top cities (by user city column, with real booking revenue)
-      let cityStats: any[] = [];
-      try {
-        cityStats = await this.databaseService.query(
-          `SELECT 
+      // Top cities (combined from User city and Business city for richer data)
+      // Returns both registeredCount (all users) and activeUserCount (users with bookings)
+      let cityStats: any = this.safeQuery(
+        `SELECT
+          combined.city,
+          SUM(combined."registeredCount") as "registeredCount",
+          SUM(combined."activeUserCount") as "activeUserCount",
+          SUM(combined."bookingCount") as "bookingCount",
+          SUM(combined."revenue") as "revenue"
+        FROM (
+          SELECT
             COALESCE(NULLIF(u.city, ''), 'Unknown') as city,
-            COUNT(DISTINCT u.id) as "userCount",
+            COUNT(DISTINCT u.id) as "registeredCount",
+            COUNT(DISTINCT CASE WHEN b.id IS NOT NULL THEN u.id END) as "activeUserCount",
             COUNT(b.id) as "bookingCount",
             COALESCE(SUM(CAST(b."servicePrice" AS DECIMAL)), 0) as "revenue"
           FROM "User" u
           LEFT JOIN "Booking" b ON b."clientId" = u.id
-          WHERE u.city IS NOT NULL AND u.city != ''
-          GROUP BY u.city
-          ORDER BY "userCount" DESC
-          LIMIT 5`
-        );
-      } catch (err) {
-        this.logger.warn('City stats query failed:', (err as Error).message);
-      }
+          GROUP BY COALESCE(NULLIF(u.city, ''), 'Unknown')
+          UNION ALL
+          SELECT
+            COALESCE(NULLIF(bus.city, ''), 'Unknown') as city,
+            0 as "registeredCount",
+            COUNT(DISTINCT b2."clientId") as "activeUserCount",
+            COUNT(b2.id) as "bookingCount",
+            COALESCE(SUM(CAST(b2."servicePrice" AS DECIMAL)), 0) as "revenue"
+          FROM "Business" bus
+          INNER JOIN "Booking" b2 ON b2."businessId" = bus.id
+          GROUP BY COALESCE(NULLIF(bus.city, ''), 'Unknown')
+        ) combined
+        GROUP BY combined.city
+        HAVING SUM(combined."bookingCount") > 0
+        ORDER BY "revenue" DESC
+        LIMIT 5`
+      );
 
       // Active bookings (confirmed or in-progress)
-      const activeBookings = await this.databaseService.query(
+      let activeBookings: any = this.databaseService.query(
         `SELECT b.id, b.status, b."servicePrice", b.date, b."createdAt", b."paymentStatus",
                c.name as "clientName", c.id as "clientId",
                biz.name as "businessName", biz.id as "businessId",
@@ -633,7 +657,7 @@ export class AnalyticsService {
       );
 
       // Revenue by status + payout breakdown
-      const revenueStats = await this.databaseService.query(
+      let revenueStats: any = this.databaseService.query(
         `SELECT 
           COALESCE(SUM(CAST("servicePrice" AS DECIMAL)), 0) as "totalRevenue",
           COALESCE(SUM(CAST("servicePrice" AS DECIMAL)) FILTER (WHERE status = 'completed'), 0) as "completedRevenue",
@@ -645,70 +669,66 @@ export class AnalyticsService {
       );
 
       // Trend calculations (compare this month vs last month)
-      const thisMonthBookings = await this.databaseService.query(
+      let thisMonthBookings: any = this.databaseService.query(
         `SELECT COUNT(*) as count FROM "Booking" 
         WHERE "date" >= date_trunc('month', NOW())`
       );
-      const lastMonthBookings = await this.databaseService.query(
+      let lastMonthBookings: any = this.databaseService.query(
         `SELECT COUNT(*) as count FROM "Booking" 
         WHERE "date" >= date_trunc('month', NOW() - INTERVAL '1 month') 
         AND "date" < date_trunc('month', NOW())`
       );
-      const thisMonthUsers = await this.databaseService.query(
+      let thisMonthUsers: any = this.databaseService.query(
         `SELECT COUNT(*) as count FROM "User" 
         WHERE "createdAt" >= date_trunc('month', NOW())`
       );
-      const lastMonthUsers = await this.databaseService.query(
+      let lastMonthUsers: any = this.databaseService.query(
         `SELECT COUNT(*) as count FROM "User" 
         WHERE "createdAt" >= date_trunc('month', NOW() - INTERVAL '1 month') 
         AND "createdAt" < date_trunc('month', NOW())`
       );
 
       // Traffic sources (from WebsiteVisitor table, last 30 days)
-      let trafficSourceStats: any[] = [];
-      try {
-        trafficSourceStats = await this.databaseService.query(
-          `SELECT
-            COUNT(*) FILTER (WHERE source_cat = 'Organic Search') as organic,
-            COUNT(*) FILTER (WHERE source_cat = 'Social Media') as social,
-            COUNT(*) FILTER (WHERE source_cat = 'Referrals') as referrals,
-            COUNT(*) FILTER (WHERE source_cat = 'Direct') as direct
-          FROM (
-            SELECT CASE
-              WHEN "utmMedium" = 'organic'
-                OR "utmSource" ILIKE '%google%'
-                OR "utmSource" ILIKE '%bing%'
-                OR "utmSource" ILIKE '%yahoo%'
-                OR "referrer" ILIKE '%google.%'
-                OR "referrer" ILIKE '%bing.%'
-                OR "referrer" ILIKE '%yahoo.%'
-                OR "referrer" ILIKE '%duckduckgo%'
-              THEN 'Organic Search'
-              WHEN "utmMedium" = 'social'
-                OR "utmSource" ILIKE '%facebook%'
-                OR "utmSource" ILIKE '%instagram%'
-                OR "utmSource" ILIKE '%tiktok%'
-                OR "utmSource" ILIKE '%twitter%'
-                OR "utmSource" ILIKE '%linkedin%'
-                OR "referrer" ILIKE '%facebook.%'
-                OR "referrer" ILIKE '%instagram.%'
-                OR "referrer" ILIKE '%tiktok.%'
-                OR "referrer" ILIKE '%twitter.%'
-                OR "referrer" ILIKE '%linkedin.%'
-                OR "referrer" ILIKE '%pinterest.%'
-                OR "referrer" ILIKE '%youtube.%'
-              THEN 'Social Media'
-              WHEN "referrer" IS NOT NULL AND "referrer" != ''
-              THEN 'Referrals'
-              ELSE 'Direct'
-            END as source_cat
-            FROM "WebsiteVisitor"
-            WHERE "entryAt" >= NOW() - INTERVAL '30 days'
-          ) classified`
-        );
-      } catch (err) {
-        this.logger.warn('Traffic sources query failed:', (err as Error).message);
-      }
+      let trafficSourceStats: any = this.safeQuery(
+        `SELECT
+          COUNT(*) FILTER (WHERE source_cat = 'Organic Search') as organic,
+          COUNT(*) FILTER (WHERE source_cat = 'Social Media') as social,
+          COUNT(*) FILTER (WHERE source_cat = 'Referrals') as referrals,
+          COUNT(*) FILTER (WHERE source_cat = 'Direct') as direct
+        FROM (
+          SELECT CASE
+            WHEN "utmMedium" = 'organic' OR "utmSource" ILIKE '%google%' OR "utmSource" ILIKE '%bing%' OR "utmSource" ILIKE '%yahoo%'
+              OR "referrer" ILIKE '%google.%' OR "referrer" ILIKE '%bing.%' OR "referrer" ILIKE '%yahoo.%' OR "referrer" ILIKE '%duckduckgo%'
+            THEN 'Organic Search'
+            WHEN "utmMedium" = 'social' OR "utmSource" ILIKE '%facebook%' OR "utmSource" ILIKE '%instagram%' OR "utmSource" ILIKE '%tiktok%'
+              OR "utmSource" ILIKE '%twitter%' OR "utmSource" ILIKE '%linkedin%'
+              OR "referrer" ILIKE '%facebook.%' OR "referrer" ILIKE '%instagram.%' OR "referrer" ILIKE '%tiktok.%'
+              OR "referrer" ILIKE '%twitter.%' OR "referrer" ILIKE '%linkedin.%' OR "referrer" ILIKE '%pinterest.%' OR "referrer" ILIKE '%youtube.%'
+            THEN 'Social Media'
+            WHEN "referrer" IS NOT NULL AND "referrer" != '' THEN 'Referrals'
+            ELSE 'Direct'
+          END as source_cat
+          FROM "WebsiteVisitor"
+          WHERE "entryAt" >= NOW() - INTERVAL '30 days'
+        ) classified`
+      );
+
+      // Execute all queries in parallel
+      [
+        monthlyBookings, dailyRevenue, topServices, userGrowth,
+        totalUsers, totalBookingsResult, completedBookingsResult, newUsersResult,
+        deviceStats, recentReports, disputeMetrics, cityStats,
+        activeBookings, revenueStats,
+        thisMonthBookings, lastMonthBookings, thisMonthUsers, lastMonthUsers,
+        trafficSourceStats,
+      ] = await Promise.all([
+        monthlyBookings, dailyRevenue, topServices, userGrowth,
+        totalUsers, totalBookingsResult, completedBookingsResult, newUsersResult,
+        deviceStats, recentReports, disputeMetrics, cityStats,
+        activeBookings, revenueStats,
+        thisMonthBookings, lastMonthBookings, thisMonthUsers, lastMonthUsers,
+        trafficSourceStats,
+      ]);
 
       return {
         bookingGrowth: monthlyBookings.map((r: any) => ({
@@ -753,17 +773,18 @@ export class AnalyticsService {
         activeBookings: activeBookings.map((r: any) => ({
           id: r.id,
           status: r.status,
-          servicePrice: parseFloat(r.serviceprice || '0'),
+          servicePrice: parseFloat(r.servicePrice || '0'),
           date: r.date,
-          paymentStatus: r.paymentstatus,
+          paymentStatus: r.paymentStatus,
           clientName: r.clientName,
           businessName: r.businessName,
-          serviceName: r.servicename,
+          serviceName: r.serviceName,
         })),
         cityPerformance: cityStats.map((r: any) => ({
           name: r.city,
-          users: parseInt(r.usercount),
-          bookings: parseInt(r.bookingcount),
+          users: parseInt(r.activeUserCount) || 0,
+          registeredUsers: parseInt(r.registeredCount) || 0,
+          bookings: parseInt(r.bookingCount) || 0,
           revenue: parseFloat(r.revenue) || 0,
         })),
         revenue: {

@@ -7,6 +7,20 @@ type CloudinaryUploadResult = {
   url: string;
   public_id: string;
 };
+
+// Safely parse the galleryImages TEXT column (stores a JSON-array string).
+// A malformed/legacy value would otherwise throw inside findByOwner/findOne,
+// which have no try/catch, surfacing to the mobile app as a 500 on the
+// business home screen.
+function safeParseGalleryImages(value: any): any[] {
+  if (!value) return [];
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 @Injectable()
 export class BusinessService {
   constructor(
@@ -75,9 +89,7 @@ export class BusinessService {
               accountName: business.accountName,
               accountNumber: business.accountNumber,
               bankName: business.bankName,
-              galleryImages: business.galleryImages
-                ? JSON.parse(business.galleryImages)
-                : [], // Parse JSON string to array
+              galleryImages: safeParseGalleryImages(business.galleryImages),
               latenessFeeEnabled: business.latenessFeeEnabled ?? false,
               latenessFeeAmount:
                 business.latenessFeeAmount !== undefined &&
@@ -178,9 +190,7 @@ export class BusinessService {
       zipCode: business.zipCode,
       serviceAreas: business.serviceAreas,
       serviceArea: business.serviceArea,
-      galleryImages: business.galleryImages
-        ? JSON.parse(business.galleryImages)
-        : [], // Parse JSON string to array
+      galleryImages: safeParseGalleryImages(business.galleryImages),
       owner: {
         id: business.ownerId,
         role: 'business',
@@ -279,9 +289,7 @@ export class BusinessService {
       accountName: business.accountName,
       accountNumber: business.accountNumber,
       bankName: business.bankName,
-      galleryImages: business.galleryImages
-        ? JSON.parse(business.galleryImages)
-        : [], // Parse JSON string to array
+      galleryImages: safeParseGalleryImages(business.galleryImages),
       latenessFeeEnabled: business.latenessFeeEnabled ?? false,
       latenessFeeAmount:
         business.latenessFeeAmount !== undefined &&

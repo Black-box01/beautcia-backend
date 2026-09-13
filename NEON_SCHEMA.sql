@@ -16,6 +16,8 @@ CREATE TABLE "User" (
     "profileImageUrl" TEXT, -- Add profile image URL field
     address TEXT, -- Add address field for user addresses
     "phoneNumber" TEXT, -- Add phone number field for user phone numbers
+    "state" TEXT, -- Add state field
+    "city" TEXT, -- Add city field
     createdAt TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updatedAt TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

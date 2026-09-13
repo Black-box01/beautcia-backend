@@ -651,16 +651,32 @@ export class NotificationsService {
       }
 
       // Send via Expo SDK (handles chunking, retries, receipts)
+      // iOS-specific options: priority 'default' ensures immediate delivery,
+      // _displayInForeground shows notification when app is in foreground
       const chunks = expo.chunkPushNotifications([
-        { to: pushToken, title, body, sound: 'default' as const, badge: 1 },
+        {
+          to: pushToken,
+          title,
+          body,
+          sound: 'default' as const,
+          badge: 1,
+          priority: 'default' as const,
+          _displayInForeground: true,
+        },
       ]);
+
+      // Collect all ticket IDs for receipt checking
+      const allTicketIds: string[] = [];
 
       for (const chunk of chunks) {
         try {
-          const ticketIds = await expo.sendPushNotificationsAsync(chunk);
+          const tickets = await expo.sendPushNotificationsAsync(chunk);
 
-          // Check each ticket for errors
-          for (const ticket of ticketIds) {
+          // Check each ticket for immediate errors and collect IDs
+          for (const ticket of tickets) {
+            if (ticket.id) {
+              allTicketIds.push(ticket.id);
+            }
             if (ticket.status === 'error') {
               this.logger.error(`Push ticket error: ${ticket.message}`);
               // Clear stale token when device is no longer registered
@@ -678,9 +694,50 @@ export class NotificationsService {
         }
       }
 
-      this.logger.log('Push notification sent successfully');
+      // Schedule receipt check (fire-and-forget) to detect APNs delivery errors
+      // Receipts take ~30s to be available; this reveals if APNs rejected the notification
+      if (allTicketIds.length > 0) {
+        setTimeout(() => this.checkPushReceipts(allTicketIds, pushToken), 30000);
+      }
+
+      this.logger.log(`Push notification sent successfully (${allTicketIds.length} ticket(s))`);
     } catch (error) {
       this.logger.error('Error sending push notification:', error);
+    }
+  }
+
+  /**
+   * Check push delivery receipts to detect APNs/FCM delivery errors.
+   * Called 30s after sending to allow receipts to become available.
+   */
+  private async checkPushReceipts(ticketIds: string[], originalToken: string) {
+    try {
+      const { expo } = await getExpo();
+      const receipts = await expo.getPushReceiptsAsync(ticketIds);
+
+      for (const receipt of receipts) {
+        if (receipt.status === 'error') {
+          this.logger.error(
+            `Push receipt error for ticket ${receipt.id}: ${receipt.message}`,
+          );
+          // Common APNs errors: MissingCredentials, DeviceNotRegistered, BadDeviceToken
+          if (receipt.details?.error === 'DeviceNotRegistered' || receipt.details?.error === 'BadDeviceToken') {
+            await this.databaseService.query(
+              'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
+              [originalToken],
+            );
+            this.logger.log(`Cleared stale push token for ${receipt.details.error}`);
+          }
+          if (receipt.details?.error === 'MissingCredentials') {
+            this.logger.error(
+              'APNs/FCM credentials not configured! iOS push requires an APNs key (.p8) uploaded to Expo. ' +
+              'Run: eas credentials --platform ios (or expo push:ios:upload)',
+            );
+          }
+        }
+      }
+    } catch (error) {
+      this.logger.warn('Error checking push receipts (non-critical):', error);
     }
   }
 
@@ -1129,6 +1186,132 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(`Failed to send email to user ${userId}:`, error);
       throw error;
+    }
+  }
+
+  /**
+   * Log a notification to the NotificationLog table
+   */
+  async logNotification(params: {
+    recipientId?: string;
+    recipientName?: string;
+    recipientEmail?: string;
+    type: 'push' | 'email';
+    title?: string;
+    body?: string;
+    targetScope?: string;
+    targetRole?: string;
+    sentById?: string;
+    sentByName?: string;
+    sentByEmail?: string;
+    status?: string;
+    errorMessage?: string;
+  }) {
+    try {
+      await this.databaseService.query(
+        `INSERT INTO "NotificationLog"
+         (id, "recipientId", "recipientName", "recipientEmail", type, title, body,
+          "targetScope", "targetRole", "sentById", "sentByName", "sentByEmail",
+          status, "errorMessage", "createdAt")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())`,
+        [
+          params.recipientId || null,
+          params.recipientName || null,
+          params.recipientEmail || null,
+          params.type,
+          params.title || null,
+          params.body || null,
+          params.targetScope || null,
+          params.targetRole || null,
+          params.sentById || null,
+          params.sentByName || null,
+          params.sentByEmail || null,
+          params.status || 'success',
+          params.errorMessage || null,
+        ],
+      );
+    } catch (error) {
+      this.logger.error('Failed to log notification:', error);
+    }
+  }
+
+  /**
+   * Get notification history for admin dashboard.
+   * Excludes the development account (onyevide@gmail.com).
+   */
+  async getNotificationHistory(params: {
+    page?: number;
+    limit?: number;
+    type?: string;
+    search?: string;
+  }) {
+    try {
+      const page = Math.max(1, params.page || 1);
+      const limit = Math.min(100, Math.max(1, params.limit || 20));
+      const offset = (page - 1) * limit;
+
+      let whereClause = `WHERE nl."recipientEmail" != 'onyevide@gmail.com'`;
+      const queryParams: any[] = [];
+      let paramIndex = 1;
+
+      if (params.type && params.type !== 'all') {
+        queryParams.push(params.type);
+        whereClause += ` AND nl.type = $${paramIndex++}`;
+      }
+
+      if (params.search) {
+        queryParams.push(`%${params.search}%`);
+        whereClause += ` AND (nl."recipientName" ILIKE $${paramIndex} OR nl."recipientEmail" ILIKE $${paramIndex} OR nl.title ILIKE $${paramIndex})`;
+        paramIndex++;
+      }
+
+      // Get total count
+      const countResult = await this.databaseService.query(
+        `SELECT COUNT(*) as total FROM "NotificationLog" nl ${whereClause}`,
+        queryParams,
+      );
+      const total = parseInt(countResult[0]?.total || '0');
+
+      // Get paginated results
+      queryParams.push(limit, offset);
+      const logs = await this.databaseService.query(
+        `SELECT nl.id, nl."recipientId", nl."recipientName", nl."recipientEmail",
+                nl.type, nl.title, nl.body, nl."targetScope", nl."targetRole",
+                nl."sentById", nl."sentByName", nl."sentByEmail",
+                nl.status, nl."errorMessage", nl."createdAt"
+         FROM "NotificationLog" nl
+         ${whereClause}
+         ORDER BY nl."createdAt" DESC
+         LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
+        queryParams,
+      );
+
+      return { logs, total, page, limit };
+    } catch (error) {
+      this.logger.error('Failed to get notification history:', error);
+      return { logs: [], total: 0, page: 1, limit: 20 };
+    }
+  }
+
+  /**
+   * Get summary stats for notification history
+   */
+  async getNotificationStats() {
+    try {
+      const result = await this.databaseService.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE type = 'push') as "totalPush",
+           COUNT(*) FILTER (WHERE type = 'email') as "totalEmail",
+           COUNT(*) FILTER (WHERE type = 'push' AND status = 'success') as "pushSuccess",
+           COUNT(*) FILTER (WHERE type = 'email' AND status = 'success') as "emailSuccess",
+           COUNT(*) as "totalAll"
+         FROM "NotificationLog"
+         WHERE "recipientEmail" != 'onyevide@gmail.com'`,
+      );
+      return result[0] || {};
+    } catch (error) {
+      this.logger.error('Failed to get notification stats:', error);
+      return {};
     }
   }
 }

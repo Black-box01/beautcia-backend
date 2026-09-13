@@ -31,6 +31,7 @@ import { FaqModule } from './faq/faq.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
 import { SiteContentModule } from './site-content/site-content.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
+import { AppVersionModule } from './app-version/app-version.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
     TestimonialsModule,
     SiteContentModule,
     AuditLogModule,
+    AppVersionModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
