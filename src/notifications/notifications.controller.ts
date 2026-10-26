@@ -88,6 +88,7 @@ export class NotificationsController {
     
     try {
       let results: Array<{ userId: string; status: 'success' | 'error'; message: string }> = [];
+      const deliveryErrorCodes = new Set<string>();
 
       // Determine which users to send to
       let targetUserIds: string[] = [];
@@ -128,36 +129,66 @@ export class NotificationsController {
         };
       }
 
-      // Send notifications to each user and log
+      // Send notifications to each user and log — status reflects the actual
+      // Expo ticket outcome, not merely "the call did not throw"
       for (const userId of targetUserIds) {
         const userInfo = userMap.get(userId) || { name: '', email: '' };
         try {
-          await this.notificationsService.sendPushNotificationToUser(
+          const outcome = await this.notificationsService.sendPushNotificationToUser(
             userId,
             dto.title,
             dto.body,
           );
-          results.push({
-            userId,
-            status: 'success',
-            message: 'Notification sent successfully',
-          });
 
-          // Log the notification
-          await this.notificationsService.logNotification({
-            recipientId: userId,
-            recipientName: userInfo.name,
-            recipientEmail: userInfo.email,
-            type: 'push',
-            title: dto.title,
-            body: dto.body,
-            targetScope,
-            targetRole: dto.targetRole || undefined,
-            sentById: adminUserId,
-            sentByName: adminName,
-            sentByEmail: adminEmail,
-            status: 'success',
-          });
+          if (outcome.status === 'ok') {
+            results.push({
+              userId,
+              status: 'success',
+              message: 'Notification sent successfully',
+            });
+
+            // Log the notification
+            await this.notificationsService.logNotification({
+              recipientId: userId,
+              recipientName: userInfo.name,
+              recipientEmail: userInfo.email,
+              type: 'push',
+              title: dto.title,
+              body: dto.body,
+              targetScope,
+              targetRole: dto.targetRole || undefined,
+              sentById: adminUserId,
+              sentByName: adminName,
+              sentByEmail: adminEmail,
+              status: 'success',
+            });
+          } else {
+            // Expo rejected the dispatch (e.g. InvalidCredentials for Android
+            // devices when the FCM key is missing, or a stale token)
+            deliveryErrorCodes.add(outcome.errorCode || 'Unknown');
+            const failMessage = outcome.error || 'Failed to deliver push notification';
+            results.push({
+              userId,
+              status: 'error',
+              message: failMessage,
+            });
+
+            await this.notificationsService.logNotification({
+              recipientId: userId,
+              recipientName: userInfo.name,
+              recipientEmail: userInfo.email,
+              type: 'push',
+              title: dto.title,
+              body: dto.body,
+              targetScope,
+              targetRole: dto.targetRole || undefined,
+              sentById: adminUserId,
+              sentByName: adminName,
+              sentByEmail: adminEmail,
+              status: 'error',
+              errorMessage: failMessage,
+            });
+          }
         } catch (error) {
           results.push({
             userId,
@@ -189,10 +220,14 @@ export class NotificationsController {
 
       return {
         success: true,
-        message: `Push notification sent to ${successCount} user(s)`,
+        message:
+          errorCount > 0
+            ? `Push notification delivered to ${successCount} of ${targetUserIds.length} device(s) — ${errorCount} failed`
+            : `Push notification sent to ${successCount} user(s)`,
         totalTargeted: targetUserIds.length,
         successCount,
         errorCount,
+        deliveryErrors: Array.from(deliveryErrorCodes),
         results,
       };
     } catch (error) {

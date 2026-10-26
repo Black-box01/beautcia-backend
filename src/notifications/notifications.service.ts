@@ -5,14 +5,35 @@ import { EmailService } from '../email/email.service';
 // Lazy-loaded Expo SDK (ESM-only module — cannot use static import in CommonJS)
 let _Expo: any = null;
 let _expoInstance: any = null;
+let _warnedNoAccessToken = false;
 
 async function getExpo() {
   if (!_Expo) {
     const mod = await import('expo-server-sdk');
     _Expo = mod.Expo;
-    _expoInstance = new _Expo();
+    // accessToken is undefined-safe: Expo client works without it (unauthenticated
+    // rate limits), but a token raises send quotas and is required for large
+    // broadcasts. Set EXPO_ACCESS_TOKEN in .env / Vercel project env.
+    _expoInstance = new _Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
   }
   return { Expo: _Expo, expo: _expoInstance };
+}
+
+function warnIfNoExpoAccessToken(logger: Logger) {
+  if (!process.env.EXPO_ACCESS_TOKEN && !_warnedNoAccessToken) {
+    _warnedNoAccessToken = true;
+    logger.warn(
+      'EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits. ' +
+      'Generate one at expo.ai → Account → Tokens (or run: eas config --get EXPO_ACCESS_TOKEN).',
+    );
+  }
+}
+
+/** Result of a single push dispatch attempt through Expo. */
+export interface PushDeliveryOutcome {
+  status: 'ok' | 'failed';
+  error?: string;
+  errorCode?: string;
 }
 
 @Injectable()
@@ -634,23 +655,27 @@ export class NotificationsService {
   }
 
   /**
-   * Send push notification using Expo
+   * Send push notification using Expo.
+   * Returns the real delivery outcome instead of swallowing ticket errors,
+   * so callers (e.g. the admin broadcast endpoint) can report truthfully.
    */
   private async sendPushNotification(
     pushToken: string,
     title: string,
     body: string,
-  ) {
+  ): Promise<PushDeliveryOutcome> {
     try {
+      warnIfNoExpoAccessToken(this.logger);
       const { Expo, expo } = await getExpo();
 
       // Validate token before sending
       if (!Expo.isExpoPushToken(pushToken)) {
         this.logger.warn(`Invalid Expo push token: ${pushToken}`);
-        return;
+        return { status: 'failed', error: 'Invalid Expo push token', errorCode: 'InvalidToken' };
       }
 
-      // Send via Expo SDK (handles chunking, retries, receipts)
+      // Send via Expo SDK (ticket-level errors are returned synchronously —
+      // e.g. Android InvalidCredentials when the EAS project has no FCM key)
       // iOS-specific options: priority 'default' ensures immediate delivery,
       // _displayInForeground shows notification when app is in foreground
       const chunks = expo.chunkPushNotifications([
@@ -667,6 +692,7 @@ export class NotificationsService {
 
       // Collect all ticket IDs for receipt checking
       const allTicketIds: string[] = [];
+      let failedOutcome: PushDeliveryOutcome | null = null;
 
       for (const chunk of chunks) {
         try {
@@ -679,6 +705,11 @@ export class NotificationsService {
             }
             if (ticket.status === 'error') {
               this.logger.error(`Push ticket error: ${ticket.message}`);
+              failedOutcome = {
+                status: 'failed',
+                error: ticket.message,
+                errorCode: ticket.details?.error,
+              };
               // Clear stale token when device is no longer registered
               if (ticket.details?.error === 'DeviceNotRegistered') {
                 await this.databaseService.query(
@@ -691,18 +722,35 @@ export class NotificationsService {
           }
         } catch (chunkError) {
           this.logger.error('Error sending push chunk:', chunkError);
+          failedOutcome = {
+            status: 'failed',
+            error: chunkError?.message || 'Failed to send push chunk',
+            errorCode: 'ChunkError',
+          };
         }
       }
 
-      // Schedule receipt check (fire-and-forget) to detect APNs delivery errors
-      // Receipts take ~30s to be available; this reveals if APNs rejected the notification
+      // Schedule receipt check (fire-and-forget) to detect APNs/FCM delivery errors
+      // Receipts take ~30s to be available; this reveals if APNs rejected the notification.
+      // NOTE: on serverless (Vercel) the function may be frozen before this timer fires —
+      // ticket-level errors above are synchronous and already cover credential failures.
       if (allTicketIds.length > 0) {
         setTimeout(() => this.checkPushReceipts(allTicketIds, pushToken), 30000);
       }
 
+      if (failedOutcome) {
+        return failedOutcome;
+      }
+
       this.logger.log(`Push notification sent successfully (${allTicketIds.length} ticket(s))`);
+      return { status: 'ok' };
     } catch (error) {
       this.logger.error('Error sending push notification:', error);
+      return {
+        status: 'failed',
+        error: error?.message || 'Unexpected error sending push notification',
+        errorCode: 'SendException',
+      };
     }
   }
 
@@ -713,14 +761,17 @@ export class NotificationsService {
   private async checkPushReceipts(ticketIds: string[], originalToken: string) {
     try {
       const { expo } = await getExpo();
-      const receipts = await expo.getPushReceiptsAsync(ticketIds);
+      // expo-server-sdk v7: the method is getPushNotificationReceiptsAsync and
+      // returns an object keyed by receipt id (NOT an array) — requires an ids array.
+      const receiptsById = await expo.getPushNotificationReceiptsAsync(ticketIds);
 
-      for (const receipt of receipts) {
+      for (const receipt of Object.values(receiptsById as any[])) {
         if (receipt.status === 'error') {
           this.logger.error(
             `Push receipt error for ticket ${receipt.id}: ${receipt.message}`,
           );
           // Common APNs errors: MissingCredentials, DeviceNotRegistered, BadDeviceToken
+          // FCM errors: InvalidCredentials (missing FCM server key / google-services.json)
           if (receipt.details?.error === 'DeviceNotRegistered' || receipt.details?.error === 'BadDeviceToken') {
             await this.databaseService.query(
               'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
@@ -734,10 +785,16 @@ export class NotificationsService {
               'Run: eas credentials --platform ios (or expo push:ios:upload)',
             );
           }
+          if (receipt.details?.error === 'InvalidCredentials') {
+            this.logger.error(
+              'FCM credentials not configured for Android push! The EAS project needs ' +
+              'android.googleServicesFile (google-services.json) and a rebuilt app.',
+            );
+          }
         }
       }
     } catch (error) {
-      this.logger.warn('Error checking push receipts (non-critical):', error);
+      this.logger.error('Error checking push receipts:', error);
     }
   }
 
@@ -783,34 +840,37 @@ export class NotificationsService {
     userId: string,
     title: string,
     body: string,
-  ) {
-    try {
-      // Queue for Plan B fallback polling
-      this.queueNotification(userId, title, body);
+  ): Promise<PushDeliveryOutcome> {
+    // Get user's push token
+    const userResult = await this.databaseService.query(
+      `SELECT "pushToken" FROM "User" WHERE id = $1`,
+      [userId],
+    );
 
-      // Get user's push token
-      const userResult = await this.databaseService.query(
-        `SELECT "pushToken" FROM "User" WHERE id = $1`,
-        [userId],
-      );
-
-      if (!userResult || userResult.length === 0) {
-        throw new Error(`User ${userId} not found`);
-      }
-
-      const pushToken = userResult[0].pushToken;
-      if (!pushToken) {
-        throw new Error(`User ${userId} has no push token registered`);
-      }
-
-      // Send the push notification
-      await this.sendPushNotification(pushToken, title, body);
-      
-      this.logger.log(`Push notification sent to user ${userId}`);
-    } catch (error) {
-      this.logger.error(`Error sending push notification to user ${userId}:`, error);
-      throw error;
+    if (!userResult || userResult.length === 0) {
+      throw new Error(`User ${userId} not found`);
     }
+
+    const pushToken = userResult[0].pushToken;
+    if (!pushToken) {
+      throw new Error(`User ${userId} has no push token registered`);
+    }
+
+    // Queue for Plan B fallback polling
+    this.queueNotification(userId, title, body);
+
+    // Send the push notification — return the real delivery outcome so callers
+    // can distinguish "accepted by Expo" from actual dispatch failures
+    const outcome = await this.sendPushNotification(pushToken, title, body);
+
+    if (outcome.status === 'ok') {
+      this.logger.log(`Push notification sent to user ${userId}`);
+    } else {
+      this.logger.error(
+        `Push notification FAILED for user ${userId}: [${outcome.errorCode}] ${outcome.error}`,
+      );
+    }
+    return outcome;
   }
 
   /**
