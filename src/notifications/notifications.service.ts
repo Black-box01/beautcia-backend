@@ -7,9 +7,18 @@ let _Expo: any = null;
 let _expoInstance: any = null;
 let _warnedNoAccessToken = false;
 
+// TypeScript compiles `await import()` down to `require()` in CommonJS output,
+// which crashes on older Node serverless runtimes (Vercel) with
+// "require() of ES Module expo-server-sdk ... not supported". `new Function`
+// hides the import() from tsc so a TRUE dynamic ESM import survives compilation
+// on any Node >= 12.17, regardless of the deployed runtime version.
+const trueDynamicImport = new Function('specifier', 'return import(specifier)') as (
+  specifier: string,
+) => Promise<any>;
+
 async function getExpo() {
   if (!_Expo) {
-    const mod = await import('expo-server-sdk');
+    const mod = await trueDynamicImport('expo-server-sdk');
     _Expo = mod.Expo;
     // accessToken is undefined-safe: Expo client works without it (unauthenticated
     // rate limits), but a token raises send quotas and is required for large
