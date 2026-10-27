@@ -1250,7 +1250,12 @@ export class NotificationsService {
   }
 
   /**
-   * Log a notification to the NotificationLog table
+   * Persist an admin notification record (push/email) to the NotificationLog
+   * table for the History tab.
+   * NOTE: the "targetScope" column name is quoted camelCase and must match
+   * migrations/20260913000001_add_notification_log.sql exactly — an unquoted
+   * definition created a lowercase `targetscope` drift that silently broke
+   * every write. Keep this INSERT in sync with the live schema.
    */
   async logNotification(params: {
     recipientId?: string;
@@ -1291,7 +1296,11 @@ export class NotificationsService {
         ],
       );
     } catch (error) {
-      this.logger.error('Failed to log notification:', error);
+      // Non-fatal for the send itself, but NEVER silent: a swallowed failure
+      // here hides the entire admin notification history
+      this.logger.error(
+        `NOTIFICATION LOG WRITE FAILED (${params.type}/${params.status || 'success'} to ${params.recipientEmail || params.recipientId || '?'}): ${error?.message || error}`,
+      );
     }
   }
 
