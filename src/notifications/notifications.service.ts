@@ -18,7 +18,17 @@ const trueDynamicImport = new Function('specifier', 'return import(specifier)') 
 
 async function getExpo() {
   if (!_Expo) {
-    const mod = await trueDynamicImport('expo-server-sdk');
+    // The literal require() keeps expo-server-sdk visible to Vercel's
+    // file tracer (invisible dynamic imports get omitted from the lambda
+    // bundle: "Cannot find package 'expo-server-sdk'"). On runtimes that
+    // support require(esm) it resolves directly; on older ones it throws
+    // ERR_REQUIRE_ESM and we fall back to a true runtime import().
+    let mod: any;
+    try {
+      mod = require('expo-server-sdk');
+    } catch {
+      mod = await trueDynamicImport('expo-server-sdk');
+    }
     _Expo = mod.Expo;
     // accessToken is undefined-safe: Expo client works without it (unauthenticated
     // rate limits), but a token raises send quotas and is required for large
