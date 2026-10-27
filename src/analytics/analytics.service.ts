@@ -914,19 +914,25 @@ export class AnalyticsService {
    */
   async getAnalyticsPage(dateFrom?: string, dateTo?: string) {
     try {
+      // Only accept strict YYYY-MM-DD inputs before any interpolation —
+      // /analytics/page is unauthenticated, so raw query params are attacker-controlled.
+      // Anything else is treated as "no filter" (same path as unset params).
+      dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(dateFrom ?? '') ? dateFrom : undefined;
+      dateTo = /^\d{4}-\d{2}-\d{2}$/.test(dateTo ?? '') ? dateTo : undefined;
+
       // Build date filter fragments
       const hasDateFilter = !!(dateFrom || dateTo);
       const bookingDateFilter = hasDateFilter
-        ? `AND b.date >= '${dateFrom || '2020-01-01'}'::date AND b.date <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        ? `AND b.date >= '${dateFrom || '2020-01-01'}'::date AND b.date <= '${dateTo || '2099-12-31'}'::date + interval '1 day'`
         : '';
       const bookingDateFilterWhere = hasDateFilter
-        ? `WHERE b.date >= '${dateFrom || '2020-01-01'}'::date AND b.date <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        ? `WHERE b.date >= '${dateFrom || '2020-01-01'}'::date AND b.date <= '${dateTo || '2099-12-31'}'::date + interval '1 day'`
         : '';
       const userDateFilter = hasDateFilter
-        ? `AND "createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        ? `AND "createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${dateTo || '2099-12-31'}'::date + interval '1 day'`
         : '';
       const userDateFilterWhere = hasDateFilter
-        ? `WHERE "createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${(dateTo || '2099-12-31')}::date + interval '1 day'`
+        ? `WHERE "createdAt" >= '${dateFrom || '2020-01-01'}'::date AND "createdAt" <= '${dateTo || '2099-12-31'}'::date + interval '1 day'`
         : '';
 
       // 1. Monthly revenue (last 6 months from Booking table, or date-filtered)
@@ -1116,15 +1122,15 @@ export class AnalyticsService {
           `SELECT COUNT(*) as count, COALESCE(AVG(CAST(rating AS DECIMAL)), 0) as "avgRating" FROM "Review"`
         );
 
-        const totalRevenue = parseFloat(kpiRows[0]?.totalrevenue || '0');
-        const totalBookings = parseInt(kpiRows[0]?.totalbookings || '0');
-        const completedBookings = parseInt(kpiRows[0]?.completedbookings || '0');
-        const cancelledBookings = parseInt(kpiRows[0]?.cancelledbookings || '0');
-        const pendingBookings = parseInt(kpiRows[0]?.pendingbookings || '0');
-        const totalRefunds = parseFloat(kpiRows[0]?.totalrefunds || '0');
-        const newUsers = parseInt(userRows[0]?.newusers || '0');
-        const totalClients = parseInt(userRows[0]?.totalclients || '0');
-        const totalVendors = parseInt(userRows[0]?.totalvendors || '0');
+        const totalRevenue = parseFloat(kpiRows[0]?.totalRevenue || '0');
+        const totalBookings = parseInt(kpiRows[0]?.totalBookings || '0');
+        const completedBookings = parseInt(kpiRows[0]?.completedBookings || '0');
+        const cancelledBookings = parseInt(kpiRows[0]?.cancelledBookings || '0');
+        const pendingBookings = parseInt(kpiRows[0]?.pendingBookings || '0');
+        const totalRefunds = parseFloat(kpiRows[0]?.totalRefunds || '0');
+        const newUsers = parseInt(userRows[0]?.newUsers || '0');
+        const totalClients = parseInt(userRows[0]?.totalClients || '0');
+        const totalVendors = parseInt(userRows[0]?.totalVendors || '0');
         const totalBusinesses = parseInt(businessRows[0]?.count || '0');
         const totalReviews = parseInt(reviewRows[0]?.count || '0');
         const avgRating = parseFloat(reviewRows[0]?.avgRating || '0');
