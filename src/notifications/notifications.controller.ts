@@ -1,5 +1,6 @@
-import { Controller, Post, Get, Body, Query, Req, UseGuards, Logger } from '@nestjs/common';
+import { Controller, Post, Get, Patch, Delete, Body, Param, Query, Req, UseGuards, Logger } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
+import { ScheduledNotificationsService, CreateScheduleDto, UpdateScheduleDto } from './scheduled-notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -28,7 +29,10 @@ const DEV_ACCOUNT_EMAIL = 'onyevide@gmail.com';
 export class NotificationsController {
   private readonly logger = new Logger(NotificationsController.name);
 
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly scheduledNotificationsService: ScheduledNotificationsService,
+  ) {}
 
   @Get('pending')
   @UseGuards(JwtAuthGuard)
@@ -381,6 +385,93 @@ export class NotificationsController {
         message: error.message || 'Failed to send emails',
         results: [],
       };
+    }
+  }
+
+  // ------------------------------------------- Scheduled / recurring sends
+
+  /** Capture the admin's identity for schedule creator attribution. */
+  private async getScheduleCreator(req: any) {
+    const adminUserId = req.user.userId;
+    let adminName = 'Admin';
+    let adminEmail = '';
+    try {
+      const adminResult = await (this.notificationsService as any).databaseService.query(
+        'SELECT name, email FROM "User" WHERE id = $1',
+        [adminUserId],
+      );
+      if (adminResult.length > 0) {
+        adminName = adminResult[0].name || 'Admin';
+        adminEmail = adminResult[0].email || '';
+      }
+    } catch (e) {
+      // Non-critical — proceed with defaults
+    }
+    return { id: adminUserId, name: adminName, email: adminEmail };
+  }
+
+  @Post('admin/schedules')
+  @Roles('admin', 'super_admin')
+  async createSchedule(@Body() dto: CreateScheduleDto, @Req() req: any) {
+    this.logger.log(`Admin creating scheduled notification: ${dto.title}`);
+    try {
+      const creator = await this.getScheduleCreator(req);
+      const schedule = await this.scheduledNotificationsService.createSchedule(dto, creator);
+      return { success: true, message: 'Schedule created', schedule };
+    } catch (error) {
+      this.logger.error('Failed to create schedule:', error);
+      return { success: false, message: error.message || 'Failed to create schedule' };
+    }
+  }
+
+  @Get('admin/schedules')
+  @Roles('admin', 'super_admin')
+  async listSchedules() {
+    try {
+      const schedules = await this.scheduledNotificationsService.listSchedules();
+      return { success: true, schedules };
+    } catch (error) {
+      this.logger.error('Failed to list schedules:', error);
+      return { success: false, message: error.message || 'Failed to list schedules', schedules: [] };
+    }
+  }
+
+  @Patch('admin/schedules/:id')
+  @Roles('admin', 'super_admin')
+  async updateSchedule(@Param('id') id: string, @Body() dto: UpdateScheduleDto) {
+    this.logger.log(`Admin updating schedule ${id}`);
+    try {
+      const schedule = await this.scheduledNotificationsService.updateSchedule(id, dto);
+      return { success: true, message: 'Schedule updated', schedule };
+    } catch (error) {
+      this.logger.error(`Failed to update schedule ${id}:`, error);
+      return { success: false, message: error.message || 'Failed to update schedule' };
+    }
+  }
+
+  @Delete('admin/schedules/:id')
+  @Roles('admin', 'super_admin')
+  async cancelSchedule(@Param('id') id: string) {
+    this.logger.log(`Admin cancelling schedule ${id}`);
+    try {
+      const schedule = await this.scheduledNotificationsService.cancelSchedule(id);
+      return { success: true, message: 'Schedule cancelled', schedule };
+    } catch (error) {
+      this.logger.error(`Failed to cancel schedule ${id}:`, error);
+      return { success: false, message: error.message || 'Failed to cancel schedule' };
+    }
+  }
+
+  @Post('admin/schedules/:id/run-now')
+  @Roles('admin', 'super_admin')
+  async runScheduleNow(@Param('id') id: string) {
+    this.logger.log(`Admin triggering immediate run for schedule ${id}`);
+    try {
+      const schedule = await this.scheduledNotificationsService.runNow(id);
+      return { success: true, message: 'Schedule queued to run on the next cron tick', schedule };
+    } catch (error) {
+      this.logger.error(`Failed to run schedule ${id}:`, error);
+      return { success: false, message: error.message || 'Failed to run schedule' };
     }
   }
 }

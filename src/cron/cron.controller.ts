@@ -1,6 +1,7 @@
 import { Controller, Post, Logger, Req } from '@nestjs/common';
 import { SchedulerService } from '../scheduler/scheduler.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ScheduledNotificationsService } from '../notifications/scheduled-notifications.service';
 
 @Controller('cron')
 export class CronController {
@@ -9,6 +10,7 @@ export class CronController {
   constructor(
     private readonly schedulerService: SchedulerService,
     private readonly notificationsService: NotificationsService,
+    private readonly scheduledNotificationsService: ScheduledNotificationsService,
   ) {}
 
   // Security: Validate cron secret to prevent unauthorized access
@@ -165,6 +167,22 @@ export class CronController {
     } catch (error) {
       this.logger.error('Error processing reschedule notifications:', error);
       return { status: 'error', message: 'Failed to send reschedule notifications' };
+    }
+  }
+
+  @Post('scheduled-notifications')
+  async triggerScheduledNotifications(@Req() req: any) {
+    if (!this.validateCronSecret(req)) {
+      return { status: 'unauthorized', message: 'Invalid cron secret' };
+    }
+    
+    try {
+      this.logger.log('Triggering scheduled notifications processor...');
+      const result = await this.scheduledNotificationsService.processDueScheduledNotifications();
+      return { status: 'success', ...result };
+    } catch (error) {
+      this.logger.error('Error processing scheduled notifications:', error);
+      return { status: 'error', message: 'Failed to process scheduled notifications' };
     }
   }
 }
