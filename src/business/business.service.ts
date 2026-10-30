@@ -28,114 +28,80 @@ export class BusinessService {
     private readonly cloudinaryService: CloudinaryService,
   ) {}
 
-  async findAll() {
+  async findAll(options: { light?: boolean } = {}) {
     try {
       const businesses = await this.databaseService.query(
         `SELECT b.*, b."confirmed" 
          FROM "Business" b`,
       );
 
-      // Add related data and balance to each business
-      const businessesWithDetails = await Promise.all(
-        businesses.map(async (business) => {
-          try {
-            const services = await this.databaseService.query(
-              'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id],
-            );
+      if (options.light) {
+        // Card projection for mobile lists: no per-row enrichment, no PII.
+        return businesses.map((b) => this.shapeLightBusiness(b));
+      }
 
-            const staff = await this.databaseService.query(
-              'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const reviews = await this.databaseService.query(
-              'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const bookings = await this.databaseService.query(
-              'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const balance = await this.calculateBusinessBalance(business.id);
-
-            const result = {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              website: business.website,
-              openingHours: business.openingHours,
-              location: business.location,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              createdAt: business.createdAt,
-              updatedAt: business.updatedAt,
-              ownerId: business.ownerId,
-              profileImageUrl: business.profileImageUrl,
-              serviceLocation: business.serviceLocation,
-              serviceArea: business.serviceArea,
-              idType: business.idType,
-              idFrontUrl: business.idFrontUrl,
-              idBackUrl: business.idBackUrl,
-              facialVerificationUrl: business.facialVerificationUrl,
-              confirmed: business.confirmed,
-              workDays: business.workDays,
-              workHours: business.workHours,
-              accountName: business.accountName,
-              accountNumber: business.accountNumber,
-              bankName: business.bankName,
-              galleryImages: safeParseGalleryImages(business.galleryImages),
-              latenessFeeEnabled: business.latenessFeeEnabled ?? false,
-              latenessFeeAmount:
-                business.latenessFeeAmount !== undefined &&
-                business.latenessFeeAmount !== null
-                  ? Number(business.latenessFeeAmount)
-                  : 0,
-              latenessFeeDuration:
-                business.latenessFeeDuration !== undefined &&
-                business.latenessFeeDuration !== null
-                  ? Number(business.latenessFeeDuration)
-                  : 10,
-              owner: {
-                id: business.ownerId,
-                role: 'business',
-              },
-              services,
-              staff,
-              reviews,
-              bookings,
-              balance,
-            };
-
-            return result;
-          } catch (error) {
-            console.error(`Error processing business ${business.id}:`, error);
-            // Return minimal business data if detailed data fails
-            return {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              profileImageUrl: business.profileImageUrl,
-              confirmed: business.confirmed,
-              services: [],
-              staff: [],
-              reviews: [],
-              bookings: [],
-              balance: 0,
-            };
-          }
-        }),
+      // ONE batched round-trip per related table instead of 5N queries —
+      // every query is a Neon HTTPS request, so the old per-business
+      // fan-out (121 requests for 24 businesses) dominated response time.
+      const related = await this.fetchRelatedForBusinesses(
+        businesses.map((b) => b.id),
       );
+
+      const businessesWithDetails = businesses.map((business) => {
+        const details = related.get(business.id);
+        return {
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          serviceArea: business.serviceArea,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
+          galleryImages: safeParseGalleryImages(business.galleryImages),
+          latenessFeeEnabled: business.latenessFeeEnabled ?? false,
+          latenessFeeAmount:
+            business.latenessFeeAmount !== undefined &&
+            business.latenessFeeAmount !== null
+              ? Number(business.latenessFeeAmount)
+              : 0,
+          latenessFeeDuration:
+            business.latenessFeeDuration !== undefined &&
+            business.latenessFeeDuration !== null
+              ? Number(business.latenessFeeDuration)
+              : 10,
+          owner: {
+            id: business.ownerId,
+            role: 'business',
+          },
+          services: details?.services ?? [],
+          staff: details?.staff ?? [],
+          reviews: details?.reviews ?? [],
+          bookings: details?.bookings ?? [],
+          // balance was already selected by b.* — the old per-row
+          // calculateBusinessBalance() re-fetched the same row.
+          balance: business.balance ?? 0,
+        };
+      });
 
       return businessesWithDetails;
     } catch (error) {
@@ -158,29 +124,27 @@ export class BusinessService {
 
     const business = businesses[0];
 
-    const services = await this.databaseService.query(
-      'SELECT * FROM "Service" WHERE "businessId" = $1',
-      [business.id],
-    );
-
-    const staff = await this.databaseService.query(
-      'SELECT * FROM "Staff" WHERE "businessId" = $1',
-      [business.id],
-    );
-
-    const reviews = await this.databaseService.query(
-      'SELECT * FROM "Review" WHERE "businessId" = $1',
-      [business.id],
-    );
-
-    const bookings = await this.databaseService.query(
-      'SELECT * FROM "Booking" WHERE "businessId" = $1',
-      [business.id],
-    );
-
-    // Calculate balance for the business
-    const balance = await this.calculateBusinessBalance(business.id);
-    console.log('Business balance:', balance);
+    // Fire the enrichment queries concurrently and skip the redundant
+    // balance re-fetch (balance already came back on b.* above).
+    const [services, staff, reviews, bookings] = await Promise.all([
+      this.databaseService.query(
+        'SELECT * FROM "Service" WHERE "businessId" = $1',
+        [business.id],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Staff" WHERE "businessId" = $1',
+        [business.id],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Review" WHERE "businessId" = $1',
+        [business.id],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Booking" WHERE "businessId" = $1',
+        [business.id],
+      ),
+    ]);
+    const balance = business.balance ?? 0;
 
     const result = {
       ...business,
@@ -202,10 +166,6 @@ export class BusinessService {
       balance,
     };
 
-    console.log(
-      'Final business data to return:',
-      JSON.stringify(result, null, 2),
-    );
     return result;
   }
 
@@ -219,7 +179,7 @@ export class BusinessService {
       [userId],
     );
 
-    console.log('Businesses found:', businesses);
+    console.log('Businesses found:', businesses.length);
 
     if (businesses.length === 0) {
       console.log('No businesses found for owner ID:', userId);
@@ -227,35 +187,27 @@ export class BusinessService {
     }
 
     const business = businesses[0];
-    console.log('Selected business:', business);
 
-    const services = await this.databaseService.query(
-      'SELECT * FROM "Service" WHERE "businessId" = $1',
-      [business.id],
-    );
-    console.log('Services found:', services);
-
-    const staff = await this.databaseService.query(
-      'SELECT * FROM "Staff" WHERE "businessId" = $1',
-      [business.id],
-    );
-    console.log('Staff found:', staff);
-
-    const reviews = await this.databaseService.query(
-      'SELECT * FROM "Review" WHERE "businessId" = $1',
-      [business.id],
-    );
-    console.log('Reviews found:', reviews);
-
-    const bookings = await this.databaseService.query(
-      'SELECT * FROM "Booking" WHERE "businessId" = $1',
-      [business.id],
-    );
-    console.log('Bookings found:', bookings);
-
-    // Calculate balance for the business
-    const balance = await this.calculateBusinessBalance(business.id);
-    console.log('Business balance:', balance);
+    // Concurrent enrichment + no balance re-fetch (already on b.*).
+    const [services, staff, reviews, bookings] = await Promise.all([
+      this.databaseService.query(
+        'SELECT * FROM "Service" WHERE "businessId" = $1',
+        [business.id],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Staff" WHERE "businessId" = $1',
+        [business.id],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Review" WHERE "businessId" = $1',
+        [business.id],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Booking" WHERE "businessId" = $1',
+        [business.id],
+      ),
+    ]);
+    const balance = business.balance ?? 0;
 
     const result = {
       id: business.id,
@@ -312,10 +264,6 @@ export class BusinessService {
       balance,
     };
 
-    console.log(
-      'Final business data to return:',
-      JSON.stringify(result, null, 2),
-    );
     return result;
   }
 
@@ -326,6 +274,7 @@ export class BusinessService {
     minRating?: number;
     limit?: number;
     offset?: number;
+    light?: boolean;
   }) {
     try {
       const {
@@ -335,6 +284,7 @@ export class BusinessService {
         minRating,
         limit = 20,
         offset = 0,
+        light = false,
       } = options;
 
       let sqlQuery = `SELECT b.* 
@@ -373,99 +323,59 @@ export class BusinessService {
 
       const businesses = await this.databaseService.query(sqlQuery, values);
 
-      // Add related data and balance to each business
-      const businessesWithDetails = await Promise.all(
-        businesses.map(async (business) => {
-          try {
-            const services = await this.databaseService.query(
-              'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id],
-            );
+      if (light) {
+        return businesses.map((b) => this.shapeLightBusiness(b));
+      }
 
-            const staff = await this.databaseService.query(
-              'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const reviews = await this.databaseService.query(
-              'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const bookings = await this.databaseService.query(
-              'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const balance = await this.calculateBusinessBalance(business.id);
-
-            const result = {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              city: business.city,
-              state: business.state,
-              zipCode: business.zipCode,
-              phone: business.phone,
-              email: business.email,
-              website: business.website,
-              openingHours: business.openingHours,
-              location: business.location,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              createdAt: business.createdAt,
-              updatedAt: business.updatedAt,
-              ownerId: business.ownerId,
-              profileImageUrl: business.profileImageUrl,
-              serviceLocation: business.serviceLocation,
-              serviceAreas: business.serviceAreas,
-              serviceArea: business.serviceArea,
-              idType: business.idType,
-              idFrontUrl: business.idFrontUrl,
-              idBackUrl: business.idBackUrl,
-              facialVerificationUrl: business.facialVerificationUrl,
-              confirmed: business.confirmed,
-              workDays: business.workDays,
-              workHours: business.workHours,
-              accountName: business.accountName,
-              accountNumber: business.accountNumber,
-              bankName: business.bankName,
-              owner: {
-                id: business.ownerId,
-                role: 'business',
-              },
-              services,
-              staff,
-              reviews,
-              bookings,
-              balance,
-            };
-
-            return result;
-          } catch (error) {
-            console.error(`Error processing business ${business.id}:`, error);
-            // Return minimal business data if detailed data fails
-            return {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              profileImageUrl: business.profileImageUrl,
-              confirmed: business.confirmed,
-              services: [],
-              staff: [],
-              reviews: [],
-              bookings: [],
-              balance: 0,
-            };
-          }
-        }),
+      const related = await this.fetchRelatedForBusinesses(
+        businesses.map((b) => b.id),
       );
+
+      const businessesWithDetails = businesses.map((business) => {
+        const details = related.get(business.id);
+        return {
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          city: business.city,
+          state: business.state,
+          zipCode: business.zipCode,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          serviceAreas: business.serviceAreas,
+          serviceArea: business.serviceArea,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
+          owner: {
+            id: business.ownerId,
+            role: 'business',
+          },
+          services: details?.services ?? [],
+          staff: details?.staff ?? [],
+          reviews: details?.reviews ?? [],
+          bookings: details?.bookings ?? [],
+          balance: business.balance ?? 0,
+        };
+      });
 
       return businessesWithDetails;
     } catch (error) {
@@ -481,6 +391,7 @@ export class BusinessService {
     minRating?: number;
     limit?: number;
     offset?: number;
+    light?: boolean;
   }) {
     const {
       query,
@@ -489,6 +400,7 @@ export class BusinessService {
       minRating,
       limit = 20,
       offset = 0,
+      light = false,
     } = options;
 
     let sqlQuery = `SELECT b.*, b."confirmed" 
@@ -527,32 +439,81 @@ export class BusinessService {
 
     const businesses = await this.databaseService.query(sqlQuery, values);
 
-    // Add related data and balance to each business
-    const businessesWithDetails = await Promise.all(
-      businesses.map(async (business) => {
-        const services = await this.databaseService.query(
-          'SELECT * FROM "Service" WHERE "businessId" = $1',
-          [business.id],
-        );
+    if (light) {
+      return businesses.map((b) => this.shapeLightBusiness(b));
+    }
 
-        const staff = await this.databaseService.query(
-          'SELECT * FROM "Staff" WHERE "businessId" = $1',
-          [business.id],
-        );
+    const related = await this.fetchRelatedForBusinesses(
+      businesses.map((b) => b.id),
+    );
 
-        const reviews = await this.databaseService.query(
-          'SELECT * FROM "Review" WHERE "businessId" = $1',
-          [business.id],
-        );
+    const businessesWithDetails = businesses.map((business) => {
+      const details = related.get(business.id);
+      return {
+        id: business.id,
+        name: business.name,
+        description: business.description,
+        address: business.address,
+        phone: business.phone,
+        email: business.email,
+        website: business.website,
+        openingHours: business.openingHours,
+        location: business.location,
+        rating: business.rating,
+        reviewCount: business.reviewCount,
+        createdAt: business.createdAt,
+        updatedAt: business.updatedAt,
+        ownerId: business.ownerId,
+        profileImageUrl: business.profileImageUrl,
+        serviceLocation: business.serviceLocation,
+        serviceArea: business.serviceArea,
+        idType: business.idType,
+        idFrontUrl: business.idFrontUrl,
+        idBackUrl: business.idBackUrl,
+        facialVerificationUrl: business.facialVerificationUrl,
+        confirmed: business.confirmed,
+        workDays: business.workDays,
+        workHours: business.workHours,
+        accountName: business.accountName,
+        accountNumber: business.accountNumber,
+        bankName: business.bankName,
+        owner: {
+          id: business.ownerId,
 
-        const bookings = await this.databaseService.query(
-          'SELECT * FROM "Booking" WHERE "businessId" = $1',
-          [business.id],
-        );
+          role: 'business',
+        },
+        services: details?.services ?? [],
+        staff: details?.staff ?? [],
+        reviews: details?.reviews ?? [],
+        bookings: details?.bookings ?? [],
+        balance: business.balance ?? 0,
+      };
+    });
 
-        const balance = await this.calculateBusinessBalance(business.id);
+    return businessesWithDetails;
+  }
 
-        const result = {
+  async getTopRated(limit: number = 10, light = false) {
+    try {
+      const businesses = await this.databaseService.query(
+        `SELECT b.*, b."confirmed" 
+         FROM "Business" b 
+         ORDER BY b.rating DESC, b."reviewCount" DESC 
+         LIMIT $1`,
+        [limit],
+      );
+
+      if (light) {
+        return businesses.map((b) => this.shapeLightBusiness(b));
+      }
+
+      const related = await this.fetchRelatedForBusinesses(
+        businesses.map((b) => b.id),
+      );
+
+      const businessesWithDetails = businesses.map((business) => {
+        const details = related.get(business.id);
+        return {
           id: business.id,
           name: business.name,
           description: business.description,
@@ -585,126 +546,13 @@ export class BusinessService {
 
             role: 'business',
           },
-          services,
-          staff,
-          reviews,
-          bookings,
-          balance,
+          services: details?.services ?? [],
+          staff: details?.staff ?? [],
+          reviews: details?.reviews ?? [],
+          bookings: details?.bookings ?? [],
+          balance: business.balance ?? 0,
         };
-
-        console.log('Business profile data:', JSON.stringify(result, null, 2));
-
-        return result;
-      }),
-    );
-
-    console.log(
-      'Filter and search results count:',
-      businessesWithDetails.length,
-    );
-    return businessesWithDetails;
-  }
-
-  async getTopRated(limit: number = 10) {
-    try {
-      const businesses = await this.databaseService.query(
-        `SELECT b.*, b."confirmed" 
-         FROM "Business" b 
-         ORDER BY b.rating DESC, b."reviewCount" DESC 
-         LIMIT $1`,
-        [limit],
-      );
-
-      // Add related data and balance to each business
-      const businessesWithDetails = await Promise.all(
-        businesses.map(async (business) => {
-          try {
-            const services = await this.databaseService.query(
-              'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const staff = await this.databaseService.query(
-              'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const reviews = await this.databaseService.query(
-              'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const bookings = await this.databaseService.query(
-              'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const balance = await this.calculateBusinessBalance(business.id);
-
-            const result = {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              website: business.website,
-              openingHours: business.openingHours,
-              location: business.location,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              createdAt: business.createdAt,
-              updatedAt: business.updatedAt,
-              ownerId: business.ownerId,
-              profileImageUrl: business.profileImageUrl,
-              serviceLocation: business.serviceLocation,
-              serviceArea: business.serviceArea,
-              idType: business.idType,
-              idFrontUrl: business.idFrontUrl,
-              idBackUrl: business.idBackUrl,
-              facialVerificationUrl: business.facialVerificationUrl,
-              confirmed: business.confirmed,
-              workDays: business.workDays,
-              workHours: business.workHours,
-              accountName: business.accountName,
-              accountNumber: business.accountNumber,
-              bankName: business.bankName,
-              owner: {
-                id: business.ownerId,
-
-                role: 'business',
-              },
-              services,
-              staff,
-              reviews,
-              bookings,
-              balance,
-            };
-
-            return result;
-          } catch (error) {
-            console.error(`Error processing business ${business.id}:`, error);
-            // Return minimal business data if detailed data fails
-            return {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              profileImageUrl: business.profileImageUrl,
-              confirmed: business.confirmed,
-              services: [],
-              staff: [],
-              reviews: [],
-              bookings: [],
-              balance: 0,
-            };
-          }
-        }),
-      );
+      });
 
       return businessesWithDetails;
     } catch (error) {
@@ -713,113 +561,175 @@ export class BusinessService {
     }
   }
 
-  async getByCategory(category: string, limit: number = 20) {
+  async getByCategory(category: string, limit: number = 20, light = false) {
     try {
-      const businesses = await this.databaseService.query(
-        `SELECT DISTINCT b.*, b."confirmed" 
+      let sql = `SELECT DISTINCT b.*, b."confirmed" 
          FROM "Business" b 
          JOIN "Service" s ON b.id = s."businessId" 
          WHERE s.category ILIKE $1 
-         LIMIT $2`,
-        [`%${category}%`, limit],
+         LIMIT $2`;
+      const params: any[] = [`%${category}%`, limit];
+      if (light) {
+        // b.* would drag PII columns into the response; select a subset.
+        sql = `SELECT DISTINCT b."id", b."name", b."description", b."address", b."city", b."state",
+                  b."location", b."website", b."openingHours", b."rating", b."reviewCount",
+                  b."createdAt", b."updatedAt", b."ownerId", b."profileImageUrl",
+                  b."serviceLocation", b."serviceArea", b."confirmed", b."workDays", b."workHours"
+         FROM "Business" b 
+         JOIN "Service" s ON b.id = s."businessId" 
+         WHERE s.category ILIKE $1 
+         LIMIT $2`;
+      }
+      const businesses = await this.databaseService.query(sql, params);
+
+      if (light) {
+        return businesses.map((b) => this.shapeLightBusiness(b));
+      }
+
+      const related = await this.fetchRelatedForBusinesses(
+        businesses.map((b) => b.id),
       );
 
-      // Add related data and balance to each business
-      const businessesWithDetails = await Promise.all(
-        businesses.map(async (business) => {
-          try {
-            const services = await this.databaseService.query(
-              'SELECT * FROM "Service" WHERE "businessId" = $1',
-              [business.id],
-            );
+      const businessesWithDetails = businesses.map((business) => {
+        const details = related.get(business.id);
+        return {
+          id: business.id,
+          name: business.name,
+          description: business.description,
+          address: business.address,
+          phone: business.phone,
+          email: business.email,
+          website: business.website,
+          openingHours: business.openingHours,
+          location: business.location,
+          rating: business.rating,
+          reviewCount: business.reviewCount,
+          createdAt: business.createdAt,
+          updatedAt: business.updatedAt,
+          ownerId: business.ownerId,
+          profileImageUrl: business.profileImageUrl,
+          serviceLocation: business.serviceLocation,
+          serviceArea: business.serviceArea,
+          idType: business.idType,
+          idFrontUrl: business.idFrontUrl,
+          idBackUrl: business.idBackUrl,
+          facialVerificationUrl: business.facialVerificationUrl,
+          confirmed: business.confirmed,
+          workDays: business.workDays,
+          workHours: business.workHours,
+          accountName: business.accountName,
+          accountNumber: business.accountNumber,
+          bankName: business.bankName,
+          owner: {
+            id: business.ownerId,
 
-            const staff = await this.databaseService.query(
-              'SELECT * FROM "Staff" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const reviews = await this.databaseService.query(
-              'SELECT * FROM "Review" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const bookings = await this.databaseService.query(
-              'SELECT * FROM "Booking" WHERE "businessId" = $1',
-              [business.id],
-            );
-
-            const balance = await this.calculateBusinessBalance(business.id);
-
-            const result = {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              website: business.website,
-              openingHours: business.openingHours,
-              location: business.location,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              createdAt: business.createdAt,
-              updatedAt: business.updatedAt,
-              ownerId: business.ownerId,
-              profileImageUrl: business.profileImageUrl,
-              serviceLocation: business.serviceLocation,
-              serviceArea: business.serviceArea,
-              idType: business.idType,
-              idFrontUrl: business.idFrontUrl,
-              idBackUrl: business.idBackUrl,
-              facialVerificationUrl: business.facialVerificationUrl,
-              confirmed: business.confirmed,
-              workDays: business.workDays,
-              workHours: business.workHours,
-              accountName: business.accountName,
-              accountNumber: business.accountNumber,
-              bankName: business.bankName,
-              owner: {
-                id: business.ownerId,
-
-                role: 'business',
-              },
-              services,
-              staff,
-              reviews,
-              bookings,
-              balance,
-            };
-
-            return result;
-          } catch (error) {
-            console.error(`Error processing business ${business.id}:`, error);
-            // Return minimal business data if detailed data fails
-            return {
-              id: business.id,
-              name: business.name,
-              description: business.description,
-              address: business.address,
-              phone: business.phone,
-              email: business.email,
-              rating: business.rating,
-              reviewCount: business.reviewCount,
-              profileImageUrl: business.profileImageUrl,
-              confirmed: business.confirmed,
-              services: [],
-              staff: [],
-              reviews: [],
-              bookings: [],
-              balance: 0,
-            };
-          }
-        }),
-      );
+            role: 'business',
+          },
+          services: details?.services ?? [],
+          staff: details?.staff ?? [],
+          reviews: details?.reviews ?? [],
+          bookings: details?.bookings ?? [],
+          balance: business.balance ?? 0,
+        };
+      });
 
       return businessesWithDetails;
     } catch (error) {
       console.error('Error in getByCategory business service:', error);
       throw error;
     }
+  }
+
+  /**
+   * Batch-load services/staff/reviews/bookings for MANY businesses in 4
+   * queries total (was 4N + N balance re-fetches). Each DatabaseService.query
+   * is a Neon HTTP round-trip, so this is the dominant latency term on lists.
+   */
+  private async fetchRelatedForBusinesses(businessIds: string[]): Promise<
+    Map<
+      string,
+      {
+        services: any[];
+        staff: any[];
+        reviews: any[];
+        bookings: any[];
+      }
+    >
+  > {
+    const result = new Map<
+      string,
+      { services: any[]; staff: any[]; reviews: any[]; bookings: any[] }
+    >();
+    if (businessIds.length === 0) return result;
+    for (const id of businessIds) {
+      result.set(id, { services: [], staff: [], reviews: [], bookings: [] });
+    }
+
+    const [services, staff, reviews, bookings] = await Promise.all([
+      this.databaseService.query(
+        'SELECT * FROM "Service" WHERE "businessId" = ANY($1)',
+        [businessIds],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Staff" WHERE "businessId" = ANY($1)',
+        [businessIds],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Review" WHERE "businessId" = ANY($1)',
+        [businessIds],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Booking" WHERE "businessId" = ANY($1)',
+        [businessIds],
+      ),
+    ]);
+
+    const group = (rows: any[], key: 'services' | 'staff' | 'reviews' | 'bookings') => {
+      for (const row of rows) {
+        const bucket = result.get(row.businessId);
+        if (bucket) bucket[key].push(row);
+      }
+    };
+    group(services, 'services');
+    group(staff, 'staff');
+    group(reviews, 'reviews');
+    group(bookings, 'bookings');
+    return result;
+  }
+
+  /**
+   * Public card projection used by ?light=true list endpoints: only the
+   * fields mobile list screens render. NEVER include id/bank PII fields
+   * (idFrontUrl, idBackUrl, facialVerificationUrl, accountNumber, bankName,
+   * accountNumber, balance) — these endpoints are unauthenticated.
+   */
+  private shapeLightBusiness(business: any) {
+    return {
+      id: business.id,
+      name: business.name,
+      description: business.description,
+      address: business.address,
+      city: business.city,
+      state: business.state,
+      location: business.location,
+      website: business.website,
+      openingHours: business.openingHours,
+      rating: business.rating,
+      reviewCount: business.reviewCount,
+      createdAt: business.createdAt,
+      updatedAt: business.updatedAt,
+      ownerId: business.ownerId,
+      profileImageUrl: business.profileImageUrl,
+      serviceLocation: business.serviceLocation,
+      serviceArea: business.serviceArea,
+      confirmed: business.confirmed,
+      workDays: business.workDays,
+      workHours: business.workHours,
+      owner: {
+        id: business.ownerId,
+        role: 'business',
+      },
+    };
   }
 
   /**

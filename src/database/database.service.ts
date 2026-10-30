@@ -73,8 +73,12 @@ export class DatabaseService {
 
   // Generic query method
   async query(query: string, params: any[] = []): Promise<any[]> {
-    this.logger.log(`Executing database query: ${query.substring(0, 100)}...`);
-    this.logger.log(`With parameters: ${JSON.stringify(params)}`);
+    // Full SQL + parameter logging costs CPU and serializes params for every
+    // query; keep it behind an env flag for local debugging only.
+    if (process.env.LOG_SQL === 'true') {
+      this.logger.log(`Executing database query: ${query.substring(0, 100)}...`);
+      this.logger.log(`With parameters: ${JSON.stringify(params)}`);
+    }
     try {
       if (this.isNeon) {
         const result = await this.sql(query, params);

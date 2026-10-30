@@ -442,20 +442,32 @@ export class BookingService {
 
       console.log(`[BookingService] Raw query returned ${bookings?.length || 0} bookings`);
 
+      // Every DatabaseService.query is a Neon HTTP round-trip: fetch the
+      // single business row ONCE and batch the pending-report counts in one
+      // grouped query, instead of 2N per-booking queries in the old loop.
+      const [businessRows, reportCounts] = await Promise.all([
+        this.databaseService.query('SELECT * FROM "Business" WHERE id = $1', [
+          businessId,
+        ]),
+        bookings.length > 0
+          ? this.databaseService.query(
+              `SELECT "bookingId", COUNT(*)::int AS count FROM "Report"
+               WHERE "bookingId" = ANY($1) AND status = $2
+               GROUP BY "bookingId"`,
+              [bookings.map((b) => b.id), 'pending'],
+            )
+          : Promise.resolve([] as any[]),
+      ]);
+      const business = businessRows.length > 0 ? businessRows[0] : null;
+      const pendingReportByBooking = new Map<string, number>(
+        reportCounts.map((r: any) => [String(r.bookingId), r.count]),
+      );
+
       // Add related data
       const bookingsWithDetails = await Promise.all(
         bookings.map(async (booking) => {
-          const businesses: any[] = await this.databaseService.query(
-            'SELECT * FROM "Business" WHERE id = $1',
-            [booking.businessId],
-          );
-
-          // Check for pending reports
-          const reports = await this.databaseService.query(
-            'SELECT COUNT(*) as count FROM "Report" WHERE "bookingId" = $1 AND status = $2',
-            [booking.id, 'pending'],
-          );
-          const hasPendingReport = parseInt(reports[0].count) > 0;
+          const hasPendingReport =
+            (pendingReportByBooking.get(String(booking.id)) ?? 0) > 0;
 
           return {
             ...booking,
@@ -477,7 +489,7 @@ export class BookingService {
               onSitePrice: booking.serviceOnSitePrice,
               homeServicePrice: booking.serviceHomeServicePrice,
             },
-            business: businesses.length > 0 ? businesses[0] : null,
+            business,
             staff: booking.staffId
               ? {
                   id: booking.staffId,

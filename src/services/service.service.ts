@@ -43,68 +43,64 @@ export class ServiceService {
     };
   }
 
+  /**
+   * Batch-load businesses + bookings for a list of services in 2 queries
+   * total. Each DatabaseService.query is a Neon HTTP round-trip, so the old
+   * per-service fan-out (2N requests) dominated list latency. Response shape
+   * is unchanged for consumers (admin services table only reads business.name).
+   */
+  private async enrichServicesWithDetails(services: any[]) {
+    if (services.length === 0) return [];
+  
+    const businessIds = [...new Set(services.map((s) => s.businessId))];
+    const serviceIds = services.map((s) => s.id);
+  
+    const [businesses, bookings] = await Promise.all([
+      this.databaseService.query(
+        'SELECT * FROM "Business" WHERE id = ANY($1)',
+        [businessIds],
+      ),
+      this.databaseService.query(
+        'SELECT * FROM "Booking" WHERE "serviceId" = ANY($1)',
+        [serviceIds],
+      ),
+    ]);
+  
+    const businessById = new Map(businesses.map((b) => [b.id, b]));
+    const bookingsByService = new Map<string, any[]>();
+    for (const booking of bookings) {
+      const list = bookingsByService.get(booking.serviceId) || [];
+      list.push(booking);
+      bookingsByService.set(booking.serviceId, list);
+    }
+  
+    return services.map((service) => ({
+      ...service,
+      business: businessById.get(service.businessId) || null,
+      bookings: bookingsByService.get(service.id) || [],
+    }));
+  }
+  
   async findAll() {
     const services = await this.databaseService.query(
       `SELECT s.*, b.name as "businessName" 
        FROM "Service" s 
        JOIN "Business" b ON s."businessId" = b.id`,
     );
-
-    // Add related data
-    const servicesWithDetails = await Promise.all(
-      services.map(async (service) => {
-        const businesses = await this.databaseService.query(
-          'SELECT * FROM "Business" WHERE id = $1',
-          [service.businessId],
-        );
-
-        const bookings = await this.databaseService.query(
-          'SELECT * FROM "Booking" WHERE "serviceId" = $1',
-          [service.id],
-        );
-
-        return {
-          ...service,
-          business: businesses.length > 0 ? businesses[0] : null,
-          bookings,
-        };
-      }),
-    );
-
-    return servicesWithDetails;
+  
+    return this.enrichServicesWithDetails(services);
   }
-
+  
   async findByBusiness(businessId: string) {
     const services = await this.databaseService.query(
-      `SELECT s.*, b.name as "businessName" 
-       FROM "Service" s 
-       JOIN "Business" b ON s."businessId" = b.id 
+      `SELECT s.*, b.name as "businessName"
+       FROM "Service" s
+       JOIN "Business" b ON s."businessId" = b.id
        WHERE s."businessId" = $1`,
       [businessId],
     );
-
-    // Add related data
-    const servicesWithDetails = await Promise.all(
-      services.map(async (service) => {
-        const businesses = await this.databaseService.query(
-          'SELECT * FROM "Business" WHERE id = $1',
-          [service.businessId],
-        );
-
-        const bookings = await this.databaseService.query(
-          'SELECT * FROM "Booking" WHERE "serviceId" = $1',
-          [service.id],
-        );
-
-        return {
-          ...service,
-          business: businesses.length > 0 ? businesses[0] : null,
-          bookings,
-        };
-      }),
-    );
-
-    return servicesWithDetails;
+  
+    return this.enrichServicesWithDetails(services);
   }
 
   async findOne(id: string) {

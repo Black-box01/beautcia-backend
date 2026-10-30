@@ -5,6 +5,7 @@ import {
   NestExpressApplication,
 } from '@nestjs/platform-express';
 import express from 'express';
+import compression from 'compression';
 import { join } from 'path';
 import { AuditLogInterceptor } from './audit-log/audit-log.interceptor';
 import { AuditLogService } from './audit-log/audit-log.service';
@@ -58,6 +59,10 @@ async function getOrCreateApp() {
     }
 
     const expressApp = express();
+
+    // Gzip JSON responses — list endpoints return 100s of KB of JSON, which
+    // compresses ~10x and directly cuts mobile download time on slow networks.
+    expressApp.use(compression());
 
     // Serve static files from the public directory
     expressApp.use(express.static(join(__dirname, 'public')));

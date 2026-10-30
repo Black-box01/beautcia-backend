@@ -33,22 +33,28 @@ export class BusinessController {
   constructor(private readonly businessService: BusinessService) {}
 
   @Get()
-  async findAll() {
-    return this.businessService.findAll();
+  async findAll(@Query('light') light?: string) {
+    return this.businessService.findAll({ light: light === 'true' });
   }
 
   @Get('top-rated')
-  async getTopRated(@Query('limit') limit?: string) {
+  async getTopRated(
+    @Query('limit') limit?: string,
+    @Query('light') light?: string,
+  ) {
     const limitNumber = limit ? parseInt(limit, 10) : 10;
-    return this.businessService.getTopRated(limitNumber);
+    return this.businessService.getTopRated(limitNumber, light === 'true');
   }
 
   @Get('search')
-  async search(@Query('q') query: string) {
+  async search(@Query('q') query: string, @Query('light') light?: string) {
     if (!query) {
       return [];
     }
-    return this.businessService.search({ query });
+    return this.businessService.search({
+      query,
+      light: light === 'true',
+    });
   }
 
   @Get('filter')
@@ -59,6 +65,7 @@ export class BusinessController {
     @Query('minRating') minRating?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('light') light?: string,
   ) {
     const filterOptions: any = {};
 
@@ -68,6 +75,7 @@ export class BusinessController {
     if (minRating) filterOptions.minRating = parseFloat(minRating);
     if (limit) filterOptions.limit = parseInt(limit, 10);
     if (offset) filterOptions.offset = parseInt(offset, 10);
+    if (light === 'true') filterOptions.light = true;
 
     return this.businessService.filterAndSearch(filterOptions);
   }
@@ -76,25 +84,24 @@ export class BusinessController {
   async getByCategory(
     @Param('category') category: string,
     @Query('limit') limit?: string,
+    @Query('light') light?: string,
   ) {
     const limitNumber = limit ? parseInt(limit, 10) : 20;
-    return this.businessService.getByCategory(category, limitNumber);
+    return this.businessService.getByCategory(
+      category,
+      limitNumber,
+      light === 'true',
+    );
   }
 
   @Get('my-business')
   @UseGuards(JwtAuthGuard)
   async getMyBusiness(@Request() req) {
-    console.log('Get my business request received');
-    console.log('User from request:', req.user);
-
     if (!req.user || !req.user.userId) {
-      console.log('No user or userId in request');
       return null;
     }
 
-    const result = await this.businessService.findByOwner(req.user.userId);
-    console.log('Business service result:', JSON.stringify(result, null, 2));
-    return result;
+    return this.businessService.findByOwner(req.user.userId);
   }
 
   @Get(':id')
