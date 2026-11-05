@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, IsEnum, IsOptional } from 'class-validator';
+import { IsEmail, IsString, MinLength, IsEnum, IsOptional, IsObject } from 'class-validator';
 
 export class RegisterDto {
   @IsEmail()
@@ -29,4 +29,23 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   city?: string;
+
+  /**
+   * Optional social-ad attribution captured client-side (X/twclid, UTM,
+   * AdServices token). Stored into "SocialAttribution" after user creation.
+   */
+  @IsOptional()
+  @IsObject()
+  attribution?: {
+    source?: string;
+    twclid?: string;
+    utmSource?: string;
+    utmMedium?: string;
+    utmCampaign?: string;
+    utmContent?: string;
+    landingUrl?: string;
+    installId?: string;
+    adServicesToken?: string;
+    platform?: string;
+  };
 }

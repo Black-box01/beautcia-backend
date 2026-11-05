@@ -102,6 +102,37 @@ export class AuthService {
         console.log(`[Register] Updated push token for user ${user.id}`);
       }
 
+      // Persist social-ad attribution (X/twclid, UTM, AdServices) if captured.
+      // Inline SQL avoids a circular dependency on SocialAnalyticsModule.
+      const attr = registerDto.attribution;
+      if (attr && (attr.source || attr.twclid || attr.utmSource || attr.adServicesToken)) {
+        try {
+          await this.databaseService.query(
+            `INSERT INTO "SocialAttribution"
+             ("userId", source, "twclid", "utmSource", "utmMedium", "utmCampaign",
+              "utmContent", "landingUrl", "installId", "adServicesToken", platform)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             ON CONFLICT ("userId", source) DO NOTHING`,
+            [
+              user.id,
+              attr.source || 'x',
+              attr.twclid || null,
+              attr.utmSource || null,
+              attr.utmMedium || null,
+              attr.utmCampaign || null,
+              attr.utmContent || null,
+              attr.landingUrl || null,
+              attr.installId || null,
+              attr.adServicesToken || null,
+              attr.platform || null,
+            ],
+          );
+          console.log(`[Register] Stored social attribution for user ${user.id}`);
+        } catch (error) {
+          console.error('Failed to store social attribution:', error);
+        }
+      }
+
       // Send welcome email
       try {
         await this.emailService.sendWelcomeEmail(user.email, user.name);

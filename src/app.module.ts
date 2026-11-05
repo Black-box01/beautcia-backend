@@ -25,6 +25,7 @@ import { ReportsModule } from './reports/reports.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { CronModule } from './cron/cron.module';
 import { VisitorAnalyticsModule } from './visitor-analytics/visitor-analytics.module';
+import { SocialAnalyticsModule } from './social-analytics/social-analytics.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { BlogModule } from './blog/blog.module';
 import { FaqModule } from './faq/faq.module';
@@ -59,6 +60,7 @@ import { AppVersionModule } from './app-version/app-version.module';
     SchedulerModule,
     CronModule,
     VisitorAnalyticsModule,
+    SocialAnalyticsModule,
     AnalyticsModule,
     BlogModule,
     FaqModule,
