@@ -448,7 +448,129 @@ model BlogPost {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  blocks      BlogContentBlock[]
+  seoMeta     BlogSeoMeta?
+  categories  BlogPostCategory[]
+  tags        BlogPostTag[]
+  versions    BlogVersion[]
+
   @@index([siteId])
+}
+
+model BlogContentBlock {
+  id        String   @id @default(dbgenerated("('blk_'::text || uuid_generate_v4())"))
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  type      String
+  order     Int      @default(0)
+  content   Json?
+  meta      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([postId])
+  @@index([postId, order])
+}
+
+model BlogSeoMeta {
+  id             String   @id @default(dbgenerated("('seo_'::text || uuid_generate_v4())"))
+  postId         String   @unique
+  post           BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  metaTitle      String?
+  metaDescription String?
+  ogTitle        String?
+  ogDescription  String?
+  ogImage        String?
+  twitterCard    String   @default("summary_large_image")
+  canonicalUrl   String?
+  noIndex        Boolean  @default(false)
+  noFollow       Boolean  @default(false)
+  schemaType     String   @default("BlogPosting")
+  customJsonLd   Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model BlogMedia {
+  id                String   @id @default(dbgenerated("('med_'::text || uuid_generate_v4())"))
+  url               String
+  fileType          String
+  altText           String?
+  caption           String?
+  cloudinaryPublicId String?
+  uploadedBy        String?
+  uploadedAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model BlogCategory {
+  id        String   @id @default(dbgenerated("('cat_'::text || uuid_generate_v4())"))
+  name      String
+  slug      String   @unique
+  siteId    String   @default("main_website")
+  description String?
+  posts     BlogPostCategory[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([siteId])
+}
+
+model BlogTag {
+  id        String   @id @default(dbgenerated("('tag_'::text || uuid_generate_v4())"))
+  name      String
+  slug      String   @unique
+  siteId    String   @default("main_website")
+  posts     BlogPostTag[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([siteId])
+}
+
+model BlogVersion {
+  id        String   @id @default(dbgenerated("('ver_'::text || uuid_generate_v4())"))
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  versionNo Int
+  title     String
+  summary   String
+  content   String
+  blocks    Json?
+  seoMeta   Json?
+  status    String
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([postId])
+  @@index([postId, versionNo])
+}
+
+model BlogPostCategory {
+  id        String   @id @default(dbgenerated("('bpc_'::text || uuid_generate_v4())"))
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  categoryId String
+  category  BlogCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, categoryId])
+  @@index([postId])
+  @@index([categoryId])
+}
+
+model BlogPostTag {
+  id        String   @id @default(dbgenerated("('bpt_'::text || uuid_generate_v4())"))
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tagId     String
+  tag       BlogTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, tagId])
+  @@index([postId])
+  @@index([tagId])
 }
 
 model FAQ {
