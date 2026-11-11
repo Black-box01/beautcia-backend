@@ -57,6 +57,12 @@ export class BlogService {
       [id],
     );
 
+    // Fetch design
+    const design = await this.databaseService.query(
+      'SELECT * FROM "BlogDesign" WHERE "postId" = $1',
+      [id],
+    );
+
     // Fetch categories
     const categories = await this.databaseService.query(
       `SELECT c.* FROM "BlogCategory" c
@@ -77,6 +83,7 @@ export class BlogService {
       ...post,
       blocks: blocks || [],
       seoMeta: seoMeta[0] || null,
+      design: design[0] || null,
       categories: categories || [],
       tags: tags || [],
     };
@@ -103,10 +110,16 @@ export class BlogService {
       [post.id],
     );
 
+    const design = await this.databaseService.query(
+      'SELECT * FROM "BlogDesign" WHERE "postId" = $1',
+      [post.id],
+    );
+
     return {
       ...post,
       blocks: blocks || [],
       seoMeta: seoMeta[0] || null,
+      design: design[0] || null,
     };
   }
 
@@ -174,6 +187,23 @@ export class BlogService {
           createBlogDto.seoMeta.noFollow || false,
           createBlogDto.seoMeta.schemaType || 'BlogPosting',
           createBlogDto.seoMeta.customJsonLd ? JSON.stringify(createBlogDto.seoMeta.customJsonLd) : null,
+        ],
+      );
+    }
+
+    // Create design
+    if (createBlogDto.design) {
+      await this.databaseService.query(
+        `INSERT INTO "BlogDesign" ("postId", template, "fontFamily", "fontSize", "colorScheme", "columnCount", "customCss")
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          post.id,
+          createBlogDto.design.template || 'single-column',
+          createBlogDto.design.fontFamily || null,
+          createBlogDto.design.fontSize || null,
+          createBlogDto.design.colorScheme || null,
+          createBlogDto.design.columnCount || 1,
+          createBlogDto.design.customCss || null,
         ],
       );
     }
@@ -343,6 +373,42 @@ export class BlogService {
             updateBlogDto.seoMeta.noFollow || false,
             updateBlogDto.seoMeta.schemaType || 'BlogPosting',
             updateBlogDto.seoMeta.customJsonLd ? JSON.stringify(updateBlogDto.seoMeta.customJsonLd) : null,
+          ],
+        );
+      }
+    }
+
+    // Update design
+    if (updateBlogDto.design !== undefined) {
+      const existingDesign = await this.databaseService.query(
+        'SELECT id FROM "BlogDesign" WHERE "postId" = $1',
+        [id],
+      );
+      if (existingDesign.length > 0) {
+        await this.databaseService.query(
+          `UPDATE "BlogDesign" SET template = $2, "fontFamily" = $3, "fontSize" = $4, "colorScheme" = $5, "columnCount" = $6, "customCss" = $7 WHERE "postId" = $1`,
+          [
+            id,
+            updateBlogDto.design.template || 'single-column',
+            updateBlogDto.design.fontFamily || null,
+            updateBlogDto.design.fontSize || null,
+            updateBlogDto.design.colorScheme || null,
+            updateBlogDto.design.columnCount || 1,
+            updateBlogDto.design.customCss || null,
+          ],
+        );
+      } else {
+        await this.databaseService.query(
+          `INSERT INTO "BlogDesign" ("postId", template, "fontFamily", "fontSize", "colorScheme", "columnCount", "customCss")
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            id,
+            updateBlogDto.design.template || 'single-column',
+            updateBlogDto.design.fontFamily || null,
+            updateBlogDto.design.fontSize || null,
+            updateBlogDto.design.colorScheme || null,
+            updateBlogDto.design.columnCount || 1,
+            updateBlogDto.design.customCss || null,
           ],
         );
       }

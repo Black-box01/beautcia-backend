@@ -450,6 +450,7 @@ model BlogPost {
 
   blocks      BlogContentBlock[]
   seoMeta     BlogSeoMeta?
+  design      BlogDesign?
   categories  BlogPostCategory[]
   tags        BlogPostTag[]
   versions    BlogVersion[]
@@ -489,6 +490,20 @@ model BlogSeoMeta {
   customJsonLd   Json?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+model BlogDesign {
+  id           String   @id @default(dbgenerated("('des_'::text || uuid_generate_v4())"))
+  postId       String   @unique
+  post         BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  template     String   @default("single-column") // single-column, two-column, grid, magazine, full-width
+  fontFamily   String?  // e.g. 'Poppins', 'Inter', 'Georgia'
+  fontSize     String?  // e.g. 'base', 'lg', 'xl'
+  colorScheme  String?  // e.g. 'warm', 'cool', 'neutral', 'brand'
+  columnCount  Int?     @default(1) // 1, 2, 3
+  customCss    String?  // raw CSS overrides
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model BlogMedia {

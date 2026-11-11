@@ -88,6 +88,31 @@ export class BlogSeoMetaDto {
   customJsonLd?: Record<string, any>;
 }
 
+export class BlogDesignDto {
+  @IsOptional()
+  @IsString()
+  template?: 'single-column' | 'two-column' | 'grid' | 'magazine' | 'full-width';
+
+  @IsOptional()
+  @IsString()
+  fontFamily?: string;
+
+  @IsOptional()
+  @IsString()
+  fontSize?: string;
+
+  @IsOptional()
+  @IsString()
+  colorScheme?: string;
+
+  @IsOptional()
+  columnCount?: number;
+
+  @IsOptional()
+  @IsString()
+  customCss?: string;
+}
+
 export class CreateBlogDto {
   @IsString()
   title: string;
@@ -127,6 +152,10 @@ export class CreateBlogDto {
   @IsOptional()
   @IsObject()
   seoMeta?: BlogSeoMetaDto;
+
+  @IsOptional()
+  @IsObject()
+  design?: BlogDesignDto;
 
   @IsOptional()
   @IsArray()
