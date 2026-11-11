@@ -70,6 +70,14 @@ export class BlogController {
     return { success: true, message: 'Blog post deleted successfully' };
   }
 
+  @Post(':id/publish')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin', 'marketer')
+  async publish(@Param('id') id: string) {
+    const post = await this.blogService.publish(id);
+    return { success: true, data: post };
+  }
+
   @Post('analyze')
   async analyze(@Body() analyzeDto: AnalyzeBlogDto) {
     const result = this.seoScoringService.analyze(analyzeDto);

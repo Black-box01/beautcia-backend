@@ -2,12 +2,16 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CreateBlogDto } from './dto/create-blog.dto';
 import { UpdateBlogDto } from './dto/update-blog.dto';
+import { BlogWebhookService } from './blog-webhook.service';
 
 @Injectable()
 export class BlogService {
   private readonly logger = new Logger(BlogService.name);
 
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly webhookService: BlogWebhookService,
+  ) {}
 
   private generateSlug(title: string): string {
     return title
@@ -399,5 +403,30 @@ export class BlogService {
     await this.findOne(id);
     await this.databaseService.query('DELETE FROM "BlogPost" WHERE id = $1', [id]);
     return { deleted: true };
+  }
+
+  async publish(id: string): Promise<any> {
+    const post = await this.findOne(id);
+
+    await this.databaseService.query(
+      `UPDATE "BlogPost" SET status = $1, "publishedAt" = $2, "updatedAt" = $2 WHERE id = $3`,
+      ['published', new Date(), id],
+    );
+
+    const publishedPost = await this.findOne(id);
+
+    // Fire publish webhook so the social team can schedule cross-posts
+    await this.webhookService.firePublishWebhook({
+      postId: publishedPost.id,
+      slug: publishedPost.slug,
+      title: publishedPost.title,
+      siteId: publishedPost.siteId,
+      publishedAt: publishedPost.publishedAt
+        ? new Date(publishedPost.publishedAt).toISOString()
+        : new Date().toISOString(),
+      url: `${process.env.NEXT_PUBLIC_SITE_URL || ''}/blog/${publishedPost.slug}`,
+    });
+
+    return publishedPost;
   }
 }
