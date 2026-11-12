@@ -19,7 +19,10 @@ export class CloudinaryService {
     });
   }
 
-  async uploadImage(file: any): Promise<{ url: string; public_id: string }> {
+  async uploadImage(
+    file: any,
+    resourceType: 'image' | 'video' | 'raw' = 'image',
+  ): Promise<{ url: string; public_id: string }> {
     return new Promise((resolve, reject) => {
       try {
         // Check if file is null or undefined
@@ -28,17 +31,9 @@ export class CloudinaryService {
           return;
         }
 
-        // Debug logging to understand what we're receiving
-        console.log('Cloudinary service received file:', file);
-        console.log('File type:', typeof file);
-        if (typeof file === 'object') {
-          console.log('File keys:', Object.keys(file));
-        }
-
         // Check if file is a string URL (existing image)
         if (typeof file === 'string' && file.startsWith('http')) {
           // Return the existing URL directly
-          console.log('Using existing URL directly:', file);
           resolve({
             url: file,
             public_id: '',
@@ -49,34 +44,36 @@ export class CloudinaryService {
           typeof file === 'string' &&
           (file.startsWith('file://') || file.startsWith('/'))
         ) {
-          console.log('Processing URI string:', file);
           // For URI uploads, we need to download the file first and then upload it
-          this.downloadAndUploadFromUri(file).then(resolve).catch(reject);
+          this.downloadAndUploadFromUri(file, resourceType)
+            .then(resolve)
+            .catch(reject);
         }
         // Check if file has buffer property (multipart upload)
         else if (file.buffer) {
-          console.log('Uploading file with buffer');
           cloudinary.uploader
-            .upload_stream({ folder: 'beautcia' }, (error, result) => {
-              if (error) {
-                reject(error);
-              } else if (result) {
-                resolve({
-                  url: result.secure_url,
-                  public_id: result.public_id,
-                });
-              } else {
-                reject(new Error('Upload failed'));
-              }
-            })
+            .upload_stream(
+              { folder: 'beautcia', resource_type: resourceType },
+              (error, result) => {
+                if (error) {
+                  reject(error);
+                } else if (result) {
+                  resolve({
+                    url: result.secure_url,
+                    public_id: result.public_id,
+                  });
+                } else {
+                  reject(new Error('Upload failed'));
+                }
+              },
+            )
             .end(file.buffer);
         }
         // Check if file has path property (local file upload)
         else if (file.path) {
-          console.log('Uploading file with path:', file.path);
           cloudinary.uploader.upload(
             file.path,
-            { folder: 'beautcia' },
+            { folder: 'beautcia', resource_type: resourceType },
             (error, result) => {
               if (error) {
                 reject(error);
@@ -93,15 +90,13 @@ export class CloudinaryService {
         }
         // Check if file has uri property (mobile app URI upload)
         else if (file.uri) {
-          console.log('Uploading file with URI property:', file.uri);
           // For URI uploads, we need to download the file first and then upload it
-          this.downloadAndUploadFromUri(file.uri).then(resolve).catch(reject);
+          this.downloadAndUploadFromUri(file.uri, resourceType)
+            .then(resolve)
+            .catch(reject);
         }
         // Unsupported file format
         else {
-          console.log(
-            'Unsupported file format. File must be a URL string, have buffer, path, or uri property.',
-          );
           reject(
             new Error(
               'Unsupported file format. File must be a URL string, have buffer, path, or uri property.',
@@ -117,34 +112,32 @@ export class CloudinaryService {
 
   private async downloadAndUploadFromUri(
     uri: string,
+    resourceType: 'image' | 'video' | 'raw' = 'image',
   ): Promise<{ url: string; public_id: string }> {
     return new Promise((resolve, reject) => {
+      const options = { folder: 'beautcia', resource_type: resourceType };
       // Handle different URI types
       if (uri.startsWith('file://')) {
         // Local file URI - remove file:// prefix and upload directly
         const filePath = uri.substring(7); // Remove 'file://' prefix
-        cloudinary.uploader.upload(
-          filePath,
-          { folder: 'beautcia' },
-          (error, result) => {
-            if (error) {
-              reject(error);
-            } else if (result) {
-              resolve({
-                url: result.secure_url,
-                public_id: result.public_id,
-              });
-            } else {
-              reject(new Error('Upload failed'));
-            }
-          },
-        );
+        cloudinary.uploader.upload(filePath, options, (error, result) => {
+          if (error) {
+            reject(error);
+          } else if (result) {
+            resolve({
+              url: result.secure_url,
+              public_id: result.public_id,
+            });
+          } else {
+            reject(new Error('Upload failed'));
+          }
+        });
       } else if (uri.startsWith('http')) {
         // Remote URL - download first then upload
         this.downloadUriAsBuffer(uri)
           .then((buffer) => {
             cloudinary.uploader
-              .upload_stream({ folder: 'beautcia' }, (error, result) => {
+              .upload_stream(options, (error, result) => {
                 if (error) {
                   reject(error);
                 } else if (result) {
@@ -161,22 +154,18 @@ export class CloudinaryService {
           .catch(reject);
       } else {
         // Assume it's a local file path
-        cloudinary.uploader.upload(
-          uri,
-          { folder: 'beautcia' },
-          (error, result) => {
-            if (error) {
-              reject(error);
-            } else if (result) {
-              resolve({
-                url: result.secure_url,
-                public_id: result.public_id,
-              });
-            } else {
-              reject(new Error('Upload failed'));
-            }
-          },
-        );
+        cloudinary.uploader.upload(uri, options, (error, result) => {
+          if (error) {
+            reject(error);
+          } else if (result) {
+            resolve({
+              url: result.secure_url,
+              public_id: result.public_id,
+            });
+          } else {
+            reject(new Error('Upload failed'));
+          }
+        });
       }
     });
   }

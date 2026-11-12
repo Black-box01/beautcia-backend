@@ -26,10 +26,16 @@ export class CloudinaryController {
     @UploadedFile() file: any,
     @Body('type') type: string,
     @Body('id') id: string,
+    @Body('resourceType') resourceType: string,
     @Request() req,
   ) {
-    // Upload image to Cloudinary
-    const uploadResult = await this.cloudinaryService.uploadImage(file);
+    const rt: 'image' | 'video' | 'raw' =
+      resourceType === 'video' || resourceType === 'raw'
+        ? resourceType
+        : 'image';
+
+    // Upload to Cloudinary (images, videos, and audio all supported)
+    const uploadResult = await this.cloudinaryService.uploadImage(file, rt);
 
     // If type and id are provided, associate the image with the entity
     if (type && id) {
