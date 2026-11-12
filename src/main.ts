@@ -14,12 +14,21 @@ import { AuditLogService } from './audit-log/audit-log.service';
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
   'http://localhost:3001',
+  'http://localhost:3002',
+  'http://localhost:3003',
+  'http://localhost:3004',
   'http://localhost:3005',
   'http://localhost:3006',
+  'http://localhost:3007',
+  'http://localhost:3008',
+  'http://localhost:3009',
+  'http://localhost:3010',
   'http://192.168.121.75:3000',
   'http://192.168.121.75:3001',
   'http://192.168.121.75:3005',
   'http://192.168.121.75:3006',
+  'http://192.168.121.75:3008',
+  'http://192.168.121.75:3009',
   'https://beautcia-admin.vercel.app',
   'https://beautcia-frontend.vercel.app',
   'https://dashboard.beautcia.com',
@@ -30,6 +39,10 @@ function isAllowedOrigin(origin: string): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
   if (origin.endsWith('.vercel.app')) return true;
+  // Allow any localhost / loopback dev port
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+  // Allow local network dev hosts (e.g. testing on a phone over LAN)
+  if (/^https?:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin)) return true;
   return false;
 }
 
