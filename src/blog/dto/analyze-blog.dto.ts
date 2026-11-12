@@ -62,6 +62,20 @@ export class AnalyzeBlogDto {
   @IsString()
   author?: string;
 
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  summary?: string;
+
+  @IsOptional()
+  noIndex?: boolean;
+
+  @IsOptional()
+  seoMeta?: any;
+
   @IsArray()
   @IsOptional()
   categories?: string[];

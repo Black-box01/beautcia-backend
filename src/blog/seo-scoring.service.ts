@@ -23,7 +23,8 @@ function addUnique(arr: string[], item: string): void {
 }
 
 export class SeoScoringService {
-  analyze(dto: AnalyzeBlogDto): AnalysisResult {
+  analyze(rawDto: AnalyzeBlogDto): AnalysisResult {
+    const dto = this.normalize(rawDto);
     const blocks = dto.blocks || [];
     const seo = this.scoreSeo(blocks, dto);
     const aeo = this.scoreAeo(blocks, dto);
@@ -42,6 +43,32 @@ export class SeoScoringService {
     ];
 
     return { overall, seo, aeo, geo, gsc, recommendations };
+  }
+
+  /**
+   * Normalize input so scoring is accurate whether the caller sends top-level
+   * SEO fields or a nested `seoMeta` object (the admin sends `seoMeta`).
+   * This was the cause of "random" scores — meta fields were always undefined.
+   */
+  private normalize(dto: AnalyzeBlogDto): AnalyzeBlogDto {
+    const seo: any = (dto as any).seoMeta || {};
+    const pick = (...vals: any[]) =>
+      vals.find((v) => v !== undefined && v !== null && v !== '') || '';
+    return {
+      ...dto,
+      blocks: dto.blocks || [],
+      title: pick((dto as any).title, seo.metaTitle),
+      summary: pick((dto as any).summary),
+      metaTitle: pick(dto.metaTitle, seo.metaTitle, (dto as any).title),
+      metaDescription: pick(dto.metaDescription, seo.metaDescription),
+      ogTitle: pick(dto.ogTitle, seo.ogTitle),
+      ogDescription: pick(dto.ogDescription, seo.ogDescription),
+      ogImage: pick(dto.ogImage, seo.ogImage),
+      canonicalUrl: pick(dto.canonicalUrl, seo.canonicalUrl),
+      customJsonLd: pick(dto.customJsonLd, seo.customJsonLd),
+      author: pick(dto.author),
+      noIndex: (dto as any).noIndex === true || seo.noIndex === true,
+    } as AnalyzeBlogDto;
   }
 
   private scoreSeo(blocks: any[], dto: AnalyzeBlogDto): ScoreResult {
@@ -114,12 +141,19 @@ export class SeoScoringService {
       addUnique(recs, 'Set a canonical URL');
     }
 
+    const seoText = this.extractTextFromBlocks(blocks);
+    const wordCount = seoText.split(/\s+/).filter((w: string) => w.length > 0).length;
+    if (blocks.length > 0 && wordCount < 300) {
+      score -= 8;
+      addUnique(recs, `Content is ${wordCount} words; aim for 300+ for better ranking`);
+    }
+
     return {
       score: Math.max(0, Math.round(score)),
       maxScore: 100,
       passed: score >= 80,
       recommendations: recs,
-      details: { h1Count, headingLevels, imagesWithoutAlt: imagesWithoutAlt.length, totalImages: images.length },
+      details: { h1Count, headingLevels, imagesWithoutAlt: imagesWithoutAlt.length, totalImages: images.length, wordCount },
     };
   }
 
@@ -157,12 +191,6 @@ export class SeoScoringService {
       addUnique(recs, 'Add question-based headings (What is..., How to...) for featured snippets');
     }
 
-    const speakableBlocks = blocks.filter((b: any) => b.content?.speakable === true);
-    if (speakableBlocks.length === 0) {
-      score -= 5;
-      addUnique(recs, 'Mark key answer blocks as speakable for voice search');
-    }
-
     return {
       score: Math.max(0, Math.round(score)),
       maxScore: 100,
@@ -179,12 +207,6 @@ export class SeoScoringService {
     if (!dto.author || dto.author === 'Beautcia') {
       score -= 15;
       addUnique(recs, 'Set a specific author name (not default "Beautcia") for GEO attribution');
-    }
-
-    const hasDateInfo = blocks.some((b: any) => b.content?.datePublished || b.content?.dateModified);
-    if (!hasDateInfo) {
-      score -= 15;
-      addUnique(recs, 'Add datePublished and dateModified for content freshness signals');
     }
 
     if (!dto.ogImage && !dto.metaTitle) {
@@ -217,7 +239,7 @@ export class SeoScoringService {
       maxScore: 100,
       passed: score >= 80,
       recommendations: recs,
-      details: { entityMentions, hasStats, hasDateInfo },
+      details: { entityMentions, hasStats },
     };
   }
 
@@ -230,7 +252,11 @@ export class SeoScoringService {
       addUnique(recs, 'Canonical URL required for GSC indexing');
     }
 
-    if (dto.metaTitle && dto.metaTitle.toLowerCase().includes('noindex')) {
+    if (dto.canonicalUrl) {
+      // ok
+    }
+
+    if ((dto as any).noIndex === true) {
       score -= 30;
       addUnique(recs, 'Page is set to noindex - GSC will not index it');
     }
