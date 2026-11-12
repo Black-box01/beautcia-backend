@@ -414,7 +414,15 @@ Start by defining what makes you unique. What's your specialty? What's your appr
         { group: 'footer', key: 'devCreditPhone1', value: '+2348050205349', label: 'Developer Credit Phone 1', type: 'tel', order: 13 },
         { group: 'footer', key: 'devCreditPhone2', value: '+2349024787192', label: 'Developer Credit Phone 2', type: 'tel', order: 14 },
       ];
-      for (const s of devCreditSettings) {
+      // Footer contact + store links (shared across all sites)
+      const footerContactSettings = [
+        { group: 'footer', key: 'contactPhone', value: '+2348055199229', label: 'Contact Phone', type: 'tel', order: 20 },
+        { group: 'footer', key: 'contactEmail', value: 'beautciaservices@gmail.com', label: 'Contact Email', type: 'email', order: 21 },
+        { group: 'footer', key: 'contactWhatsApp', value: '+2348055199229', label: 'Contact WhatsApp', type: 'tel', order: 22 },
+        { group: 'footer', key: 'playStoreUrl', value: 'https://play.google.com/store/apps/details?id=com.yeka1.beautcia', label: 'Google Play URL', type: 'url', order: 23 },
+        { group: 'footer', key: 'appStoreUrl', value: 'https://apps.apple.com/us/app/beautcia/id6754828178', label: 'App Store URL', type: 'url', order: 24 },
+      ];
+      for (const s of [...devCreditSettings, ...footerContactSettings]) {
         await this.databaseService.query(
           `INSERT INTO "SiteSetting" ("siteId", "group", "key", "value", "label", "type", "order", "createdAt", "updatedAt")
            VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
