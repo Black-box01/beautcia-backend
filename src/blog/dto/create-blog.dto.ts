@@ -120,8 +120,9 @@ export class CreateBlogDto {
   @IsString()
   summary: string;
 
+  @IsOptional()
   @IsString()
-  content: string;
+  content?: string;
 
   @IsOptional()
   @IsString()

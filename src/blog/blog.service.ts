@@ -147,7 +147,7 @@ export class BlogService {
         slug,
         createBlogDto.title,
         createBlogDto.summary,
-        createBlogDto.content,
+        createBlogDto.content || '',
         createBlogDto.image || null,
         createBlogDto.author || 'Beautcia',
         createBlogDto.status || 'draft',
