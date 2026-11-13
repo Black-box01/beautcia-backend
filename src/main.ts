@@ -237,6 +237,35 @@ async function bootstrap() {
     console.warn('Could not ensure RecurringAppointmentRequest table:', err);
   }
 
+  // Ensure NotificationLog table exists
+  try {
+    const databaseService = app.get(DatabaseService);
+    await databaseService.query(`
+      CREATE TABLE IF NOT EXISTS "NotificationLog" (
+        "id" TEXT NOT NULL DEFAULT ('notif_'::text || uuid_generate_v4()),
+        "userId" TEXT NOT NULL,
+        "title" TEXT NOT NULL,
+        "body" TEXT NOT NULL,
+        "data" JSONB DEFAULT '{}'::jsonb,
+        "status" TEXT NOT NULL DEFAULT 'sent',
+        "provider" TEXT NOT NULL DEFAULT 'expo',
+        "errorMessage" TEXT,
+        "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "NotificationLog_pkey" PRIMARY KEY ("id"),
+        CONSTRAINT "NotificationLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "BlogPost"("id") ON DELETE CASCADE ON UPDATE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS "NotificationLog_userId_idx" ON "NotificationLog"("userId");
+      CREATE INDEX IF NOT EXISTS "NotificationLog_status_idx" ON "NotificationLog"("status");
+      CREATE INDEX IF NOT EXISTS "NotificationLog_createdAt_idx" ON "NotificationLog"("createdAt");
+    `);
+    console.log('NotificationLog table ensured');
+  } catch (err) {
+    console.warn('Could not ensure NotificationLog table:', err);
+  }
+
   const port = process.env.PORT ?? 3001;
   // Bind to 0.0.0.0 so devices on the same LAN can reach the server (required for Expo Go on a physical device)
   const host = process.env.HOST ?? '0.0.0.0';
