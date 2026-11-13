@@ -726,9 +726,7 @@ model AuditLog {
 model RecurringAppointmentRequest {
   id               String   @id @default(dbgenerated("('rar_'::text || uuid_generate_v4())"))
   businessId       String
-  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   serviceId        String
-  service          Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   clientId         String
   scheduledDate    DateTime @db.Timestamptz(6)
   status           String   @default("pending")
