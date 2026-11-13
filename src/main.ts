@@ -243,7 +243,7 @@ async function bootstrap() {
     await databaseService.query(`
       CREATE TABLE IF NOT EXISTS "NotificationLog" (
         "id" TEXT NOT NULL DEFAULT ('notif_'::text || uuid_generate_v4()),
-        "userId" TEXT NOT NULL,
+        "recipientId" TEXT NOT NULL,
         "title" TEXT NOT NULL,
         "body" TEXT NOT NULL,
         "data" JSONB DEFAULT '{}'::jsonb,
@@ -253,13 +253,24 @@ async function bootstrap() {
         "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT "NotificationLog_pkey" PRIMARY KEY ("id"),
-        CONSTRAINT "NotificationLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "BlogPost"("id") ON DELETE CASCADE ON UPDATE CASCADE
+        CONSTRAINT "NotificationLog_pkey" PRIMARY KEY ("id")
       );
     `);
     console.log('NotificationLog table ensured');
   } catch (err) {
     console.warn('Could not ensure NotificationLog table:', err);
+  }
+
+  // Add recipientId column if it doesn't exist (for tables created before this fix)
+  try {
+    const databaseService = app.get(DatabaseService);
+    await databaseService.query(`
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientId" TEXT;
+      UPDATE "NotificationLog" SET "recipientId" = "userId" WHERE "recipientId" IS NULL;
+    `);
+    console.log('NotificationLog recipientId column ensured');
+  } catch (err) {
+    console.warn('Could not add recipientId column:', err);
   }
 
   const port = process.env.PORT ?? 3001;
