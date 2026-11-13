@@ -256,10 +256,6 @@ async function bootstrap() {
         CONSTRAINT "NotificationLog_pkey" PRIMARY KEY ("id"),
         CONSTRAINT "NotificationLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "BlogPost"("id") ON DELETE CASCADE ON UPDATE CASCADE
       );
-
-      CREATE INDEX IF NOT EXISTS "NotificationLog_userId_idx" ON "NotificationLog"("userId");
-      CREATE INDEX IF NOT EXISTS "NotificationLog_status_idx" ON "NotificationLog"("status");
-      CREATE INDEX IF NOT EXISTS "NotificationLog_createdAt_idx" ON "NotificationLog"("createdAt");
     `);
     console.log('NotificationLog table ensured');
   } catch (err) {
