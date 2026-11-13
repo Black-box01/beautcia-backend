@@ -2,6 +2,8 @@
 CREATE TABLE IF NOT EXISTS "NotificationLog" (
     "id" TEXT NOT NULL DEFAULT ('notif_'::text || uuid_generate_v4()),
     "recipientId" TEXT NOT NULL,
+    "recipientName" TEXT,
+    "recipientEmail" TEXT,
     "title" TEXT NOT NULL,
     "body" TEXT NOT NULL,
     "data" JSONB DEFAULT '{}'::jsonb,

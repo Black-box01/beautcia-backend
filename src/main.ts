@@ -267,6 +267,11 @@ async function bootstrap() {
     await databaseService.query(`
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientId" TEXT;
       UPDATE "NotificationLog" SET "recipientId" = "userId" WHERE "recipientId" IS NULL;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientName" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientEmail" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentById" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByName" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByEmail" TEXT;
     `);
     console.log('NotificationLog recipientId column ensured');
   } catch (err) {
