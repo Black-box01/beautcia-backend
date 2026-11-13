@@ -9,6 +9,7 @@ import compression from 'compression';
 import { join } from 'path';
 import { AuditLogInterceptor } from './audit-log/audit-log.interceptor';
 import { AuditLogService } from './audit-log/audit-log.service';
+import { DatabaseService } from './database/database.service';
 
 // Allowed origins for CORS
 const ALLOWED_ORIGINS = [
@@ -212,6 +213,29 @@ async function bootstrap() {
 
   // Serve static files from the public directory
   app.useStaticAssets(join(__dirname, 'public'));
+
+  // Ensure RecurringAppointmentRequest table exists
+  try {
+    const databaseService = app.get(DatabaseService);
+    await databaseService.query(`
+      CREATE TABLE IF NOT EXISTS "RecurringAppointmentRequest" (
+        "id" TEXT NOT NULL DEFAULT ('rar_'::text || uuid_generate_v4()),
+        "businessId" TEXT NOT NULL,
+        "serviceId" TEXT NOT NULL,
+        "clientId" TEXT NOT NULL,
+        "scheduledDate" TIMESTAMP(3) NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'pending',
+        "paymentMethod" TEXT,
+        "originalBookingId" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "RecurringAppointmentRequest_pkey" PRIMARY KEY ("id")
+      );
+    `);
+    console.log('RecurringAppointmentRequest table ensured');
+  } catch (err) {
+    console.warn('Could not ensure RecurringAppointmentRequest table:', err);
+  }
 
   const port = process.env.PORT ?? 3001;
   // Bind to 0.0.0.0 so devices on the same LAN can reach the server (required for Expo Go on a physical device)

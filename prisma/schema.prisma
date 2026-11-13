@@ -722,3 +722,24 @@ model AuditLog {
   @@index([action, entity])
   @@index([userId, createdAt(sort: Desc)])
 }
+
+model RecurringAppointmentRequest {
+  id               String   @id @default(dbgenerated("('rar_'::text || uuid_generate_v4())"))
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  serviceId        String
+  service          Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  clientId         String
+  scheduledDate    DateTime @db.Timestamptz(6)
+  status           String   @default("pending")
+  paymentMethod    String?
+  originalBookingId String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([serviceId])
+  @@index([clientId])
+  @@index([status])
+  @@index([originalBookingId])
+}
