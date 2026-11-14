@@ -32,11 +32,6 @@ const trueDynamicImport = new Function('specifier', 'return import(specifier)') 
 
 async function getExpo() {
   if (!_Expo) {
-    // The literal require() keeps expo-server-sdk visible to Vercel's
-    // file tracer (invisible dynamic imports get omitted from the lambda
-    // bundle: "Cannot find package 'expo-server-sdk'"). On runtimes that
-    // support require(esm) it resolves directly; on older ones it throws
-    // ERR_REQUIRE_ESM and we fall back to a true runtime import().
     let mod: any;
     try {
       mod = require('expo-server-sdk');
@@ -44,9 +39,6 @@ async function getExpo() {
       mod = await trueDynamicImport('expo-server-sdk');
     }
     _Expo = mod.Expo;
-    // accessToken is undefined-safe: Expo client works without it (unauthenticated
-    // rate limits), but a token raises send quotas and is required for large
-    // broadcasts. Set EXPO_ACCESS_TOKEN in .env / Vercel project env.
     _expoInstance = new _Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
   }
   return { Expo: _Expo, expo: _expoInstance };
@@ -153,7 +145,6 @@ export class NotificationsService {
     const issues: string[] = [];
     const recommendations: string[] = [];
 
-    // Check EXPO_ACCESS_TOKEN
     if (!process.env.EXPO_ACCESS_TOKEN) {
       issues.push(
         'EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits',
@@ -163,7 +154,6 @@ export class NotificationsService {
       );
     }
 
-    // Check if EXPO SDK is loadable
     let expoLoadError: string | null = null;
     try {
       const { Expo } = await getExpo();
@@ -181,7 +171,6 @@ export class NotificationsService {
       );
     }
 
-    // Check if Expo API is reachable
     let expoReachable = false;
     try {
       const { expo } = await getExpo();
@@ -194,7 +183,7 @@ export class NotificationsService {
 
     return {
       expoConfigured: !!process.env.EXPO_ACCESS_TOKEN && expoReachable,
-      fcmConfigured: false, // Can't check from backend — must check Expo Dashboard
+      fcmConfigured: false,
       issues,
       recommendations,
       expoLoadError,
@@ -203,7 +192,6 @@ export class NotificationsService {
 
   /**
    * Send push notification using Expo.
-   * Returns the full delivery outcome so callers can report truthfully.
    */
   private async sendPushNotification(
     pushToken: string,
@@ -214,16 +202,11 @@ export class NotificationsService {
       warnIfNoExpoAccessToken(this.logger);
       const { Expo, expo } = await getExpo();
 
-      // Validate token before sending
       if (!Expo.isExpoPushToken(pushToken)) {
         this.logger.warn(`Invalid Expo push token: ${pushToken}`);
         return { status: 'failed', error: 'Invalid Expo push token', errorCode: 'InvalidToken' };
       }
 
-      // Send via Expo SDK (ticket-level errors are returned synchronously —
-      // e.g. Android InvalidCredentials when the EAS project has no FCM key)
-      // iOS-specific options: priority 'default' ensures immediate delivery,
-      // _displayInForeground shows notification when app is in foreground
       const chunks = expo.chunkPushNotifications([
         {
           to: pushToken,
@@ -236,7 +219,6 @@ export class NotificationsService {
         },
       ]);
 
-      // Collect all ticket IDs for receipt checking
       const allTicketIds: string[] = [];
       let failedOutcome: PushDeliveryOutcome | null = null;
 
@@ -244,7 +226,6 @@ export class NotificationsService {
         try {
           const tickets = await expo.sendPushNotificationsAsync(chunk);
 
-          // Check each ticket for immediate errors and collect IDs
           for (const ticket of tickets) {
             if (ticket.id) {
               allTicketIds.push(ticket.id);
@@ -256,10 +237,9 @@ export class NotificationsService {
                 error: ticket.message,
                 errorCode: ticket.details?.error,
               };
-              // Clear stale token when device is no longer registered
               if (ticket.details?.error === 'DeviceNotRegistered') {
                 await this.databaseService.query(
-                  `UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1`,
+                  'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
                   [pushToken],
                 );
                 this.logger.log('Cleared stale push token for DeviceNotRegistered');
@@ -276,10 +256,6 @@ export class NotificationsService {
         }
       }
 
-      // Schedule receipt check (fire-and-forget) to detect APNs/FCM delivery errors
-      // Receipts take ~30s to be available; this reveals if APNs rejected the notification.
-      // NOTE: on serverless (Vercel) the function may be frozen before this timer fires —
-      // ticket-level errors above are synchronous and already cover credential failures.
       if (allTicketIds.length > 0) {
         setTimeout(() => this.checkPushReceipts(allTicketIds, pushToken), 30000);
       }
@@ -311,7 +287,6 @@ export class NotificationsService {
       for (const receipt of receipts) {
         if (receipt.status === 'error') {
           this.logger.error(`Push receipt error: ${receipt.message}`, receipt.details);
-          // Clear stale token when device is no longer registered
           if (receipt.details?.error === 'DeviceNotRegistered') {
             await this.databaseService.query(
               'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
@@ -334,7 +309,6 @@ export class NotificationsService {
     title: string,
     body: string,
   ): Promise<PushDeliveryOutcome> {
-    // Get user's push token from database
     const userResult = await this.databaseService.query(
       `SELECT "pushToken" FROM "User" WHERE id = $1`,
       [userId],
@@ -371,7 +345,6 @@ export class NotificationsService {
     title: string,
     body: string,
   ): Promise<PushDeliveryOutcome> {
-    // Get user details
     const userResult = await this.databaseService.query(
       `SELECT "pushToken", name, email FROM "User" WHERE id = $1`,
       [userId],
@@ -388,13 +361,11 @@ export class NotificationsService {
 
     const userRow = user.rows[0];
 
-    // Send push notification
     const result = await this.sendPushNotification(userRow.pushToken, title, body);
 
-    // Log the notification to database
     try {
       await this.databaseService.query(
-        `INSERT INTO "NotificationLog"
+        `INSERT INTO "BlogNotificationLog"
          (id, "recipientId", "recipientName", "recipientEmail", type, title, body,
           "targetScope", "targetRole", "sentById", "sentByName", "sentByEmail",
           status, "errorMessage", "createdAt")
@@ -446,16 +417,12 @@ export class NotificationsService {
   /**
    * Get all blog posts with pagination
    */
-  async findAll({
+  async findAllBlogPostsPaginated({
     limit = 20,
     offset = 0,
     status = 'published',
   }: { limit?: number; offset?: number; status?: string } = {}): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT * FROM "BlogPost" WHERE "status" = $1 ORDER BY "createdAt" DESC LIMIT $2 OFFSET $3`,
-      [status, limit, offset],
-    );
-    return result.rows || [];
+    return this.findAll({ limit, offset, status });
   }
 
   /**
@@ -465,6 +432,19 @@ export class NotificationsService {
     const result = await this.databaseService.query(
       `SELECT * FROM "BlogPost" WHERE id = $1`,
       [id],
+    );
+    return result.rows?.[0] || null;
+  }
+
+  /**
+   * Create a blog post
+   */
+  async create(data: any): Promise<any> {
+    const result = await this.databaseService.query(
+      `INSERT INTO "BlogPost" ("title", "summary", "image", "status", "author", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+       RETURNING *`,
+      [data.title, data.summary, data.image, data.status || 'draft', data.author],
     );
     return result.rows?.[0] || null;
   }
@@ -490,25 +470,23 @@ export class NotificationsService {
   /**
    * Get all blog posts (alias)
    */
+  async findAll(): Promise<any[]> {
+    return this.findAllBlogPostsPaginated();
+  }
+
+  /**
+   * Get all blog posts with pagination
+   */
   async findAllBlogPostsPaginated({
     limit = 20,
     offset = 0,
     status = 'published',
   }: { limit?: number; offset?: number; status?: string } = {}): Promise<any[]> {
-    return this.findAll({ limit, offset, status });
-  }
-
-  /**
-   * Create a blog post
-   */
-  async create(data: any): Promise<any> {
     const result = await this.databaseService.query(
-      `INSERT INTO "BlogPost" ("title", "summary", "image", "status", "author", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-       RETURNING *`,
-      [data.title, data.summary, data.image, data.status || 'draft', data.author],
+      `SELECT * FROM "BlogPost" WHERE "status" = $1 ORDER BY "createdAt" DESC LIMIT $2 OFFSET $3`,
+      [status, limit, offset],
     );
-    return result.rows?.[0] || null;
+    return result.rows || [];
   }
 
   /**
@@ -552,20 +530,6 @@ export class NotificationsService {
   }
 
   /**
-   * Get blog post by ID
-   */
-  async getBlogPost(id: string): Promise<any | null> {
-    return this.findById(id);
-  }
-
-  /**
-   * Get all blog posts (alias)
-   */
-  async getAllBlogPosts(): Promise<any[]> {
-    return this.findAllBlogPosts();
-  }
-
-  /**
    * Send email to user
    */
   async sendEmailToUser(userId: string, title: string, body: string): Promise<void> {
@@ -575,7 +539,7 @@ export class NotificationsService {
         [userId],
       );
 
-      if (!user.rows?.[0]?.email) {
+      if (!userResult.rows?.[0]?.email) {
         this.logger.warn(`No email found for user ${userId}`);
         return;
       }
@@ -588,17 +552,63 @@ export class NotificationsService {
   }
 
   /**
+   * Log a notification to the database
+   */
+  async logNotification(data: {
+    recipientId: string;
+    recipientName?: string;
+    recipientEmail?: string;
+    type: 'push' | 'email';
+    title?: string;
+    body?: string;
+    targetScope?: string;
+    targetRole?: string;
+    sentById?: string;
+    sentByName?: string;
+    sentByEmail?: string;
+    status?: string;
+    errorMessage?: string;
+  }) {
+    try {
+      await this.databaseService.query(
+        `INSERT INTO "NotificationLog"
+         (id, "recipientId", "recipientName", "recipientEmail", type, title, body,
+          "targetScope", "targetRole", "sentById", "sentByName", "sentByEmail",
+          status, "errorMessage", "createdAt")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())`,
+        [
+          data.recipientId || null,
+          data.recipientName || null,
+          data.recipientEmail || null,
+          data.type,
+          data.title || null,
+          data.body || null,
+          data.targetScope || null,
+          data.targetRole || null,
+          data.sentById || null,
+          data.sentByName || null,
+          data.sentByEmail || null,
+          data.status || null,
+          data.errorMessage || null,
+        ],
+      );
+    } catch (error) {
+      this.logger.error('Failed to log notification to database:', error);
+    }
+  }
+
+  /**
+   * Get blog post by ID
+   */
+  async getBlogPost(id: string): Promise<any | null> {
+    return this.findById(id);
+  }
+
+  /**
    * Get all blog posts (alias)
    */
   async findAllBlogPosts(): Promise<any[]> {
     return this.findAll();
-  }
-
-  /**
-   * Get blog post by ID (alias)
-   */
-  async getBlogPost(id: string): Promise<any | null> {
-    return this.findById(id);
   }
 
   /**
