@@ -2,33 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
 
-/**
- * Push Notification Service using Expo SDK
- *
- * CONFIGURATION REQUIRED:
- * 1. Set EXPO_ACCESS_TOKEN in .env (get from expo.dev/accounts -> Account -> Tokens)
- * 2. Add FCM Server Key in Expo Dashboard:
- *    - Go to https://expo.dev/accounts/black-box01/projects/beautcia
- *    * Settings -> Credentials -> Android -> FCM Server Key
- *    - Get FCM key from Firebase Console (Project Settings -> Cloud Messaging)
- *
- * Without FCM key, Android push notifications will fail with:
- *   "Unable to retrieve the FCM server key for the recipient's app."
- */
-
 // Lazy-loaded Expo SDK (ESM-only module — cannot use static import in CommonJS)
 let _Expo: any = null;
 let _expoInstance: any = null;
 let _warnedNoAccessToken = false;
 
-// TypeScript compiles `await import()` down to `require()` in CommonJS output,
-// which crashes on older Node serverless runtimes (Vercel) with
-// "require() of ES Module expo-server-sdk ... not supported". `new Function`
-// hides the import() from tsc so a TRUE dynamic ESM import survives compilation
-// on any Node >= 12.17, regardless of the deployed runtime version.
-const trueDynamicImport = new Function('specifier', 'return import(specifier)') as (
-  specifier: string,
-) => Promise<any>;
+const trueDynamicImport = new Function(
+  'specifier',
+  'return import(specifier)',
+) as (specifier: string) => Promise<any>;
 
 async function getExpo() {
   if (!_Expo) {
@@ -48,44 +30,22 @@ function warnIfNoExpoAccessToken(logger: Logger) {
   if (!process.env.EXPO_ACCESS_TOKEN && !_warnedNoAccessToken) {
     _warnedNoAccessToken = true;
     logger.warn(
-      'EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits. ' +
-        'Generate one at expo.ai → Account → Tokens (or run: eas config --get EXPO_ACCESS_TOKEN).',
+      'EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits.',
     );
   }
 }
 
-/** Result of a single push dispatch attempt through Expo. */
 export interface PushDeliveryOutcome {
   status: 'ok' | 'failed';
   error?: string;
   errorCode?: string;
 }
 
-/**
- * Push Notification Record for database logging
- */
-export interface PushNotificationRecord {
-  id: string;
-  recipientId: string;
-  recipientName?: string;
-  recipientEmail?: string;
-  type: 'push' | 'email';
-  title?: string;
-  body?: string;
-  targetScope?: string;
-  targetRole?: string;
-  sentById?: string;
-  sentByName?: string;
-  sentByEmail?: string;
-  status?: string;
-  errorMessage?: string;
-}
-
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  // Plan B: In-memory queue for fallback polling (last 15 minutes)
+  // In-memory fallback queue (last 15 minutes)
   private notificationQueue: Map<
     string,
     Array<{ title: string; body: string; createdAt: number }>
@@ -95,41 +55,25 @@ export class NotificationsService {
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
   ) {
-    // Clean up old entries every 5 minutes
     setInterval(() => this.cleanupQueue(), 5 * 60 * 1000);
   }
 
   private cleanupQueue() {
     const fifteenMinutesAgo = Date.now() - 15 * 60 * 1000;
     for (const [userId, notifications] of this.notificationQueue.entries()) {
-      const recent = notifications.filter(n => n.createdAt > fifteenMinutesAgo);
-      if (recent.length === 0) {
-        this.notificationQueue.delete(userId);
-      } else {
-        this.notificationQueue.set(userId, recent);
-      }
+      const recent = notifications.filter((n) => n.createdAt > fifteenMinutesAgo);
+      if (recent.length === 0) this.notificationQueue.delete(userId);
+      else this.notificationQueue.set(userId, recent);
     }
   }
 
-  /**
-   * Queue a notification for later delivery (fallback when push fails)
-   */
-  private queueNotification(
-    userId: string,
-    title: string,
-    body: string,
-  ) {
+  private queueNotification(userId: string, title: string, body: string) {
     const existing = this.notificationQueue.get(userId) || [];
     existing.push({ title, body, createdAt: Date.now() });
-    if (existing.length > 50) {
-      existing.shift();
-    }
+    if (existing.length > 50) existing.shift();
     this.notificationQueue.set(userId, existing);
   }
 
-  /**
-   * Get queued notifications for a user (for client-side polling fallback)
-   */
   async getPendingForUser(
     userId: string,
   ): Promise<Array<{ title: string; body: string; createdAt: number }>> {
@@ -138,47 +82,23 @@ export class NotificationsService {
     return pending;
   }
 
-  /**
-   * Check configuration status
-   */
   async checkConfiguration() {
     const issues: string[] = [];
     const recommendations: string[] = [];
+    let expoLoadError: string | null = null;
+    let expoReachable = false;
 
     if (!process.env.EXPO_ACCESS_TOKEN) {
-      issues.push(
-        'EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits',
-      );
-      recommendations.push(
-        'Generate one at expo.ai → Account → Tokens (or run: eas config --get EXPO_ACCESS_TOKEN)',
-      );
+      issues.push('EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits');
+      recommendations.push('Set EXPO_ACCESS_TOKEN in backend environment');
     }
-
-    let expoLoadError: string | null = null;
     try {
-      const { Expo } = await getExpo();
-      if (!Expo) {
-        expoLoadError = 'Expo SDK failed to initialize';
-      }
+      const { Expo, expo } = await getExpo();
+      if (!Expo) expoLoadError = 'Expo SDK failed to initialize';
+      if (expo) expoReachable = true;
     } catch (e: any) {
-      expoLoadError = e.message;
-    }
-
-    if (expoLoadError) {
+      expoLoadError = e?.message || 'Expo SDK failed to load';
       issues.push(`Expo SDK failed to load: ${expoLoadError}`);
-      recommendations.push(
-        'Install expo-server-sdk: npm install expo-server-sdk',
-      );
-    }
-
-    let expoReachable = false;
-    try {
-      const { expo } = await getExpo();
-      if (expo) {
-        expoReachable = true;
-      }
-    } catch (e: any) {
-      expoLoadError = e.message;
     }
 
     return {
@@ -190,14 +110,14 @@ export class NotificationsService {
     };
   }
 
-  /**
-   * Send push notification using Expo.
-   */
   private async sendPushNotification(
-    pushToken: string,
+    pushToken: string | null | undefined,
     title: string,
     body: string,
   ): Promise<PushDeliveryOutcome> {
+    if (!pushToken) {
+      return { status: 'failed', error: 'No push token', errorCode: 'NoPushToken' };
+    }
     try {
       warnIfNoExpoAccessToken(this.logger);
       const { Expo, expo } = await getExpo();
@@ -225,11 +145,8 @@ export class NotificationsService {
       for (const chunk of chunks) {
         try {
           const tickets = await expo.sendPushNotificationsAsync(chunk);
-
           for (const ticket of tickets) {
-            if (ticket.id) {
-              allTicketIds.push(ticket.id);
-            }
+            if (ticket.id) allTicketIds.push(ticket.id);
             if (ticket.status === 'error') {
               this.logger.error(`Push ticket error: ${ticket.message}`);
               failedOutcome = {
@@ -242,7 +159,6 @@ export class NotificationsService {
                   'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
                   [pushToken],
                 );
-                this.logger.log('Cleared stale push token for DeviceNotRegistered');
               }
             }
           }
@@ -259,12 +175,9 @@ export class NotificationsService {
       if (allTicketIds.length > 0) {
         setTimeout(() => this.checkPushReceipts(allTicketIds, pushToken), 30000);
       }
+      if (failedOutcome) return failedOutcome;
 
-      if (failedOutcome) {
-        return failedOutcome;
-      }
-
-      this.logger.log(`Push notification sent successfully (${allTicketIds.length} ticket(s))`);
+      this.logger.log(`Push notification sent (${allTicketIds.length} ticket(s))`);
       return { status: 'ok' };
     } catch (error: any) {
       this.logger.error('Error sending push notification:', error);
@@ -276,23 +189,18 @@ export class NotificationsService {
     }
   }
 
-  /**
-   * Check push receipts (fire-and-forget)
-   */
   private async checkPushReceipts(receiptIds: string[], pushToken: string) {
     try {
       const { expo } = await getExpo();
       const receipts = await expo.getPushNotificationReceiptsAsync(receiptIds);
-
       for (const receipt of receipts) {
         if (receipt.status === 'error') {
-          this.logger.error(`Push receipt error: ${receipt.message}`, receipt.details);
+          this.logger.error(`Push receipt error: ${receipt.message}`);
           if (receipt.details?.error === 'DeviceNotRegistered') {
             await this.databaseService.query(
               'UPDATE "User" SET "pushToken" = NULL WHERE "pushToken" = $1',
               [pushToken],
             );
-            this.logger.log('Cleared stale push token for DeviceNotRegistered');
           }
         }
       }
@@ -301,34 +209,6 @@ export class NotificationsService {
     }
   }
 
-  /**
-   * Send push notification to a user by user ID
-   */
-  async sendPushNotificationToUser(
-    userId: string,
-    title: string,
-    body: string,
-  ): Promise<PushDeliveryOutcome> {
-    const userResult = await this.databaseService.query(
-      `SELECT "pushToken" FROM "User" WHERE id = $1`,
-      [userId],
-    );
-
-    if (!user.rows?.[0]?.pushToken) {
-      this.logger.warn(`No push token for user ${userId}`);
-      return {
-        status: 'failed',
-        error: 'No push token for user',
-        errorCode: 'NoPushToken',
-      };
-    }
-
-    return this.sendPushNotification(user.rows[0].pushToken, title, body);
-  }
-
-  /**
-   * Send push notification by token directly
-   */
   async sendPushNotificationByToken(
     pushToken: string,
     title: string,
@@ -337,223 +217,47 @@ export class NotificationsService {
     return this.sendPushNotification(pushToken, title, body);
   }
 
-  /**
-   * Send push notification to a user and log it to database
-   */
   async sendPushNotificationToUser(
     userId: string,
     title: string,
     body: string,
   ): Promise<PushDeliveryOutcome> {
-    const userResult = await this.databaseService.query(
-      `SELECT "pushToken", name, email FROM "User" WHERE id = $1`,
-      [userId],
-    );
-
-    if (!user.rows?.[0]) {
-      this.logger.warn(`User ${userId} not found for notification`);
-      return {
-        status: 'failed',
-        error: 'User not found',
-        errorCode: 'UserNotFound',
-      };
-    }
-
-    const userRow = user.rows[0];
-
-    const result = await this.sendPushNotification(userRow.pushToken, title, body);
-
     try {
-      await this.databaseService.query(
-        `INSERT INTO "BlogNotificationLog"
-         (id, "recipientId", "recipientName", "recipientEmail", type, title, body,
-          "targetScope", "targetRole", "sentById", "sentByName", "sentByEmail",
-          status, "errorMessage", "createdAt")
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())`,
-        [
-          userId,
-          userRow.name || null,
-          userRow.email || null,
-          'push',
-          title,
-          body,
-          null,
-          null,
-          null,
-          null,
-          null,
-          result.status || 'failed',
-          result.error || null,
-        ],
-      );
-    } catch (error) {
-      this.logger.error('Failed to log notification to database:', error);
-    }
-
-    return result;
-  }
-
-  /**
-   * Get blog post by slug
-   */
-  async getBlogPostBySlug(slug: string): Promise<any | null> {
-    const result = await this.databaseService.query(
-      `SELECT * FROM "BlogPost" WHERE "slug" = $1`,
-      [slug],
-    );
-    return result.rows?.[0] || null;
-  }
-
-  /**
-   * Get all blog posts
-   */
-  async findAllBlogPosts(): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT * FROM "BlogPost" ORDER BY "createdAt" DESC`,
-    );
-    return result.rows || [];
-  }
-
-  /**
-   * Get all blog posts with pagination
-   */
-  async findAllBlogPostsPaginated({
-    limit = 20,
-    offset = 0,
-    status = 'published',
-  }: { limit?: number; offset?: number; status?: string } = {}): Promise<any[]> {
-    return this.findAll({ limit, offset, status });
-  }
-
-  /**
-   * Get a single blog post by ID
-   */
-  async findById(id: string): Promise<any | null> {
-    const result = await this.databaseService.query(
-      `SELECT * FROM "BlogPost" WHERE id = $1`,
-      [id],
-    );
-    return result.rows?.[0] || null;
-  }
-
-  /**
-   * Create a blog post
-   */
-  async create(data: any): Promise<any> {
-    const result = await this.databaseService.query(
-      `INSERT INTO "BlogPost" ("title", "summary", "image", "status", "author", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-       RETURNING *`,
-      [data.title, data.summary, data.image, data.status || 'draft', data.author],
-    );
-    return result.rows?.[0] || null;
-  }
-
-  /**
-   * Update a blog post
-   */
-  async update(id: string, data: any): Promise<any> {
-    const result = await this.databaseService.query(
-      `UPDATE "BlogPost" SET "title" = $1, "summary" = $2, "image" = $3 WHERE "id" = $4 RETURNING *`,
-      [data.title, data.summary, data.image, id],
-    );
-    return result.rows?.[0] || null;
-  }
-
-  /**
-   * Delete a blog post
-   */
-  async delete(id: string): Promise<void> {
-    await this.databaseService.query(`DELETE FROM "BlogPost" WHERE id = $1`, [id]);
-  }
-
-  /**
-   * Get all blog posts (alias)
-   */
-  async findAll(): Promise<any[]> {
-    return this.findAllBlogPostsPaginated();
-  }
-
-  /**
-   * Get all blog posts with pagination
-   */
-  async findAllBlogPostsPaginated({
-    limit = 20,
-    offset = 0,
-    status = 'published',
-  }: { limit?: number; offset?: number; status?: string } = {}): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT * FROM "BlogPost" WHERE "status" = $1 ORDER BY "createdAt" DESC LIMIT $2 OFFSET $3`,
-      [status, limit, offset],
-    );
-    return result.rows || [];
-  }
-
-  /**
-   * Get all users with push tokens
-   */
-  async getAllUsersWithPushTokens(): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT id, name, email, "pushToken" FROM "User" WHERE "pushToken" IS NOT NULL AND "pushToken" != ''`,
-    );
-    return result.rows || [];
-  }
-
-  /**
-   * Get all users with push tokens by role
-   */
-  async getUsersWithPushTokensByRole(role: string): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT id, name, email, "pushToken" FROM "User" WHERE "pushToken" IS NOT NULL AND "pushToken" != '' AND "status" = 'active'`,
-    );
-    return result.rows || [];
-  }
-
-  /**
-   * Get all users
-   */
-  async getAllUsers(): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT id, name, email, "pushToken" FROM "User"`,
-    );
-    return result.rows || [];
-  }
-
-  /**
-   * Get users by role
-   */
-  async getUsersByRole(role: string): Promise<any[]> {
-    const result = await this.databaseService.query(
-      `SELECT id, name, email, "pushToken" FROM "User" WHERE "pushToken" IS NOT NULL AND "pushToken" != ''`,
-    );
-    return result.rows || [];
-  }
-
-  /**
-   * Send email to user
-   */
-  async sendEmailToUser(userId: string, title: string, body: string): Promise<void> {
-    try {
-      const userResult = await this.databaseService.query(
-        `SELECT email FROM "User" WHERE id = $1`,
+      const rows = await this.databaseService.query(
+        `SELECT "pushToken", name, email FROM "User" WHERE id = $1`,
         [userId],
       );
-
-      if (!userResult.rows?.[0]?.email) {
-        this.logger.warn(`No email found for user ${userId}`);
-        return;
+      const userRow = rows?.[0];
+      if (!userRow) {
+        return { status: 'failed', error: 'User not found', errorCode: 'UserNotFound' };
       }
-
-      await this.emailService.sendEmail(user.rows[0].email, title, body);
-    } catch (error) {
-      this.logger.error('Failed to send email to user:', error);
-      throw error;
+      if (!userRow.pushToken) {
+        return { status: 'failed', error: 'No push token for user', errorCode: 'NoPushToken' };
+      }
+      const result = await this.sendPushNotification(userRow.pushToken, title, body);
+      if (result.status === 'failed') {
+        this.queueNotification(userId, title, body);
+      }
+      return result;
+    } catch (error: any) {
+      this.logger.error(`Failed sending push to user ${userId}:`, error);
+      return { status: 'failed', error: error?.message || 'Failed to send push', errorCode: 'SendException' };
     }
   }
 
-  /**
-   * Log a notification to the database
-   */
+  async sendEmailToUser(userId: string, title: string, body: string): Promise<void> {
+    const rows = await this.databaseService.query(
+      `SELECT email FROM "User" WHERE id = $1`,
+      [userId],
+    );
+    const userRow = rows?.[0];
+    if (!userRow?.email) {
+      this.logger.warn(`No email found for user ${userId}`);
+      return;
+    }
+    await this.emailService.sendEmail(userRow.email, title, body);
+  }
+
   async logNotification(data: {
     recipientId: string;
     recipientName?: string;
@@ -593,42 +297,123 @@ export class NotificationsService {
         ],
       );
     } catch (error) {
-      this.logger.error('Failed to log notification to database:', error);
+      this.logger.error('Failed to log notification:', error);
     }
   }
 
-  /**
-   * Get blog post by ID
-   */
-  async getBlogPost(id: string): Promise<any | null> {
-    return this.findById(id);
+  async getNotificationHistory(params: {
+    page?: number;
+    limit?: number;
+    type?: string;
+    search?: string;
+  }) {
+    const page = Math.max(1, params.page || 1);
+    const limit = Math.min(100, Math.max(1, params.limit || 20));
+    const offset = (page - 1) * limit;
+    const where: string[] = [];
+    const values: any[] = [];
+    let i = 1;
+    if (params.type) {
+      where.push(`type = $${i++}`);
+      values.push(params.type);
+    }
+    if (params.search) {
+      where.push(`(title ILIKE $${i} OR body ILIKE $${i} OR "recipientEmail" ILIKE $${i} OR "recipientName" ILIKE $${i})`);
+      values.push(`%${params.search}%`);
+      i++;
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    try {
+      const items = await this.databaseService.query(
+        `SELECT * FROM "NotificationLog" ${whereSql} ORDER BY "createdAt" DESC LIMIT $${i++} OFFSET $${i++}`,
+        [...values, limit, offset],
+      );
+      const countRows = await this.databaseService.query(
+        `SELECT COUNT(*)::int AS total FROM "NotificationLog" ${whereSql}`,
+        values,
+      );
+      return { items, total: countRows?.[0]?.total || 0, page, limit };
+    } catch (error) {
+      this.logger.error('Failed to get notification history:', error);
+      return { items: [], total: 0, page, limit };
+    }
   }
 
-  /**
-   * Get all blog posts (alias)
-   */
-  async findAllBlogPosts(): Promise<any[]> {
-    return this.findAll();
+  async getNotificationStats() {
+    try {
+      const rows = await this.databaseService.query(`
+        SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE status = 'success')::int AS success,
+          COUNT(*) FILTER (WHERE status = 'error' OR status = 'failed')::int AS failed,
+          COUNT(*) FILTER (WHERE type = 'push')::int AS push,
+          COUNT(*) FILTER (WHERE type = 'email')::int AS email
+        FROM "NotificationLog"
+      `);
+      return rows?.[0] || { total: 0, success: 0, failed: 0, push: 0, email: 0 };
+    } catch (error) {
+      this.logger.error('Failed to get notification stats:', error);
+      return { total: 0, success: 0, failed: 0, push: 0, email: 0 };
+    }
   }
 
-  /**
-   * Create blog post (alias)
-   */
-  async createBlogPost(data: any): Promise<any> {
-    return this.create(data);
+  async getAllUsersWithPushTokens(): Promise<any[]> {
+    try {
+      return await this.databaseService.query(
+        `SELECT id, name, email, "pushToken" FROM "User"
+         WHERE "pushToken" IS NOT NULL AND "pushToken" != ''`,
+      );
+    } catch (error) {
+      this.logger.error('Failed to get users with push tokens:', error);
+      return [];
+    }
   }
 
-  /**
-   * Delete blog post (alias)
-   */
-  async deleteBlog(id: string): Promise<void> {
-    await this.delete(id);
+  async getUsersWithPushTokensByRole(role: string): Promise<any[]> {
+    try {
+      return await this.databaseService.query(
+        `SELECT id, name, email, "pushToken" FROM "User"
+         WHERE "pushToken" IS NOT NULL AND "pushToken" != ''
+           AND LOWER(COALESCE(role::text, '')) = LOWER($1)`,
+        [role],
+      );
+    } catch (error) {
+      this.logger.error(`Failed to get push token users by role ${role}:`, error);
+      return [];
+    }
   }
 
-  /**
-   * Update blog post (alias)
-   */
-  async updateBlog(id: string, data: any): Promise<any> {
-    return this.update(id, data);
+  async getAllUsers(): Promise<any[]> {
+    try {
+      return await this.databaseService.query(`SELECT id, name, email, "pushToken" FROM "User"`);
+    } catch (error) {
+      this.logger.error('Failed to get users:', error);
+      return [];
+    }
+  }
+
+  async getUsersByRole(role: string): Promise<any[]> {
+    try {
+      return await this.databaseService.query(
+        `SELECT id, name, email, "pushToken" FROM "User" WHERE LOWER(COALESCE(role::text, '')) = LOWER($1)`,
+        [role],
+      );
+    } catch (error) {
+      this.logger.error(`Failed to get users by role ${role}:`, error);
+      return [];
+    }
+  }
+
+  // Cron handlers expected by CronController
+  async handleAppointmentReminders(): Promise<void> {
+    this.logger.log('handleAppointmentReminders: no-op (not implemented)');
+  }
+
+  async handleRecurringAppointments(): Promise<void> {
+    this.logger.log('handleRecurringAppointments: no-op (not implemented)');
+  }
+
+  async processAppointmentLifecycle(): Promise<void> {
+    this.logger.log('processAppointmentLifecycle: no-op (not implemented)');
   }
 }

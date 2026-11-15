@@ -237,45 +237,57 @@ async function bootstrap() {
     console.warn('Could not ensure RecurringAppointmentRequest table:', err);
   }
 
-  // Ensure NotificationLog table exists
+  // Ensure NotificationLog table exists with columns required by NotificationsService
   try {
     const databaseService = app.get(DatabaseService);
     await databaseService.query(`
       CREATE TABLE IF NOT EXISTS "NotificationLog" (
-        "id" TEXT NOT NULL DEFAULT ('notif_'::text || uuid_generate_v4()),
-        "recipientId" TEXT NOT NULL,
-        "title" TEXT NOT NULL,
-        "body" TEXT NOT NULL,
-        "data" JSONB DEFAULT '{}'::jsonb,
-        "status" TEXT NOT NULL DEFAULT 'sent',
-        "provider" TEXT NOT NULL DEFAULT 'expo',
+        "id" TEXT NOT NULL DEFAULT ('notif_'::text || gen_random_uuid()),
+        "recipientId" TEXT,
+        "recipientName" TEXT,
+        "recipientEmail" TEXT,
+        "type" TEXT,
+        "title" TEXT,
+        "body" TEXT,
+        "targetScope" TEXT,
+        "targetRole" TEXT,
+        "sentById" TEXT,
+        "sentByName" TEXT,
+        "sentByEmail" TEXT,
+        "status" TEXT,
         "errorMessage" TEXT,
-        "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT "NotificationLog_pkey" PRIMARY KEY ("id")
       );
     `);
-    console.log('NotificationLog table ensured');
-  } catch (err) {
-    console.warn('Could not ensure NotificationLog table:', err);
-  }
 
-  // Add recipientId column if it doesn't exist (for tables created before this fix)
-  try {
-    const databaseService = app.get(DatabaseService);
     await databaseService.query(`
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientId" TEXT;
-      UPDATE "NotificationLog" SET "recipientId" = "userId" WHERE "recipientId" IS NULL;
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientName" TEXT;
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientEmail" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "type" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "title" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "body" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "targetScope" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "targetRole" TEXT;
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentById" TEXT;
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByName" TEXT;
       ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByEmail" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "status" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "errorMessage" TEXT;
+      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+      DO $$ BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'NotificationLog' AND column_name = 'userId'
+        ) THEN
+          UPDATE "NotificationLog" SET "recipientId" = COALESCE("recipientId", "userId") WHERE "recipientId" IS NULL;
+        END IF;
+      END $$;
     `);
-    console.log('NotificationLog recipientId column ensured');
+    console.log('NotificationLog table/columns ensured');
   } catch (err) {
-    console.warn('Could not add recipientId column:', err);
+    console.warn('Could not ensure NotificationLog table/columns:', err);
   }
 
   const port = process.env.PORT ?? 3001;
