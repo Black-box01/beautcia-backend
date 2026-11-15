@@ -290,6 +290,39 @@ async function bootstrap() {
     console.warn('Could not ensure NotificationLog table/columns:', err);
   }
 
+  // Ensure ScheduledNotification table exists (used by admin schedules/cron)
+  try {
+    const databaseService = app.get(DatabaseService);
+    await databaseService.query(`
+      CREATE TABLE IF NOT EXISTS "ScheduledNotification" (
+        "id" TEXT NOT NULL DEFAULT ('sched_'::text || gen_random_uuid()),
+        "title" TEXT NOT NULL,
+        "body" TEXT NOT NULL,
+        "channels" TEXT NOT NULL DEFAULT 'push',
+        "targetType" TEXT NOT NULL DEFAULT 'all',
+        "targetRole" TEXT,
+        "targetUsers" JSONB,
+        "recurrence" TEXT NOT NULL DEFAULT 'once',
+        "nextRunAt" TIMESTAMP(3) NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'active',
+        "createdById" TEXT,
+        "createdByName" TEXT,
+        "createdByEmail" TEXT,
+        "lastRunAt" TIMESTAMP(3),
+        "lastRunStatus" TEXT,
+        "runCount" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "ScheduledNotification_pkey" PRIMARY KEY ("id")
+      );
+      CREATE INDEX IF NOT EXISTS "ScheduledNotification_status_nextRunAt_idx"
+        ON "ScheduledNotification"("status", "nextRunAt");
+    `);
+    console.log('ScheduledNotification table ensured');
+  } catch (err) {
+    console.warn('Could not ensure ScheduledNotification table:', err);
+  }
+
   const port = process.env.PORT ?? 3001;
   // Bind to 0.0.0.0 so devices on the same LAN can reach the server (required for Expo Go on a physical device)
   const host = process.env.HOST ?? '0.0.0.0';
