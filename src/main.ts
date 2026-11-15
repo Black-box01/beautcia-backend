@@ -287,7 +287,11 @@ async function bootstrap() {
           SELECT 1 FROM information_schema.columns
           WHERE table_name = 'NotificationLog' AND column_name = 'userId'
         ) THEN
-          UPDATE "NotificationLog" SET "recipientId" = COALESCE("recipientId", "userId") WHERE "recipientId" IS NULL;
+          EXECUTE 'ALTER TABLE "NotificationLog" ALTER COLUMN "userId" DROP NOT NULL';
+          UPDATE "NotificationLog"
+          SET "userId" = COALESCE("userId", "recipientId"),
+              "recipientId" = COALESCE("recipientId", "userId")
+          WHERE "userId" IS NULL OR "recipientId" IS NULL;
         END IF;
       END $$;
     `);
