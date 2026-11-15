@@ -258,24 +258,30 @@ async function bootstrap() {
         "errorMessage" TEXT,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT "NotificationLog_pkey" PRIMARY KEY ("id")
-      );
+      )
     `);
 
+    const alterStatements = [
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientId" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientName" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientEmail" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "type" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "title" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "body" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "targetScope" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "targetRole" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentById" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByName" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByEmail" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "status" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "errorMessage" TEXT`,
+      `ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
+    ];
+    for (const sql of alterStatements) {
+      await databaseService.query(sql);
+    }
+
     await databaseService.query(`
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientId" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientName" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "recipientEmail" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "type" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "title" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "body" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "targetScope" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "targetRole" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentById" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByName" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "sentByEmail" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "status" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "errorMessage" TEXT;
-      ALTER TABLE "NotificationLog" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
       DO $$ BEGIN
         IF EXISTS (
           SELECT 1 FROM information_schema.columns
@@ -314,9 +320,11 @@ async function bootstrap() {
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT "ScheduledNotification_pkey" PRIMARY KEY ("id")
-      );
+      )
+    `);
+    await databaseService.query(`
       CREATE INDEX IF NOT EXISTS "ScheduledNotification_status_nextRunAt_idx"
-        ON "ScheduledNotification"("status", "nextRunAt");
+        ON "ScheduledNotification"("status", "nextRunAt")
     `);
     console.log('ScheduledNotification table ensured');
   } catch (err) {
