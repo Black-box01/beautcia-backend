@@ -115,11 +115,27 @@ export class BlogService {
       [post.id],
     );
 
+    const categories = await this.databaseService.query(
+      `SELECT c.* FROM "BlogCategory" c
+       JOIN "BlogPostCategory" bpc ON c.id = bpc."categoryId"
+       WHERE bpc."postId" = $1`,
+      [post.id],
+    );
+
+    const tags = await this.databaseService.query(
+      `SELECT t.* FROM "BlogTag" t
+       JOIN "BlogPostTag" bpt ON t.id = bpt."tagId"
+       WHERE bpt."postId" = $1`,
+      [post.id],
+    );
+
     return {
       ...post,
       blocks: blocks || [],
       seoMeta: seoMeta[0] || null,
       design: design[0] || null,
+      categories: categories || [],
+      tags: tags || [],
     };
   }
 
