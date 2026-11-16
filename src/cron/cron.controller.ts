@@ -6,32 +6,50 @@ import { ScheduledNotificationsService } from '../notifications/scheduled-notifi
 @Controller('cron')
 export class CronController {
   private readonly logger = new Logger(CronController.name);
-  
+
   constructor(
     private readonly schedulerService: SchedulerService,
     private readonly notificationsService: NotificationsService,
     private readonly scheduledNotificationsService: ScheduledNotificationsService,
   ) {}
 
+  /**
+   * Background work now runs in beautcia-scheduler-worker (Cloudflare).
+   * Setting CRON_EXECUTION_MODE=cloudflare makes every endpoint a no-op so a
+   * leftover cron-job.org schedule cannot double-send or double-refund.
+   */
+  private blocked(req: any): { status: string; message: string } | null {
+    if ((process.env.CRON_EXECUTION_MODE || '').toLowerCase() === 'cloudflare') {
+      return {
+        status: 'disabled',
+        message:
+          'Background jobs run on the Cloudflare worker. Unset CRON_EXECUTION_MODE to run them here.',
+      };
+    }
+    if (!this.validateCronSecret(req)) {
+      return { status: 'unauthorized', message: 'Invalid cron secret' };
+    }
+    return null;
+  }
+
   // Security: Validate cron secret to prevent unauthorized access
   private validateCronSecret(req: any): boolean {
     // Accept secret from query parameter for Vercel Crons or header for third-party services
     const secret = req.headers['x-cron-secret'] || req.query['secret'];
     const isValid = secret === process.env.CRON_SECRET;
-    
+
     if (!isValid) {
       this.logger.warn('Invalid cron secret attempt from IP: ' + req.ip);
     }
-    
+
     return isValid;
   }
 
   @Post('appointment-start')
   async triggerAppointmentStart(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering appointment start notifications...');
       await this.schedulerService.handleAppointmentStart();
@@ -44,10 +62,9 @@ export class CronController {
 
   @Post('appointment-end')
   async triggerAppointmentEnd(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering appointment end notifications...');
       await this.schedulerService.handleAppointmentEnd();
@@ -60,10 +77,9 @@ export class CronController {
 
   @Post('expired-appointments')
   async triggerExpiredAppointments(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering expired appointments cleanup...');
       await this.schedulerService.handleExpiredPendingAppointments();
@@ -76,10 +92,9 @@ export class CronController {
 
   @Post('auto-payment')
   async triggerAutoPayment(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering auto-payment processing...');
       await this.schedulerService.handleAutoPaymentProcessing();
@@ -92,10 +107,9 @@ export class CronController {
 
   @Post('appointment-reminders')
   async triggerAppointmentReminders(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering appointment reminders...');
       await this.notificationsService.handleAppointmentReminders();
@@ -108,10 +122,9 @@ export class CronController {
 
   @Post('recurring-appointments')
   async triggerRecurringAppointments(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering recurring appointments...');
       await this.notificationsService.handleRecurringAppointments();
@@ -124,10 +137,9 @@ export class CronController {
 
   @Post('appointment-lifecycle')
   async triggerAppointmentLifecycle(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering appointment lifecycle...');
       await this.notificationsService.processAppointmentLifecycle();
@@ -140,10 +152,9 @@ export class CronController {
 
   @Post('cancellation-refunds')
   async triggerCancellationRefunds(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering cancellation refunds...');
       await this.schedulerService.handleCancellationRefunds();
@@ -156,10 +167,9 @@ export class CronController {
 
   @Post('reschedule-notifications')
   async triggerRescheduleNotifications(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering reschedule notifications...');
       await this.schedulerService.handleRescheduleNotifications();
@@ -172,10 +182,9 @@ export class CronController {
 
   @Post('scheduled-notifications')
   async triggerScheduledNotifications(@Req() req: any) {
-    if (!this.validateCronSecret(req)) {
-      return { status: 'unauthorized', message: 'Invalid cron secret' };
-    }
-    
+    const blocked = this.blocked(req);
+    if (blocked) return blocked;
+
     try {
       this.logger.log('Triggering scheduled notifications processor...');
       const result = await this.scheduledNotificationsService.processDueScheduledNotifications();

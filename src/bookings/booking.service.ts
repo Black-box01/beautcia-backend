@@ -1133,6 +1133,7 @@ export class BookingService {
 
       // Process refund if payment was made (held in escrow)
       let refundAmount = 0;
+      let refundSucceeded = false;
       if (booking.paymentStatus === 'held_in_escrow') {
         // Calculate refund amount (full service price for declined bookings)
         refundAmount = booking.servicePrice;
@@ -1143,6 +1144,7 @@ export class BookingService {
             'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
             [refundAmount, updatedBooking.clientId],
           );
+          refundSucceeded = true;
 
           console.log(`Refunded ${refundAmount} to client ${updatedBooking.clientId} from escrow for declined booking ${id}`);
         } catch (balanceError) {
@@ -1155,6 +1157,18 @@ export class BookingService {
           // Log warning but continue with decline process
           console.warn('User balance refund failed, but booking was declined');
         }
+      }
+
+      // Mark the refund so the Cloudflare refund job can never pay it twice.
+      // If the wallet credit failed, leave the flag false and let the worker
+      // retry on a later tick.
+      if (booking.paymentStatus === 'held_in_escrow') {
+        await this.databaseService.query(
+          `UPDATE "Booking"
+           SET "refundProcessed" = $1, "refundAmount" = $2, "cancellationFee" = 0
+           WHERE id = $3`,
+          [refundSucceeded, refundSucceeded ? refundAmount : 0, id],
+        );
       }
 
       // Insert into DeclinedAppointment table
@@ -1335,6 +1349,7 @@ export class BookingService {
       // Process refund based on payment status
       let refundAmount = 0;
       let commission = 0;
+      let refundSucceeded = false;
       
       if (booking.paymentStatus === 'held_in_escrow') {
         // Refund 90% from escrow (10% commission retained)
@@ -1346,6 +1361,7 @@ export class BookingService {
             'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
             [refundAmount, booking.clientId],
           );
+          refundSucceeded = true;
           
           console.log(`Refunded 90% to client, retained 10% commission for cancelled booking ${id}`);
           // console.log(`Refunded 90% (₦${refundAmount}) to client, retained 10% commission (₦${commission}) for cancelled booking ${id}`);
@@ -1368,12 +1384,31 @@ export class BookingService {
           'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
           [refundAmount, booking.clientId],
         );
+        refundSucceeded = true;
       }
 
-      // Update booking status to cancelled
+      // Update booking status to cancelled. The refund flags are written in
+      // the SAME statement: once the row is visible as 'cancelled', the
+      // Cloudflare refund job must already see refundProcessed = true.
+      const refundProcessed = refundAmount > 0 && refundSucceeded;
+      const cancellationFee =
+        booking.paymentStatus === 'held_in_escrow' ? commission : 0;
+
       const updatedBookings: any[] = await this.databaseService.query(
-        'UPDATE "Booking" SET "status" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
-        ['cancelled', id],
+        `UPDATE "Booking"
+         SET "status" = $1,
+             "refundProcessed" = $2,
+             "refundAmount" = $3,
+             "cancellationFee" = $4,
+             "updatedAt" = NOW()
+         WHERE id = $5 RETURNING *`,
+        [
+          'cancelled',
+          refundProcessed,
+          refundProcessed ? refundAmount : 0,
+          cancellationFee,
+          id,
+        ],
       );
 
       if (updatedBookings.length === 0) {
