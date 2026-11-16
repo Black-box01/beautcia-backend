@@ -117,15 +117,9 @@ describe('BookingController (e2e)', () => {
     await prisma.booking.create({
       data: {
         date: new Date(Date.now() + 86400000),
-        client: {
-          connect: { id: clientId },
-        },
-        service: {
-          connect: { id: serviceId },
-        },
-        business: {
-          connect: { id: businessId },
-        },
+        clientId: clientId,
+        serviceId: serviceId,
+        businessId: businessId,
       },
     });
 
@@ -145,15 +139,9 @@ describe('BookingController (e2e)', () => {
     const booking = await prisma.booking.create({
       data: {
         date: new Date(Date.now() + 86400000),
-        client: {
-          connect: { id: clientId },
-        },
-        service: {
-          connect: { id: serviceId },
-        },
-        business: {
-          connect: { id: businessId },
-        },
+        clientId: clientId,
+        serviceId: serviceId,
+        businessId: businessId,
       },
     });
 
