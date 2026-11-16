@@ -1,5 +1,10 @@
 # Quick Cron-Job.org Setup Guide
 
+> **MIGRATED (2026-11-16):** Cron jobs run in `beautcia-scheduler-worker` on
+> Cloudflare. Do **not** create cron-job.org jobs for the `/cron/*` endpoints;
+> they are disabled unless `CRON_EXECUTION_MODE=backend`. See
+> `beautcia-scheduler-worker/README.md`.
+
 ## Two Methods to Authenticate (Choose ONE)
 
 ### ✅ Method 1: Query Parameter (RECOMMENDED - Easiest)

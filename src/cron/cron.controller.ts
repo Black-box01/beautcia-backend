@@ -15,15 +15,17 @@ export class CronController {
 
   /**
    * Background work now runs in beautcia-scheduler-worker (Cloudflare).
-   * Setting CRON_EXECUTION_MODE=cloudflare makes every endpoint a no-op so a
-   * leftover cron-job.org schedule cannot double-send or double-refund.
+   * The backend endpoints are disabled unless CRON_EXECUTION_MODE=backend, so
+   * a leftover cron-job.org schedule cannot double-send or double-refund even
+   * when the env var was never configured.
    */
   private blocked(req: any): { status: string; message: string } | null {
-    if ((process.env.CRON_EXECUTION_MODE || '').toLowerCase() === 'cloudflare') {
+    const mode = (process.env.CRON_EXECUTION_MODE || '').toLowerCase();
+    if (mode !== 'backend') {
       return {
         status: 'disabled',
         message:
-          'Background jobs run on the Cloudflare worker. Unset CRON_EXECUTION_MODE to run them here.',
+          'Background jobs run on the Cloudflare worker. Set CRON_EXECUTION_MODE=backend to run them here.',
       };
     }
     if (!this.validateCronSecret(req)) {

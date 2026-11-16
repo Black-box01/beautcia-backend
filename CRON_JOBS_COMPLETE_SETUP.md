@@ -1,5 +1,12 @@
 # Complete Cron Jobs Setup Guide
 
+> **MIGRATED (2026-11-16):** All real cron jobs now run in
+> `beautcia-scheduler-worker` on Cloudflare every 5 minutes, directly against
+> Neon. Do **not** create cron-job.org jobs for these endpoints. The Vercel
+> endpoints are disabled by default and only run when
+> `CRON_EXECUTION_MODE=backend` is set. See
+> `beautcia-scheduler-worker/README.md` for the live setup.
+
 ## Overview
 
 Your backend now has **9 automated cron jobs** that handle various background tasks. Since Vercel's Hobby plan only supports daily cron jobs, we use **cron-job.org** for more frequent scheduling.

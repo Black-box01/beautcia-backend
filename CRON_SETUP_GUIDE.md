@@ -1,5 +1,11 @@
 # Cron Jobs Setup Guide for Serverless Backend
 
+> **MIGRATED (2026-11-16):** All real cron jobs now run in
+> `beautcia-scheduler-worker` on Cloudflare every 5 minutes and talk directly
+> to Neon. The HTTP endpoints below are a manual fallback only and return
+> `{ "status": "disabled" }` unless `CRON_EXECUTION_MODE=backend` is set. See
+> `beautcia-scheduler-worker/README.md`.
+
 ## Overview
 
 Your backend now uses HTTP endpoints for scheduled tasks instead of `@Cron` decorators, making them compatible with Vercel serverless hosting. This guide will help you set up external cron services to trigger these endpoints.
