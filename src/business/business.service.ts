@@ -318,7 +318,10 @@ export class BusinessService {
         sqlQuery += ` WHERE ${conditions.join(' AND ')}`;
       }
 
-      sqlQuery += ` ORDER BY b.rating DESC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
+      // `id` is the tiebreaker: without it, rows with equal ratings can be
+      // returned in a different order per query, so offset pagination could
+      // show a business twice or skip one.
+      sqlQuery += ` ORDER BY b.rating DESC, b.id ASC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
       values.push(limit, offset);
 
       const businesses = await this.databaseService.query(sqlQuery, values);
@@ -434,7 +437,7 @@ export class BusinessService {
       sqlQuery += ` WHERE ${conditions.join(' AND ')}`;
     }
 
-    sqlQuery += ` ORDER BY b.rating DESC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
+    sqlQuery += ` ORDER BY b.rating DESC, b.id ASC LIMIT $${valueIndex} OFFSET $${valueIndex + 1}`;
     values.push(limit, offset);
 
     const businesses = await this.databaseService.query(sqlQuery, values);

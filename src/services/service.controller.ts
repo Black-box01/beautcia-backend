@@ -17,6 +17,7 @@ import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { DatabaseService } from '../database/database.service';
+import { Cacheable, InvalidateCache } from '../cache/cache.decorators';
 
 @Controller('services')
 // @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
@@ -26,12 +27,17 @@ export class ServiceController {
     private readonly databaseService: DatabaseService,
   ) {}
 
+  // Responses only contain the sanitized public business projection and
+  // booking summaries (see service.service.ts), so they are safe to share
+  // between callers.
   @Get()
+  @Cacheable('services', 120)
   async findAll() {
     return this.serviceService.findAll();
   }
 
   @Get('business/:businessId')
+  @Cacheable('services', 120)
   async findByBusiness(@Param('businessId') businessId: string) {
     return this.serviceService.findByBusiness(businessId);
   }
@@ -48,6 +54,7 @@ export class ServiceController {
   }
 
   @Get('filter')
+  @Cacheable('services', 120)
   async filterServices(
     @Query('businessId') businessId?: string,
     @Query('category') category?: string,
@@ -71,11 +78,13 @@ export class ServiceController {
   }
 
   @Get(':id')
+  @Cacheable('services', 120)
   async findOne(@Param('id') id: string) {
     return this.serviceService.findOne(id);
   }
 
   @Post('business/:businessId')
+  @InvalidateCache('services')
   @UsePipes(new ValidationPipe())
   async create(
     @Param('businessId') businessId: string,
@@ -102,6 +111,7 @@ export class ServiceController {
   }
 
   @Put(':id')
+  @InvalidateCache('services')
   @UsePipes(new ValidationPipe())
   async update(
     @Param('id') id: string,
@@ -131,6 +141,7 @@ export class ServiceController {
   }
 
   @Delete(':id')
+  @InvalidateCache('services')
   async remove(@Param('id') id: string, @Request() req) {
     // Check if user owns the business that the service belongs to
     const services = await this.databaseService.query(
