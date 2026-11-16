@@ -50,6 +50,7 @@
     "@nestjs/websockets": "^11.1.6",
     "@prisma/adapter-pg": "^7.0.1",
     "@prisma/client": "^7.0.1",
+    "@upstash/redis": "^1.41.0",
     "axios": "^1.18.1",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",

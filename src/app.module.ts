@@ -33,6 +33,7 @@ import { TestimonialsModule } from './testimonials/testimonials.module';
 import { SiteContentModule } from './site-content/site-content.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { AppVersionModule } from './app-version/app-version.module';
+import { CacheModule } from './cache/cache.module';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { AppVersionModule } from './app-version/app-version.module';
     SiteContentModule,
     AuditLogModule,
     AppVersionModule,
+    CacheModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

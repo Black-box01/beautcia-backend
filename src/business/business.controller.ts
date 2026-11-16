@@ -21,6 +21,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UpdateBusinessDto } from './dto/update-business.dto';
+import { Cacheable, InvalidateCache } from '../cache/cache.decorators';
 import {
   FilesInterceptor,
   FileFieldsInterceptor,
@@ -33,11 +34,13 @@ export class BusinessController {
   constructor(private readonly businessService: BusinessService) {}
 
   @Get()
+  @Cacheable('businesses', 60, { light: 'true' })
   async findAll(@Query('light') light?: string) {
     return this.businessService.findAll({ light: light === 'true' });
   }
 
   @Get('top-rated')
+  @Cacheable('businesses', 60, { light: 'true' })
   async getTopRated(
     @Query('limit') limit?: string,
     @Query('light') light?: string,
@@ -47,6 +50,7 @@ export class BusinessController {
   }
 
   @Get('search')
+  @Cacheable('businesses', 60, { light: 'true' })
   async search(@Query('q') query: string, @Query('light') light?: string) {
     if (!query) {
       return [];
@@ -58,6 +62,7 @@ export class BusinessController {
   }
 
   @Get('filter')
+  @Cacheable('businesses', 60, { light: 'true' })
   async filterAndSearch(
     @Query('q') query?: string,
     @Query('category') category?: string,
@@ -81,6 +86,7 @@ export class BusinessController {
   }
 
   @Get('category/:category')
+  @Cacheable('businesses', 60, { light: 'true' })
   async getByCategory(
     @Param('category') category: string,
     @Query('limit') limit?: string,
@@ -113,6 +119,7 @@ export class BusinessController {
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin')
+  @InvalidateCache('businesses')
   @UsePipes(new ValidationPipe({ transform: true }))
   async updateBusinessById(
     @Param('id') id: string,
@@ -138,6 +145,7 @@ export class BusinessController {
 
   // Admin endpoint - delete business by ID
   @Delete(':id')
+  @InvalidateCache('businesses')
   async deleteBusinessById(@Param('id') id: string) {
     console.log('Admin deleting business:', id);
     try {
@@ -154,6 +162,7 @@ export class BusinessController {
   }
 
   @Post('profile/:id')
+  @InvalidateCache('businesses')
   async updateBusinessProfile(
     @Param('id') id: string,
     @Body()
@@ -193,6 +202,7 @@ export class BusinessController {
   }
 
   @Post('work-hours/:id')
+  @InvalidateCache('businesses')
   async setWorkHours(
     @Param('id') id: string,
     @Body() workHours: { [day: string]: { open: string; close: string } },
@@ -216,6 +226,7 @@ export class BusinessController {
   }
 
   @Post('id-images/:id')
+  @InvalidateCache('businesses')
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -306,6 +317,7 @@ export class BusinessController {
   }
 
   @Post('bank-details/:id')
+  @InvalidateCache('businesses')
   async updateBankDetails(
     @Param('id') id: string,
     @Body()
@@ -324,6 +336,7 @@ export class BusinessController {
   }
 
   @Post('gallery/:id')
+  @InvalidateCache('businesses')
   async updateGallery(
     @Param('id') id: string,
     @Body()
@@ -340,6 +353,7 @@ export class BusinessController {
   }
 
   @Post('gallery-upload/:id')
+  @InvalidateCache('businesses')
   @UseInterceptors(FilesInterceptor('images', 10)) // Allow up to 10 images
   async uploadGalleryImages(
     @Param('id') id: string,
@@ -376,6 +390,7 @@ export class BusinessController {
   }
 
   @Post('gallery-delete/:id')
+  @InvalidateCache('businesses')
   async deleteGalleryImage(
     @Param('id') id: string,
     @Body()

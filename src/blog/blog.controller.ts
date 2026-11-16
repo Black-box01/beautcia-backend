@@ -17,6 +17,7 @@ import { AnalyzeBlogDto } from './dto/analyze-blog.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { Cacheable, InvalidateCache } from '../cache/cache.decorators';
 
 @Controller('blog')
 export class BlogController {
@@ -26,6 +27,7 @@ export class BlogController {
   ) {}
 
   @Get()
+  @Cacheable('blog', 120)
   async findAll(
     @Query('status') status?: string,
     @Query('siteId') siteId: string = 'main_website',
@@ -35,12 +37,14 @@ export class BlogController {
   }
 
   @Get('by-slug/:slug')
+  @Cacheable('blog', 120)
   async findBySlug(@Param('slug') slug: string) {
     const post = await this.blogService.findBySlug(slug);
     return { success: true, data: post };
   }
 
   @Get(':id')
+  @Cacheable('blog', 120)
   async findOne(@Param('id') id: string) {
     const post = await this.blogService.findOne(id);
     return { success: true, data: post };
@@ -49,6 +53,7 @@ export class BlogController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('blog')
   async create(@Body() createBlogDto: CreateBlogDto) {
     const post = await this.blogService.create(createBlogDto);
     return { success: true, data: post };
@@ -57,6 +62,7 @@ export class BlogController {
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('blog')
   async update(@Param('id') id: string, @Body() updateBlogDto: UpdateBlogDto) {
     const post = await this.blogService.update(id, updateBlogDto);
     return { success: true, data: post };
@@ -65,6 +71,7 @@ export class BlogController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('blog')
   async remove(@Param('id') id: string) {
     await this.blogService.remove(id);
     return { success: true, message: 'Blog post deleted successfully' };
@@ -73,6 +80,7 @@ export class BlogController {
   @Post(':id/publish')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('blog')
   async publish(@Param('id') id: string) {
     const post = await this.blogService.publish(id);
     return { success: true, data: post };

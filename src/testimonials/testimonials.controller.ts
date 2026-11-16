@@ -15,12 +15,14 @@ import { UpdateTestimonialDto } from './dto/update-testimonial.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { Cacheable, InvalidateCache } from '../cache/cache.decorators';
 
 @Controller('testimonials')
 export class TestimonialsController {
   constructor(private readonly testimonialsService: TestimonialsService) {}
 
   @Get()
+  @Cacheable('testimonials', 300)
   async findAll(
     @Query('active') active?: string,
     @Query('siteId') siteId: string = 'main_website',
@@ -39,6 +41,7 @@ export class TestimonialsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('testimonials')
   async create(@Body() createTestimonialDto: CreateTestimonialDto) {
     const testimonial = await this.testimonialsService.create(createTestimonialDto);
     return { success: true, data: testimonial };
@@ -47,6 +50,7 @@ export class TestimonialsController {
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('testimonials')
   async update(
     @Param('id') id: string,
     @Body() updateTestimonialDto: UpdateTestimonialDto,
@@ -58,6 +62,7 @@ export class TestimonialsController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
+  @InvalidateCache('testimonials')
   async remove(@Param('id') id: string) {
     await this.testimonialsService.remove(id);
     return { success: true, message: 'Testimonial deleted successfully' };
