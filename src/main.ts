@@ -34,6 +34,9 @@ const ALLOWED_ORIGINS = [
   'https://beautcia-frontend.vercel.app',
   'https://dashboard.beautcia.com',
   'https://beautcia-backend.vercel.app',
+  // Production marketing site (custom domain; apex redirects to www)
+  'https://www.beautcia.com',
+  'https://beautcia.com',
 ];
 
 function isAllowedOrigin(origin: string): boolean {
