@@ -43,6 +43,7 @@ function isAllowedOrigin(origin: string): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
   if (origin.endsWith('.vercel.app')) return true;
+  if (/\.beautcia\.com$/i.test(origin)) return true;
   // Allow any localhost / loopback dev port
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
   // Allow local network dev hosts (e.g. testing on a phone over LAN)
