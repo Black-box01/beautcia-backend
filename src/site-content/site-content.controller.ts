@@ -37,7 +37,10 @@ export class SiteContentController {
     @Param('group') group: string,
     @Query('siteId') siteId: string = 'main_website',
   ) {
-    const settings = await this.siteContentService.findSettingsByGroup(siteId, group);
+    const settings = await this.siteContentService.findSettingsByGroup(
+      siteId,
+      group,
+    );
     return { success: true, data: settings };
   }
 
@@ -47,7 +50,10 @@ export class SiteContentController {
     @Param('section') section: string,
     @Query('siteId') siteId: string = 'main_website',
   ) {
-    const items = await this.siteContentService.findItemsBySection(siteId, section);
+    const items = await this.siteContentService.findItemsBySection(
+      siteId,
+      section,
+    );
     return { success: true, data: items };
   }
 
@@ -61,7 +67,10 @@ export class SiteContentController {
     @Body() bulkDto: BulkUpdateSettingsDto,
     @Query('siteId') siteId: string = 'main_website',
   ) {
-    const results = await this.siteContentService.updateSettings(siteId, bulkDto.settings);
+    const results = await this.siteContentService.updateSettings(
+      siteId,
+      bulkDto.settings,
+    );
     return { success: true, data: results };
   }
 

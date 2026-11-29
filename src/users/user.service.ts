@@ -74,6 +74,8 @@ export class UserService {
       balance: user.balance, // Add balance field
       profileImageUrl: user.profileImageUrl,
       address: user.address,
+      state: user.state,
+      city: user.city,
       phoneNumber: user.phoneNumber,
       referralCode: user.referralCode,
       referredBy: user.referredBy,
@@ -159,11 +161,14 @@ export class UserService {
       email: user.email,
       name: user.name,
       role: user.role,
+      balance: user.balance,
       profileImageUrl: user.profileImageUrl,
       address: user.address,
       state: user.state,
       city: user.city,
       phoneNumber: user.phoneNumber,
+      referralCode: user.referralCode,
+      referredBy: user.referredBy,
       business: businesses.length > 0 ? businesses[0] : null,
       staffProfile: staffProfiles.length > 0 ? staffProfiles[0] : null,
     };

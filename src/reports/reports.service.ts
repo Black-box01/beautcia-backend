@@ -11,7 +11,14 @@ export class ReportsService {
   constructor(private readonly databaseService: DatabaseService) {}
 
   async create(userId: string, createReportDto: CreateReportDto) {
-    const { bookingId, reason, description, attachments, paymentAmount, paymentDescription } = createReportDto;
+    const {
+      bookingId,
+      reason,
+      description,
+      attachments,
+      paymentAmount,
+      paymentDescription,
+    } = createReportDto;
 
     // Check if booking exists
     const bookings = await this.databaseService.query(
@@ -27,13 +34,15 @@ export class ReportsService {
     }
 
     const booking = bookings[0];
-    
+
     // Determine if user is client or business owner
     const isClient = booking.clientId === userId;
     const isBusinessOwner = booking.businessId === userId;
-    
+
     if (!isClient && !isBusinessOwner) {
-      throw new BadRequestException('You can only report bookings you are involved in');
+      throw new BadRequestException(
+        'You can only report bookings you are involved in',
+      );
     }
 
     // Validate reporting window: Start Time <= Now <= End Time + 30 mins
@@ -59,7 +68,15 @@ export class ReportsService {
       `INSERT INTO "Report" ("bookingId", "userId", "reason", "description", "attachments", "paymentAmount", "paymentDescription")
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [bookingId, userId, reason, description || null, attachments || [], paymentAmount || null, paymentDescription || null],
+      [
+        bookingId,
+        userId,
+        reason,
+        description || null,
+        attachments || [],
+        paymentAmount || null,
+        paymentDescription || null,
+      ],
     );
 
     return result[0];
@@ -78,12 +95,12 @@ export class ReportsService {
       LEFT JOIN "Business" bus ON b."businessId" = bus.id
       ORDER BY r."createdAt" DESC
     `);
-    
+
     console.log(`[Reports Service] Found ${reports.length} reports`);
     if (reports.length > 0) {
       console.log('[Reports Service] Sample report:', reports[0]);
     }
-    
+
     return reports;
   }
 
@@ -125,7 +142,14 @@ export class ReportsService {
   /**
    * Admin: Create a dispute/report without participant or time window checks
    */
-  async adminCreate(body: { bookingId: string; userId: string; reason: string; description?: string; status?: string; priority?: string }) {
+  async adminCreate(body: {
+    bookingId: string;
+    userId: string;
+    reason: string;
+    description?: string;
+    status?: string;
+    priority?: string;
+  }) {
     const { bookingId, userId, reason, description, status, priority } = body;
 
     // Verify booking exists

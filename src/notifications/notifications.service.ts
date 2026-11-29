@@ -61,7 +61,9 @@ export class NotificationsService {
   private cleanupQueue() {
     const fifteenMinutesAgo = Date.now() - 15 * 60 * 1000;
     for (const [userId, notifications] of this.notificationQueue.entries()) {
-      const recent = notifications.filter((n) => n.createdAt > fifteenMinutesAgo);
+      const recent = notifications.filter(
+        (n) => n.createdAt > fifteenMinutesAgo,
+      );
       if (recent.length === 0) this.notificationQueue.delete(userId);
       else this.notificationQueue.set(userId, recent);
     }
@@ -89,7 +91,9 @@ export class NotificationsService {
     let expoReachable = false;
 
     if (!process.env.EXPO_ACCESS_TOKEN) {
-      issues.push('EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits');
+      issues.push(
+        'EXPO_ACCESS_TOKEN is not set — push sends use unauthenticated rate limits',
+      );
       recommendations.push('Set EXPO_ACCESS_TOKEN in backend environment');
     }
     try {
@@ -116,7 +120,11 @@ export class NotificationsService {
     body: string,
   ): Promise<PushDeliveryOutcome> {
     if (!pushToken) {
-      return { status: 'failed', error: 'No push token', errorCode: 'NoPushToken' };
+      return {
+        status: 'failed',
+        error: 'No push token',
+        errorCode: 'NoPushToken',
+      };
     }
     try {
       warnIfNoExpoAccessToken(this.logger);
@@ -124,7 +132,11 @@ export class NotificationsService {
 
       if (!Expo.isExpoPushToken(pushToken)) {
         this.logger.warn(`Invalid Expo push token: ${pushToken}`);
-        return { status: 'failed', error: 'Invalid Expo push token', errorCode: 'InvalidToken' };
+        return {
+          status: 'failed',
+          error: 'Invalid Expo push token',
+          errorCode: 'InvalidToken',
+        };
       }
 
       const chunks = expo.chunkPushNotifications([
@@ -173,11 +185,16 @@ export class NotificationsService {
       }
 
       if (allTicketIds.length > 0) {
-        setTimeout(() => this.checkPushReceipts(allTicketIds, pushToken), 30000);
+        setTimeout(
+          () => this.checkPushReceipts(allTicketIds, pushToken),
+          30000,
+        );
       }
       if (failedOutcome) return failedOutcome;
 
-      this.logger.log(`Push notification sent (${allTicketIds.length} ticket(s))`);
+      this.logger.log(
+        `Push notification sent (${allTicketIds.length} ticket(s))`,
+      );
       return { status: 'ok' };
     } catch (error: any) {
       this.logger.error('Error sending push notification:', error);
@@ -229,23 +246,43 @@ export class NotificationsService {
       );
       const userRow = rows?.[0];
       if (!userRow) {
-        return { status: 'failed', error: 'User not found', errorCode: 'UserNotFound' };
+        return {
+          status: 'failed',
+          error: 'User not found',
+          errorCode: 'UserNotFound',
+        };
       }
       if (!userRow.pushToken) {
-        return { status: 'failed', error: 'No push token for user', errorCode: 'NoPushToken' };
+        return {
+          status: 'failed',
+          error: 'No push token for user',
+          errorCode: 'NoPushToken',
+        };
       }
-      const result = await this.sendPushNotification(userRow.pushToken, title, body);
+      const result = await this.sendPushNotification(
+        userRow.pushToken,
+        title,
+        body,
+      );
       if (result.status === 'failed') {
         this.queueNotification(userId, title, body);
       }
       return result;
     } catch (error: any) {
       this.logger.error(`Failed sending push to user ${userId}:`, error);
-      return { status: 'failed', error: error?.message || 'Failed to send push', errorCode: 'SendException' };
+      return {
+        status: 'failed',
+        error: error?.message || 'Failed to send push',
+        errorCode: 'SendException',
+      };
     }
   }
 
-  async sendEmailToUser(userId: string, title: string, body: string): Promise<void> {
+  async sendEmailToUser(
+    userId: string,
+    title: string,
+    body: string,
+  ): Promise<void> {
     const rows = await this.databaseService.query(
       `SELECT email FROM "User" WHERE id = $1`,
       [userId],
@@ -318,7 +355,9 @@ export class NotificationsService {
       values.push(params.type);
     }
     if (params.search) {
-      where.push(`(title ILIKE $${i} OR body ILIKE $${i} OR "recipientEmail" ILIKE $${i} OR "recipientName" ILIKE $${i})`);
+      where.push(
+        `(title ILIKE $${i} OR body ILIKE $${i} OR "recipientEmail" ILIKE $${i} OR "recipientName" ILIKE $${i})`,
+      );
       values.push(`%${params.search}%`);
       i++;
     }
@@ -350,7 +389,9 @@ export class NotificationsService {
           COUNT(*) FILTER (WHERE type = 'email')::int AS email
         FROM "NotificationLog"
       `);
-      return rows?.[0] || { total: 0, success: 0, failed: 0, push: 0, email: 0 };
+      return (
+        rows?.[0] || { total: 0, success: 0, failed: 0, push: 0, email: 0 }
+      );
     } catch (error) {
       this.logger.error('Failed to get notification stats:', error);
       return { total: 0, success: 0, failed: 0, push: 0, email: 0 };
@@ -378,14 +419,19 @@ export class NotificationsService {
         [role],
       );
     } catch (error) {
-      this.logger.error(`Failed to get push token users by role ${role}:`, error);
+      this.logger.error(
+        `Failed to get push token users by role ${role}:`,
+        error,
+      );
       return [];
     }
   }
 
   async getAllUsers(): Promise<any[]> {
     try {
-      return await this.databaseService.query(`SELECT id, name, email, "pushToken" FROM "User"`);
+      return await this.databaseService.query(
+        `SELECT id, name, email, "pushToken" FROM "User"`,
+      );
     } catch (error) {
       this.logger.error('Failed to get users:', error);
       return [];

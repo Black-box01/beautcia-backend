@@ -1,4 +1,11 @@
-import { IsString, IsOptional, IsEnum, IsArray, IsObject, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEnum,
+  IsArray,
+  IsObject,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class BlockMetaDto {
@@ -91,7 +98,12 @@ export class BlogSeoMetaDto {
 export class BlogDesignDto {
   @IsOptional()
   @IsString()
-  template?: 'single-column' | 'two-column' | 'grid' | 'magazine' | 'full-width';
+  template?:
+    | 'single-column'
+    | 'two-column'
+    | 'grid'
+    | 'magazine'
+    | 'full-width';
 
   @IsOptional()
   @IsString()

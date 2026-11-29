@@ -97,9 +97,14 @@ export class BusinessService {
           staff: details?.staff ?? [],
           reviews: details?.reviews ?? [],
           bookings: details?.bookings ?? [],
-          // balance was already selected by b.* — the old per-row
-          // calculateBusinessBalance() re-fetched the same row.
-          balance: business.balance ?? 0,
+          // Wallet balance and debt are already selected by b.*.
+          balance: Number(business.balance ?? 0),
+          feeDebtBalance: Number(business.feeDebtBalance ?? 0),
+          availableWithdrawalBalance: Math.max(
+            Number(business.balance ?? 0) -
+              Number(business.feeDebtBalance ?? 0),
+            0,
+          ),
         };
       });
 
@@ -687,7 +692,10 @@ export class BusinessService {
       ),
     ]);
 
-    const group = (rows: any[], key: 'services' | 'staff' | 'reviews' | 'bookings') => {
+    const group = (
+      rows: any[],
+      key: 'services' | 'staff' | 'reviews' | 'bookings',
+    ) => {
       for (const row of rows) {
         const bucket = result.get(row.businessId);
         if (bucket) bucket[key].push(row);
@@ -1060,7 +1068,14 @@ export class BusinessService {
 
   async setWorkHours(
     businessId: string,
-    workHours: { [day: string]: { open: string; close: string; breakStart?: string; breakEnd?: string } },
+    workHours: {
+      [day: string]: {
+        open: string;
+        close: string;
+        breakStart?: string;
+        breakEnd?: string;
+      };
+    },
   ) {
     // Less strict validation - just check that we have an ID
     if (

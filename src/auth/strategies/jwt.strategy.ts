@@ -61,7 +61,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    this.logger.debug(`JWT validated for user: ${payload.email}, role: ${payload.role}`);
+    this.logger.debug(
+      `JWT validated for user: ${payload.email}, role: ${payload.role}`,
+    );
     console.log('[JWT Strategy] Payload:', payload);
     return payload;
   }

@@ -1,4 +1,12 @@
-import { Controller, Get, Post, Body, Query, UseGuards, Request } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Query,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import { AnalyticsService, AnalyticsEventType } from './analytics.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -66,7 +74,7 @@ export class AnalyticsController {
   @Roles('super_admin')
   async getDailyReport(@Query('date') date?: string) {
     const reportDate = date || new Date().toISOString().split('T')[0];
-    
+
     const report = {
       date: reportDate,
       summary: {
@@ -122,7 +130,7 @@ export class AnalyticsController {
   @UseGuards(JwtAuthGuard)
   async getUserJourney(@Request() req, @Query('userId') userId?: string) {
     const targetUserId = userId || req.user?.id;
-    
+
     // This would query the database for user's event history
     const journey = {
       user_id: targetUserId,

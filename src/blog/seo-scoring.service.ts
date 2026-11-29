@@ -32,7 +32,7 @@ export class SeoScoringService {
     const gsc = this.scoreGsc(blocks, dto);
 
     const overall = Math.round(
-      seo.score * 0.4 + aeo.score * 0.25 + geo.score * 0.2 + gsc.score * 0.15
+      seo.score * 0.4 + aeo.score * 0.25 + geo.score * 0.2 + gsc.score * 0.15,
     );
 
     const recommendations = [
@@ -90,10 +90,15 @@ export class SeoScoringService {
       addUnique(recs, 'Add a meta description (120-160 characters)');
     } else if (metaDesc.length < 120 || metaDesc.length > 160) {
       score -= 8;
-      addUnique(recs, `Meta description is ${metaDesc.length} chars; aim for 120-160`);
+      addUnique(
+        recs,
+        `Meta description is ${metaDesc.length} chars; aim for 120-160`,
+      );
     }
 
-    const h1Count = blocks.filter((b: any) => b.type === 'heading' && b.content?.level === 1).length;
+    const h1Count = blocks.filter(
+      (b: any) => b.type === 'heading' && b.content?.level === 1,
+    ).length;
     if (h1Count === 0) {
       score -= 15;
       addUnique(recs, 'Add exactly one H1 heading');
@@ -111,25 +116,41 @@ export class SeoScoringService {
       addUnique(recs, `Fix heading hierarchy: ${hierarchyIssues.join(', ')}`);
     }
 
-    const keyword = this.extractPrimaryKeyword(metaTitle || blocks[0]?.content?.text || '');
-    const firstParagraph = blocks.find((b: any) => b.type === 'paragraph')?.content?.text || '';
-    if (keyword && !this.containsCI(metaTitle, keyword) && !this.containsCI(firstParagraph, keyword)) {
+    const keyword = this.extractPrimaryKeyword(
+      metaTitle || blocks[0]?.content?.text || '',
+    );
+    const firstParagraph =
+      blocks.find((b: any) => b.type === 'paragraph')?.content?.text || '';
+    if (
+      keyword &&
+      !this.containsCI(metaTitle, keyword) &&
+      !this.containsCI(firstParagraph, keyword)
+    ) {
       score -= 5;
-      addUnique(recs, `Include primary keyword "${keyword}" in title or first paragraph`);
+      addUnique(
+        recs,
+        `Include primary keyword "${keyword}" in title or first paragraph`,
+      );
     }
 
     const images = blocks.filter((b: any) => b.type === 'image');
     const imagesWithoutAlt = images.filter((b: any) => !b.content?.altText);
     if (images.length > 0) {
-      const altCoverage = ((images.length - imagesWithoutAlt.length) / images.length) * 100;
+      const altCoverage =
+        ((images.length - imagesWithoutAlt.length) / images.length) * 100;
       if (altCoverage < 80) {
         score -= 10;
-        addUnique(recs, `Add alt text to ${imagesWithoutAlt.length} image(s) missing it (${Math.round(altCoverage)}% coverage)`);
+        addUnique(
+          recs,
+          `Add alt text to ${imagesWithoutAlt.length} image(s) missing it (${Math.round(altCoverage)}% coverage)`,
+        );
       }
     }
 
-    const hasBacklinks = blocks.some((b: any) =>
-      b.type === 'backlink' || /href=/.test(b.content?.html || b.content?.text || '')
+    const hasBacklinks = blocks.some(
+      (b: any) =>
+        b.type === 'backlink' ||
+        /href=/.test(b.content?.html || b.content?.text || ''),
     );
     if (!hasBacklinks && blocks.length > 0) {
       score -= 5;
@@ -142,10 +163,15 @@ export class SeoScoringService {
     }
 
     const seoText = this.extractTextFromBlocks(blocks);
-    const wordCount = seoText.split(/\s+/).filter((w: string) => w.length > 0).length;
+    const wordCount = seoText
+      .split(/\s+/)
+      .filter((w: string) => w.length > 0).length;
     if (blocks.length > 0 && wordCount < 300) {
       score -= 8;
-      addUnique(recs, `Content is ${wordCount} words; aim for 300+ for better ranking`);
+      addUnique(
+        recs,
+        `Content is ${wordCount} words; aim for 300+ for better ranking`,
+      );
     }
 
     return {
@@ -153,7 +179,13 @@ export class SeoScoringService {
       maxScore: 100,
       passed: score >= 80,
       recommendations: recs,
-      details: { h1Count, headingLevels, imagesWithoutAlt: imagesWithoutAlt.length, totalImages: images.length, wordCount },
+      details: {
+        h1Count,
+        headingLevels,
+        imagesWithoutAlt: imagesWithoutAlt.length,
+        totalImages: images.length,
+        wordCount,
+      },
     };
   }
 
@@ -167,28 +199,49 @@ export class SeoScoringService {
       addUnique(recs, 'Add FAQ blocks for AEO / featured snippet eligibility');
     }
 
-    const firstParagraph = blocks.find((b: any) => b.type === 'paragraph')?.content?.text || '';
-    const firstParagraphWords = firstParagraph.split(/\s+/).filter((w: string) => w.length > 0).length;
+    const firstParagraph =
+      blocks.find((b: any) => b.type === 'paragraph')?.content?.text || '';
+    const firstParagraphWords = firstParagraph
+      .split(/\s+/)
+      .filter((w: string) => w.length > 0).length;
     if (firstParagraphWords > 0 && firstParagraphWords > 50) {
       score -= 15;
-      addUnique(recs, 'First paragraph is too long for AEO (under 50 words recommended for direct answers)');
+      addUnique(
+        recs,
+        'First paragraph is too long for AEO (under 50 words recommended for direct answers)',
+      );
     } else if (firstParagraphWords === 0) {
       score -= 20;
       addUnique(recs, 'Add a direct-answer summary paragraph at the top');
     }
 
-    const howToBlocks = blocks.filter((b: any) => b.type === 'embed' || b.content?.schemaType === 'HowTo');
-    if (howToBlocks.length === 0 && this.isInstructionalTitle(metaTitleOr(dto))) {
+    const howToBlocks = blocks.filter(
+      (b: any) => b.type === 'embed' || b.content?.schemaType === 'HowTo',
+    );
+    if (
+      howToBlocks.length === 0 &&
+      this.isInstructionalTitle(metaTitleOr(dto))
+    ) {
       score -= 10;
-      addUnique(recs, 'Consider adding HowTo structured data for instructional content');
+      addUnique(
+        recs,
+        'Consider adding HowTo structured data for instructional content',
+      );
     }
 
-    const questionHeadings = blocks.filter((b: any) =>
-      b.type === 'heading' && /^(what|how|why|when|where|who|can|does|is|are)\b/i.test(b.content?.text || '')
+    const questionHeadings = blocks.filter(
+      (b: any) =>
+        b.type === 'heading' &&
+        /^(what|how|why|when|where|who|can|does|is|are)\b/i.test(
+          b.content?.text || '',
+        ),
     ).length;
     if (questionHeadings === 0 && blocks.length > 3) {
       score -= 10;
-      addUnique(recs, 'Add question-based headings (What is..., How to...) for featured snippets');
+      addUnique(
+        recs,
+        'Add question-based headings (What is..., How to...) for featured snippets',
+      );
     }
 
     return {
@@ -196,7 +249,11 @@ export class SeoScoringService {
       maxScore: 100,
       passed: score >= 80,
       recommendations: recs,
-      details: { faqBlocks: faqBlocks.length, firstParagraphWords, questionHeadings },
+      details: {
+        faqBlocks: faqBlocks.length,
+        firstParagraphWords,
+        questionHeadings,
+      },
     };
   }
 
@@ -206,7 +263,10 @@ export class SeoScoringService {
 
     if (!dto.author || dto.author === 'Beautcia') {
       score -= 15;
-      addUnique(recs, 'Set a specific author name (not default "Beautcia") for GEO attribution');
+      addUnique(
+        recs,
+        'Set a specific author name (not default "Beautcia") for GEO attribution',
+      );
     }
 
     if (!dto.ogImage && !dto.metaTitle) {
@@ -216,22 +276,39 @@ export class SeoScoringService {
 
     const title = metaTitleOr(dto);
     const slug = this.generateSlug(title);
-    if (slug.length < 3 || slug.includes('__') || slug.startsWith('-') || slug.endsWith('-')) {
+    if (
+      slug.length < 3 ||
+      slug.includes('__') ||
+      slug.startsWith('-') ||
+      slug.endsWith('-')
+    ) {
       score -= 10;
-      addUnique(recs, 'Use a clean, readable URL slug without random characters');
+      addUnique(
+        recs,
+        'Use a clean, readable URL slug without random characters',
+      );
     }
 
     const textContent = this.extractTextFromBlocks(blocks);
     const entityMentions = this.countEntityMentions(textContent);
     if (entityMentions < 2) {
       score -= 10;
-      addUnique(recs, 'Include more entity mentions (people, organizations, places) for LLM understanding');
+      addUnique(
+        recs,
+        'Include more entity mentions (people, organizations, places) for LLM understanding',
+      );
     }
 
-    const hasStats = /\d+%|\d+(?:\.\d+)?\s*(million|billion|thousand|percent|\$|₦|£|€)/.test(textContent);
+    const hasStats =
+      /\d+%|\d+(?:\.\d+)?\s*(million|billion|thousand|percent|\$|₦|£|€)/.test(
+        textContent,
+      );
     if (!hasStats && blocks.length > 5) {
       score -= 5;
-      addUnique(recs, 'Add statistics, percentages, or structured data points for GEO credibility');
+      addUnique(
+        recs,
+        'Add statistics, percentages, or structured data points for GEO credibility',
+      );
     }
 
     return {
@@ -262,18 +339,30 @@ export class SeoScoringService {
     }
 
     const images = blocks.filter((b: any) => b.type === 'image');
-    const oversizedImages = images.filter((b: any) => b.meta?.width && parseInt(b.meta.width) > 1200);
+    const oversizedImages = images.filter(
+      (b: any) => b.meta?.width && parseInt(b.meta.width) > 1200,
+    );
     if (oversizedImages.length > 0) {
       score -= 10;
-      addUnique(recs, `Resize ${oversizedImages.length} oversized image(s) for faster Core Web Vitals`);
+      addUnique(
+        recs,
+        `Resize ${oversizedImages.length} oversized image(s) for faster Core Web Vitals`,
+      );
     }
 
     if (dto.customJsonLd) {
       try {
-        JSON.parse(typeof dto.customJsonLd === 'string' ? dto.customJsonLd : JSON.stringify(dto.customJsonLd));
+        JSON.parse(
+          typeof dto.customJsonLd === 'string'
+            ? dto.customJsonLd
+            : JSON.stringify(dto.customJsonLd),
+        );
       } catch {
         score -= 10;
-        addUnique(recs, 'Custom JSON-LD is invalid - fix syntax for GSC rich results');
+        addUnique(
+          recs,
+          'Custom JSON-LD is invalid - fix syntax for GSC rich results',
+        );
       }
     }
 
@@ -282,7 +371,10 @@ export class SeoScoringService {
       maxScore: 100,
       passed: score >= 80,
       recommendations: recs,
-      details: { oversizedImages: oversizedImages.length, totalImages: images.length },
+      details: {
+        oversizedImages: oversizedImages.length,
+        totalImages: images.length,
+      },
     };
   }
 
@@ -305,7 +397,11 @@ export class SeoScoringService {
 
   private extractPrimaryKeyword(text: string): string {
     if (!text) return '';
-    const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/).filter((w: string) => w.length > 3);
+    const words = text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '')
+      .split(/\s+/)
+      .filter((w: string) => w.length > 3);
     return words.length > 0 ? words[0] : '';
   }
 
@@ -315,7 +411,9 @@ export class SeoScoringService {
   }
 
   private isInstructionalTitle(title: string): boolean {
-    return /^(how to|how do|guide|tutorial|steps|ways to|tips for)/i.test(title);
+    return /^(how to|how do|guide|tutorial|steps|ways to|tips for)/i.test(
+      title,
+    );
   }
 
   private generateSlug(title: string): string {
@@ -328,13 +426,15 @@ export class SeoScoringService {
   }
 
   private extractTextFromBlocks(blocks: any[]): string {
-    return blocks.map((b: any) => {
-      if (b.type === 'heading' || b.type === 'paragraph') {
-        return b.content?.text || '';
-      }
-      if (b.type === 'image') return b.content?.altText || '';
-      return '';
-    }).join(' ');
+    return blocks
+      .map((b: any) => {
+        if (b.type === 'heading' || b.type === 'paragraph') {
+          return b.content?.text || '';
+        }
+        if (b.type === 'image') return b.content?.altText || '';
+        return '';
+      })
+      .join(' ');
   }
 
   private countEntityMentions(text: string): number {

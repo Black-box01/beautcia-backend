@@ -14,7 +14,11 @@ export class AppVersionController {
   @Post()
   check(
     @Body()
-    body: { platform?: string; currentVersion?: string; bundleId?: string },
+    body: {
+      platform?: string;
+      currentVersion?: string;
+      bundleId?: string;
+    },
   ) {
     const info = this.appVersionService.getVersionInfo(
       body?.platform || 'android',
@@ -29,7 +33,10 @@ export class AppVersionController {
     @Query('platform') platform: string = 'android',
     @Query('currentVersion') currentVersion?: string,
   ) {
-    const info = this.appVersionService.getVersionInfo(platform, currentVersion);
+    const info = this.appVersionService.getVersionInfo(
+      platform,
+      currentVersion,
+    );
     return { success: true, ...info };
   }
 }

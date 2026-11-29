@@ -52,7 +52,10 @@ export class TestimonialsService {
     return result[0];
   }
 
-  async update(id: string, updateTestimonialDto: UpdateTestimonialDto): Promise<any> {
+  async update(
+    id: string,
+    updateTestimonialDto: UpdateTestimonialDto,
+  ): Promise<any> {
     await this.findOne(id);
 
     const updates: string[] = [];
@@ -108,7 +111,10 @@ export class TestimonialsService {
 
   async remove(id: string): Promise<{ deleted: boolean }> {
     await this.findOne(id);
-    await this.databaseService.query('DELETE FROM "Testimonial" WHERE id = $1', [id]);
+    await this.databaseService.query(
+      'DELETE FROM "Testimonial" WHERE id = $1',
+      [id],
+    );
     return { deleted: true };
   }
 }

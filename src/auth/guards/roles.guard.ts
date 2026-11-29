@@ -16,7 +16,7 @@ export class RolesGuard implements CanActivate {
     }
 
     const { user } = context.switchToHttp().getRequest();
-    
+
     // Debug logging
     console.log('[RolesGuard] Checking roles...');
     console.log('[RolesGuard] Required roles:', requiredRoles);
@@ -27,19 +27,19 @@ export class RolesGuard implements CanActivate {
       console.log('[RolesGuard] No user on request — denying access');
       return false;
     }
-    
+
     // super_admin has access to everything
     if (user?.role?.toLowerCase() === 'super_admin') {
       console.log('[RolesGuard] User is super_admin - granting access');
       return true;
     }
-    
+
     const hasRole = requiredRoles.some(
       (role) => user?.role?.toLowerCase() === role.toLowerCase(),
     );
-    
+
     console.log('[RolesGuard] Has required role:', hasRole);
-    
+
     return hasRole;
   }
 }

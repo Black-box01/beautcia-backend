@@ -1,6 +1,22 @@
-import { Controller, Post, Get, Patch, Delete, Body, Param, Query, Req, UseGuards, Logger } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  Req,
+  UseGuards,
+  Logger,
+} from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
-import { ScheduledNotificationsService, CreateScheduleDto, UpdateScheduleDto } from './scheduled-notifications.service';
+import {
+  ScheduledNotificationsService,
+  CreateScheduleDto,
+  UpdateScheduleDto,
+} from './scheduled-notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -65,7 +81,10 @@ export class NotificationsController {
 
   @Post('admin/send-push')
   @Roles('admin', 'super_admin')
-  async sendAdminPushNotification(@Body() dto: SendPushNotificationDto, @Req() req: any) {
+  async sendAdminPushNotification(
+    @Body() dto: SendPushNotificationDto,
+    @Req() req: any,
+  ) {
     this.logger.log(`Admin sending push notification: ${dto.title}`);
 
     // Get the admin sender info
@@ -73,10 +92,11 @@ export class NotificationsController {
     let adminName = 'Admin';
     let adminEmail = '';
     try {
-      const adminResult = await (this.notificationsService as any).databaseService.query(
-        'SELECT name, email FROM "User" WHERE id = $1',
-        [adminUserId],
-      );
+      const adminResult = await (
+        this.notificationsService as any
+      ).databaseService.query('SELECT name, email FROM "User" WHERE id = $1', [
+        adminUserId,
+      ]);
       if (adminResult.length > 0) {
         adminName = adminResult[0].name || 'Admin';
         adminEmail = adminResult[0].email || '';
@@ -89,37 +109,61 @@ export class NotificationsController {
     let targetScope = 'specific';
     if (dto.sendToAll) targetScope = 'all';
     else if (dto.targetRole) targetScope = 'role';
-    
+
     try {
-      let results: Array<{ userId: string; status: 'success' | 'error'; message: string }> = [];
+      const results: Array<{
+        userId: string;
+        status: 'success' | 'error';
+        message: string;
+      }> = [];
       const deliveryErrorCodes = new Set<string>();
 
       // Determine which users to send to
       let targetUserIds: string[] = [];
-      let userMap: Map<string, { name: string; email: string }> = new Map();
+      const userMap: Map<string, { name: string; email: string }> = new Map();
 
       if (dto.sendToAll) {
-        const allUsersResult = await this.notificationsService.getAllUsersWithPushTokens();
+        const allUsersResult =
+          await this.notificationsService.getAllUsersWithPushTokens();
         // Exclude dev account
-        const filtered = allUsersResult.filter((u: any) => u.email !== DEV_ACCOUNT_EMAIL);
+        const filtered = allUsersResult.filter(
+          (u: any) => u.email !== DEV_ACCOUNT_EMAIL,
+        );
         targetUserIds = filtered.map((u: any) => u.id);
-        filtered.forEach((u: any) => userMap.set(u.id, { name: u.name, email: u.email }));
+        filtered.forEach((u: any) =>
+          userMap.set(u.id, { name: u.name, email: u.email }),
+        );
       } else if (dto.targetRole) {
-        const roleUsersResult = await this.notificationsService.getUsersWithPushTokensByRole(dto.targetRole);
-        const filtered = roleUsersResult.filter((u: any) => u.email !== DEV_ACCOUNT_EMAIL);
+        const roleUsersResult =
+          await this.notificationsService.getUsersWithPushTokensByRole(
+            dto.targetRole,
+          );
+        const filtered = roleUsersResult.filter(
+          (u: any) => u.email !== DEV_ACCOUNT_EMAIL,
+        );
         targetUserIds = filtered.map((u: any) => u.id);
-        filtered.forEach((u: any) => userMap.set(u.id, { name: u.name, email: u.email }));
+        filtered.forEach((u: any) =>
+          userMap.set(u.id, { name: u.name, email: u.email }),
+        );
       } else if (dto.targetUsers && dto.targetUsers.length > 0) {
         // For specific users, look up their details and exclude dev account
         for (const userId of dto.targetUsers) {
           try {
-            const userResult = await (this.notificationsService as any).databaseService.query(
+            const userResult = await (
+              this.notificationsService as any
+            ).databaseService.query(
               'SELECT id, name, email FROM "User" WHERE id = $1',
               [userId],
             );
-            if (userResult.length > 0 && userResult[0].email !== DEV_ACCOUNT_EMAIL) {
+            if (
+              userResult.length > 0 &&
+              userResult[0].email !== DEV_ACCOUNT_EMAIL
+            ) {
               targetUserIds.push(userId);
-              userMap.set(userId, { name: userResult[0].name, email: userResult[0].email });
+              userMap.set(userId, {
+                name: userResult[0].name,
+                email: userResult[0].email,
+              });
             }
           } catch (e) {
             // Skip users that can't be looked up
@@ -128,7 +172,8 @@ export class NotificationsController {
       } else {
         return {
           success: false,
-          message: 'No target users specified. Provide targetUsers, targetRole, or set sendToAll to true.',
+          message:
+            'No target users specified. Provide targetUsers, targetRole, or set sendToAll to true.',
           results: [],
         };
       }
@@ -138,11 +183,12 @@ export class NotificationsController {
       for (const userId of targetUserIds) {
         const userInfo = userMap.get(userId) || { name: '', email: '' };
         try {
-          const outcome = await this.notificationsService.sendPushNotificationToUser(
-            userId,
-            dto.title,
-            dto.body,
-          );
+          const outcome =
+            await this.notificationsService.sendPushNotificationToUser(
+              userId,
+              dto.title,
+              dto.body,
+            );
 
           if (outcome.status === 'ok') {
             results.push({
@@ -170,7 +216,8 @@ export class NotificationsController {
             // Expo rejected the dispatch (e.g. InvalidCredentials for Android
             // devices when the FCM key is missing, or a stale token)
             deliveryErrorCodes.add(outcome.errorCode || 'Unknown');
-            const failMessage = outcome.error || 'Failed to deliver push notification';
+            const failMessage =
+              outcome.error || 'Failed to deliver push notification';
             results.push({
               userId,
               status: 'error',
@@ -219,8 +266,8 @@ export class NotificationsController {
         }
       }
 
-      const successCount = results.filter(r => r.status === 'success').length;
-      const errorCount = results.filter(r => r.status === 'error').length;
+      const successCount = results.filter((r) => r.status === 'success').length;
+      const errorCount = results.filter((r) => r.status === 'error').length;
 
       return {
         success: true,
@@ -254,10 +301,11 @@ export class NotificationsController {
     let adminName = 'Admin';
     let adminEmail = '';
     try {
-      const adminResult = await (this.notificationsService as any).databaseService.query(
-        'SELECT name, email FROM "User" WHERE id = $1',
-        [adminUserId],
-      );
+      const adminResult = await (
+        this.notificationsService as any
+      ).databaseService.query('SELECT name, email FROM "User" WHERE id = $1', [
+        adminUserId,
+      ]);
       if (adminResult.length > 0) {
         adminName = adminResult[0].name || 'Admin';
         adminEmail = adminResult[0].email || '';
@@ -272,32 +320,54 @@ export class NotificationsController {
     else if (dto.targetRole) targetScope = 'role';
 
     try {
-      let results: Array<{ userId: string; status: 'success' | 'error'; message: string }> = [];
+      const results: Array<{
+        userId: string;
+        status: 'success' | 'error';
+        message: string;
+      }> = [];
 
       // Determine which users to send to
       let targetUserIds: string[] = [];
-      let userMap: Map<string, { name: string; email: string }> = new Map();
+      const userMap: Map<string, { name: string; email: string }> = new Map();
 
       if (dto.sendToAll) {
         const allUsers = await this.notificationsService.getAllUsers();
-        const filtered = allUsers.filter((u: any) => u.email !== DEV_ACCOUNT_EMAIL);
+        const filtered = allUsers.filter(
+          (u: any) => u.email !== DEV_ACCOUNT_EMAIL,
+        );
         targetUserIds = filtered.map((u: any) => u.id);
-        filtered.forEach((u: any) => userMap.set(u.id, { name: u.name, email: u.email }));
+        filtered.forEach((u: any) =>
+          userMap.set(u.id, { name: u.name, email: u.email }),
+        );
       } else if (dto.targetRole) {
-        const roleUsers = await this.notificationsService.getUsersByRole(dto.targetRole);
-        const filtered = roleUsers.filter((u: any) => u.email !== DEV_ACCOUNT_EMAIL);
+        const roleUsers = await this.notificationsService.getUsersByRole(
+          dto.targetRole,
+        );
+        const filtered = roleUsers.filter(
+          (u: any) => u.email !== DEV_ACCOUNT_EMAIL,
+        );
         targetUserIds = filtered.map((u: any) => u.id);
-        filtered.forEach((u: any) => userMap.set(u.id, { name: u.name, email: u.email }));
+        filtered.forEach((u: any) =>
+          userMap.set(u.id, { name: u.name, email: u.email }),
+        );
       } else if (dto.targetUsers && dto.targetUsers.length > 0) {
         for (const userId of dto.targetUsers) {
           try {
-            const userResult = await (this.notificationsService as any).databaseService.query(
+            const userResult = await (
+              this.notificationsService as any
+            ).databaseService.query(
               'SELECT id, name, email FROM "User" WHERE id = $1',
               [userId],
             );
-            if (userResult.length > 0 && userResult[0].email !== DEV_ACCOUNT_EMAIL) {
+            if (
+              userResult.length > 0 &&
+              userResult[0].email !== DEV_ACCOUNT_EMAIL
+            ) {
               targetUserIds.push(userId);
-              userMap.set(userId, { name: userResult[0].name, email: userResult[0].email });
+              userMap.set(userId, {
+                name: userResult[0].name,
+                email: userResult[0].email,
+              });
             }
           } catch (e) {
             // Skip users that can't be looked up
@@ -306,7 +376,8 @@ export class NotificationsController {
       } else {
         return {
           success: false,
-          message: 'No target users specified. Provide targetUsers, targetRole, or set sendToAll to true.',
+          message:
+            'No target users specified. Provide targetUsers, targetRole, or set sendToAll to true.',
           results: [],
         };
       }
@@ -367,8 +438,8 @@ export class NotificationsController {
         }
       }
 
-      const successCount = results.filter(r => r.status === 'success').length;
-      const errorCount = results.filter(r => r.status === 'error').length;
+      const successCount = results.filter((r) => r.status === 'success').length;
+      const errorCount = results.filter((r) => r.status === 'error').length;
 
       return {
         success: true,
@@ -396,10 +467,11 @@ export class NotificationsController {
     let adminName = 'Admin';
     let adminEmail = '';
     try {
-      const adminResult = await (this.notificationsService as any).databaseService.query(
-        'SELECT name, email FROM "User" WHERE id = $1',
-        [adminUserId],
-      );
+      const adminResult = await (
+        this.notificationsService as any
+      ).databaseService.query('SELECT name, email FROM "User" WHERE id = $1', [
+        adminUserId,
+      ]);
       if (adminResult.length > 0) {
         adminName = adminResult[0].name || 'Admin';
         adminEmail = adminResult[0].email || '';
@@ -416,11 +488,17 @@ export class NotificationsController {
     this.logger.log(`Admin creating scheduled notification: ${dto.title}`);
     try {
       const creator = await this.getScheduleCreator(req);
-      const schedule = await this.scheduledNotificationsService.createSchedule(dto, creator);
+      const schedule = await this.scheduledNotificationsService.createSchedule(
+        dto,
+        creator,
+      );
       return { success: true, message: 'Schedule created', schedule };
     } catch (error) {
       this.logger.error('Failed to create schedule:', error);
-      return { success: false, message: error.message || 'Failed to create schedule' };
+      return {
+        success: false,
+        message: error.message || 'Failed to create schedule',
+      };
     }
   }
 
@@ -428,24 +506,38 @@ export class NotificationsController {
   @Roles('admin', 'super_admin')
   async listSchedules() {
     try {
-      const schedules = await this.scheduledNotificationsService.listSchedules();
+      const schedules =
+        await this.scheduledNotificationsService.listSchedules();
       return { success: true, schedules };
     } catch (error) {
       this.logger.error('Failed to list schedules:', error);
-      return { success: false, message: error.message || 'Failed to list schedules', schedules: [] };
+      return {
+        success: false,
+        message: error.message || 'Failed to list schedules',
+        schedules: [],
+      };
     }
   }
 
   @Patch('admin/schedules/:id')
   @Roles('admin', 'super_admin')
-  async updateSchedule(@Param('id') id: string, @Body() dto: UpdateScheduleDto) {
+  async updateSchedule(
+    @Param('id') id: string,
+    @Body() dto: UpdateScheduleDto,
+  ) {
     this.logger.log(`Admin updating schedule ${id}`);
     try {
-      const schedule = await this.scheduledNotificationsService.updateSchedule(id, dto);
+      const schedule = await this.scheduledNotificationsService.updateSchedule(
+        id,
+        dto,
+      );
       return { success: true, message: 'Schedule updated', schedule };
     } catch (error) {
       this.logger.error(`Failed to update schedule ${id}:`, error);
-      return { success: false, message: error.message || 'Failed to update schedule' };
+      return {
+        success: false,
+        message: error.message || 'Failed to update schedule',
+      };
     }
   }
 
@@ -454,11 +546,15 @@ export class NotificationsController {
   async cancelSchedule(@Param('id') id: string) {
     this.logger.log(`Admin cancelling schedule ${id}`);
     try {
-      const schedule = await this.scheduledNotificationsService.cancelSchedule(id);
+      const schedule =
+        await this.scheduledNotificationsService.cancelSchedule(id);
       return { success: true, message: 'Schedule cancelled', schedule };
     } catch (error) {
       this.logger.error(`Failed to cancel schedule ${id}:`, error);
-      return { success: false, message: error.message || 'Failed to cancel schedule' };
+      return {
+        success: false,
+        message: error.message || 'Failed to cancel schedule',
+      };
     }
   }
 
@@ -468,10 +564,17 @@ export class NotificationsController {
     this.logger.log(`Admin triggering immediate run for schedule ${id}`);
     try {
       const schedule = await this.scheduledNotificationsService.runNow(id);
-      return { success: true, message: 'Schedule queued to run on the next cron tick', schedule };
+      return {
+        success: true,
+        message: 'Schedule queued to run on the next cron tick',
+        schedule,
+      };
     } catch (error) {
       this.logger.error(`Failed to run schedule ${id}:`, error);
-      return { success: false, message: error.message || 'Failed to run schedule' };
+      return {
+        success: false,
+        message: error.message || 'Failed to run schedule',
+      };
     }
   }
 }

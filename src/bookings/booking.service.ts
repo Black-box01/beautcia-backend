@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
@@ -11,7 +12,22 @@ import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReceiptService } from '../email/receipt.service';
 import { generateReceiptHTML, ReceiptData } from '../email/receipt-template';
-import { generateReceiptNumber, generateTransactionId } from '../email/receipt-utils';
+import {
+  generateReceiptNumber,
+  generateTransactionId,
+} from '../email/receipt-utils';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { BookingRefundService } from '../booking-payments/booking-refund.service';
+import { BookingSettlementService } from '../booking-payments/booking-settlement.service';
+import {
+  calculateCancellation,
+  getBookingServicePrice,
+  getEffectivePlatformFeeRate,
+} from '../platform-settings/commission.util';
+import { normalizeRecurrence } from './recurrence.util';
+
+const APPOINTMENT_START_REQUIRED_MESSAGE =
+  'Appointments can only be started by verifying the client booking code';
 
 @Injectable()
 export class BookingService {
@@ -20,20 +36,17 @@ export class BookingService {
     private readonly emailService: EmailService,
     private readonly notificationService: NotificationsService,
     private readonly receiptService: ReceiptService,
+    private readonly platformSettingsService: PlatformSettingsService,
+    private readonly bookingSettlementService: BookingSettlementService,
+    private readonly bookingRefundService: BookingRefundService,
   ) {}
 
-  /**
-   * Count completed/paid bookings for a business to determine fee eligibility.
-   * New vendors get their first 3 bookings free (no 10% platform fee).
-   */
-  private async getCompletedBookingCount(businessId: string): Promise<number> {
-    const result = await this.databaseService.query(
-      `SELECT COUNT(*) as count FROM "Booking" 
-       WHERE "businessId" = $1 AND status IN ('completed', 'paid') 
-       AND "paymentStatus" = 'paid_to_business'`,
-      [businessId],
-    );
-    return parseInt(result[0]?.count || '0', 10);
+  private withoutAppointmentCode<T extends { appointmentCode?: unknown }>(
+    booking: T,
+  ): T {
+    const safeBooking = { ...booking };
+    delete safeBooking.appointmentCode;
+    return safeBooking;
   }
 
   async create(userId: string, createBookingDto: CreateBookingDto) {
@@ -124,7 +137,7 @@ export class BookingService {
         // Full datetime format
         bookingDate = new Date(createBookingDto.date);
       }
-      
+
       if (isNaN(bookingDate.getTime())) {
         throw new BadRequestException('Invalid date format');
       }
@@ -132,22 +145,32 @@ export class BookingService {
       console.log('Validated date:', bookingDate);
       // Store the date as-is (local timezone)
       const bookingDateISO = bookingDate.toISOString();
+      const recurrence = normalizeRecurrence({
+        isRecurring: createBookingDto.isRecurring,
+        recurrenceInterval: createBookingDto.recurrenceInterval,
+        recurrenceEndDate: createBookingDto.recurrenceEndDate,
+        recurrencePattern: createBookingDto.recurrencePattern,
+        appointmentDate: bookingDate,
+      });
 
-      // Determine the service price based on location preference
+      // Determine and store the service price based on location preference.
+      const notes = (createBookingDto.notes || '').toLowerCase();
       let servicePrice = service.price;
-      if (
-        createBookingDto.notes &&
-        createBookingDto.notes.includes('home') &&
-        service.homeServicePrice
-      ) {
+      if (notes.includes('home') && service.homeServicePrice != null) {
         servicePrice = service.homeServicePrice;
       } else if (
-        createBookingDto.notes &&
-        createBookingDto.notes.includes('onsite') &&
-        service.onSitePrice
+        (notes.includes('on-site') ||
+          notes.includes('onsite') ||
+          notes.includes('office')) &&
+        service.onSitePrice != null
       ) {
         servicePrice = service.onSitePrice;
       }
+
+      // Snapshot the configured rate before any money moves. If settings cannot
+      // be read, booking creation fails instead of using a silent fallback.
+      const platformFeeRate =
+        await this.platformSettingsService.getCompanyProfitPercentage();
 
       // Check if payment is being made with user balance
       let paymentStatus = 'pending'; // Default payment status
@@ -172,23 +195,43 @@ export class BookingService {
         );
       }
 
+      const awaitingGatewayPayment =
+        createBookingDto.paymentMethod === 'flutterwave';
+      const bookingStatus = awaitingGatewayPayment
+        ? 'awaiting_payment'
+        : 'pending';
+      const bookingPaymentStatus = awaitingGatewayPayment
+        ? 'awaiting_payment'
+        : paymentStatus;
       const newBookings: any[] = await this.databaseService.query(
-        `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "servicePrice", "serviceHomeServicePrice", "serviceOnSitePrice", "createdAt", "updatedAt")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) 
+        `INSERT INTO "Booking" ("id", "date", "status", "paymentStatus", "notes", "clientId", "serviceId", "businessId", "staffId", "servicePrice", "serviceHomeServicePrice", "serviceOnSitePrice", "platformFeeRate", "paymentPlanPercentage", "paymentChannel", "requiresDirectPayment", "totalRecordedPayment", "isRecurring", "recurrenceInterval", "recurrenceEndDate", "recurrencePattern", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 100, $14, FALSE,
+                 CASE WHEN $4 = 'held_in_escrow' THEN $10 ELSE 0 END,
+                 $15, $16, $17, $18, $19, $20)
          RETURNING *`,
         [
           require('crypto').randomUUID(),
           bookingDateISO,
-          'pending',
-          paymentStatus, // Payment status is either 'pending' or 'paid'
+          bookingStatus,
+          bookingPaymentStatus,
           enhancedNotes || null,
           userId,
           createBookingDto.serviceId,
           business.id,
           createBookingDto.staffId || null,
-          servicePrice, // Price at time of booking
-          service.homeServicePrice || null, // Home service price at time of booking
-          service.onSitePrice || null, // On-site service price at time of booking
+          servicePrice,
+          service.homeServicePrice ?? null,
+          service.onSitePrice ?? null,
+          platformFeeRate,
+          awaitingGatewayPayment
+            ? 'flutterwave'
+            : paymentStatus === 'held_in_escrow'
+              ? 'wallet'
+              : 'legacy',
+          recurrence.isRecurring,
+          recurrence.recurrenceInterval,
+          recurrence.recurrenceEndDate,
+          recurrence.recurrencePattern,
           new Date().toISOString(),
           new Date().toISOString(),
         ],
@@ -199,17 +242,19 @@ export class BookingService {
 
       // Generate appointment code
       const appointmentCode = this.generateAppointmentCode();
-      
+
       const updatedBookings: any[] = await this.databaseService.query(
         `UPDATE "Booking" SET "appointmentCode" = $1 WHERE id = $2 RETURNING *`,
-        [appointmentCode, booking.id]
+        [appointmentCode, booking.id],
       );
-      
-      const updatedBooking = updatedBookings[0];
-      console.log('Generated appointment code:', appointmentCode);
 
-      // Send code to both parties
-      await this.sendAppointmentCodeNotifications(updatedBooking);
+      const updatedBooking = updatedBookings[0];
+      console.log('Generated appointment code for booking:', booking.id);
+
+      // Unpaid gateway bookings remain hidden from the business until verification.
+      if (!awaitingGatewayPayment) {
+        await this.sendAppointmentCodeNotifications(updatedBooking);
+      }
 
       // Get related data
       const clients: any[] = await this.databaseService.query(
@@ -237,32 +282,40 @@ export class BookingService {
       }
 
       const result = {
-        ...booking,
+        ...updatedBooking,
         client: clients.length > 0 ? clients[0] : null,
         service: servicesData.length > 0 ? servicesData[0] : null,
         business: businessesData.length > 0 ? businessesData[0] : null,
         staff: staffData,
       };
 
-      // Send notification to business owner
-      await this.sendBookingNotificationToBusinessOwner(
-        result,
-        business,
-        clients[0],
-      );
-
-      // Send confirmation email to client
-      await this.sendBookingConfirmationToClient(
-        result,
-        business,
-        clients[0],
-        servicesData[0],
-      );
+      if (!awaitingGatewayPayment) {
+        await this.sendBookingNotificationToBusinessOwner(
+          result,
+          business,
+          clients[0],
+        );
+        await this.sendBookingConfirmationToClient(
+          result,
+          business,
+          clients[0],
+          servicesData[0],
+        );
+      }
 
       // Send receipt email if payment was made with wallet
-      if (createBookingDto.paymentMethod === 'balance' && paymentStatus === 'held_in_escrow') {
+      if (
+        createBookingDto.paymentMethod === 'balance' &&
+        paymentStatus === 'held_in_escrow'
+      ) {
         // Pass the calculated servicePrice to the receipt email function
-        this.sendReceiptEmail(result, clients[0], servicesData[0], businessesData[0], servicePrice).catch(err => {
+        this.sendReceiptEmail(
+          result,
+          clients[0],
+          servicesData[0],
+          businessesData[0],
+          servicePrice,
+        ).catch((err) => {
           console.error('Failed to send receipt email:', err);
         });
       }
@@ -319,8 +372,10 @@ export class BookingService {
        ORDER BY "createdAt" DESC`,
     );
 
-    console.log(`[Declined Appointments] Found ${declinedAppointments.length} declined/cancelled appointments`);
-    
+    console.log(
+      `[Declined Appointments] Found ${declinedAppointments.length} declined/cancelled appointments`,
+    );
+
     return declinedAppointments;
   }
 
@@ -329,9 +384,9 @@ export class BookingService {
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
+              s.category as "serviceCategory", s.price as "serviceCurrentPrice",
               s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
               bus.name as "businessName", bus.description as "businessDescription",
               bus.address as "businessAddress", bus.phone as "businessPhone",
               bus.email as "businessEmail", bus.website as "businessWebsite",
@@ -351,16 +406,21 @@ export class BookingService {
       [userId],
     );
 
-    console.log(`[Bookings] Found ${bookings.length} bookings for client ${userId}`);
+    console.log(
+      `[Bookings] Found ${bookings.length} bookings for client ${userId}`,
+    );
     if (bookings.length > 0) {
       // Log reschedule fields for debugging
-      const bookingWithReschedule = bookings.find(b => b.rescheduleProposalStatus === 'pending');
+      const bookingWithReschedule = bookings.find(
+        (b) => b.rescheduleProposalStatus === 'pending',
+      );
       if (bookingWithReschedule) {
         console.log('[Bookings] Booking with pending reschedule:', {
           id: bookingWithReschedule.id,
           rescheduleProposedBy: bookingWithReschedule.rescheduleProposedBy,
-          rescheduleProposalStatus: bookingWithReschedule.rescheduleProposalStatus,
-          rescheduleProposedDate: bookingWithReschedule.rescheduleProposedDate
+          rescheduleProposalStatus:
+            bookingWithReschedule.rescheduleProposalStatus,
+          rescheduleProposedDate: bookingWithReschedule.rescheduleProposedDate,
         });
       }
     }
@@ -421,26 +481,31 @@ export class BookingService {
 
   async findAllForBusiness(businessId: string) {
     try {
-      console.log(`[BookingService] Querying bookings for business: ${businessId}`);
-      
+      console.log(
+        `[BookingService] Querying bookings for business: ${businessId}`,
+      );
+
       const bookings: any[] = await this.databaseService.query(
         `SELECT b.*, 
                 u.email as "clientEmail", u.name as "clientName",
                 s.name as "serviceName", s.description as "serviceDescription", 
                 s.category as "serviceCategory", s.price as "serviceCurrentPrice",
                 s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-                s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+                s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
                 st.name as "staffName"
          FROM "Booking" b
          JOIN "User" u ON b."clientId" = u.id
          JOIN "Service" s ON b."serviceId" = s.id
          LEFT JOIN "Staff" st ON b."staffId" = st.id
          WHERE b."businessId" = $1
+           AND b.status <> 'awaiting_payment'
          ORDER BY b.date ASC`,
         [businessId],
       );
 
-      console.log(`[BookingService] Raw query returned ${bookings?.length || 0} bookings`);
+      console.log(
+        `[BookingService] Raw query returned ${bookings?.length || 0} bookings`,
+      );
 
       // Every DatabaseService.query is a Neon HTTP round-trip: fetch the
       // single business row ONCE and batch the pending-report counts in one
@@ -470,7 +535,7 @@ export class BookingService {
             (pendingReportByBooking.get(String(booking.id)) ?? 0) > 0;
 
           return {
-            ...booking,
+            ...this.withoutAppointmentCode(booking),
             hasPendingReport,
             client: {
               id: booking.clientId,
@@ -500,7 +565,9 @@ export class BookingService {
         }),
       );
 
-      console.log(`[BookingService] Successfully processed ${bookingsWithDetails.length} bookings with details`);
+      console.log(
+        `[BookingService] Successfully processed ${bookingsWithDetails.length} bookings with details`,
+      );
       return bookingsWithDetails;
     } catch (error) {
       console.error(`[BookingService] Error in findAllForBusiness:`, error);
@@ -515,15 +582,16 @@ export class BookingService {
       `SELECT b.*, 
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
+              s.category as "serviceCategory", s.price as "serviceCurrentPrice",
               s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
               bus.name as "businessName"
        FROM "Booking" b
        JOIN "User" u ON b."clientId" = u.id
        JOIN "Service" s ON b."serviceId" = s.id
        JOIN "Business" bus ON b."businessId" = bus.id
        WHERE b."staffId" = $1
+         AND b.status <> 'awaiting_payment'
        ORDER BY b.date ASC`,
       [staffId],
     );
@@ -537,7 +605,7 @@ export class BookingService {
         );
 
         return {
-          ...booking,
+          ...this.withoutAppointmentCode(booking),
           client: {
             id: booking.clientId,
             email: booking.clientEmail,
@@ -567,14 +635,15 @@ export class BookingService {
     return bookingsWithDetails;
   }
 
-  async findOne(id: string, userId: string) {
+  async findOne(id: string, userId: string, role?: string) {
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
+              bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
+              s.category as "serviceCategory", s.price as "serviceCurrentPrice",
               s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
               bus.name as "businessName", bus.description as "businessDescription",
               bus.address as "businessAddress", bus.phone as "businessPhone",
               bus.email as "businessEmail", bus.website as "businessWebsite",
@@ -599,12 +668,16 @@ export class BookingService {
 
     const booking = bookings[0];
 
-    // Check if user has permission to view this booking
-    if (booking.clientId !== userId && booking.businessId !== userId) {
-      // Check if user is the staff member
-      if (booking.staffId && booking.staffId !== userId) {
-        throw new BadRequestException('Unauthorized to view this booking');
-      }
+    const normalizedRole = role?.toLowerCase();
+    const isAdmin =
+      normalizedRole === 'admin' || normalizedRole === 'super_admin';
+    if (
+      !isAdmin &&
+      booking.clientId !== userId &&
+      booking.businessOwnerId !== userId &&
+      booking.staffId !== userId
+    ) {
+      throw new BadRequestException('Unauthorized to view this booking');
     }
 
     // Get related data
@@ -632,8 +705,13 @@ export class BookingService {
       staffData = staff.length > 0 ? staff[0] : null;
     }
 
+    const canViewAppointmentCode = isAdmin || booking.clientId === userId;
+    const responseBooking = canViewAppointmentCode
+      ? booking
+      : this.withoutAppointmentCode(booking);
+
     return {
-      ...booking,
+      ...responseBooking,
       client: clients.length > 0 ? clients[0] : null,
       service: services.length > 0 ? services[0] : null,
       business: businesses.length > 0 ? businesses[0] : null,
@@ -641,7 +719,12 @@ export class BookingService {
     };
   }
 
-  async update(id: string, userId: string, updateBookingDto: UpdateBookingDto) {
+  async update(
+    id: string,
+    userId: string,
+    updateBookingDto: UpdateBookingDto,
+    role?: string,
+  ) {
     // First, get the booking to check permissions
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, bus."ownerId" as "businessOwnerId"
@@ -662,7 +745,9 @@ export class BookingService {
     // Client can only update recurring appointment settings
     const isBusinessOwner = booking.businessOwnerId === userId;
     const isClient = booking.clientId === userId;
-    const isAdmin = userId === 'admin';
+    const normalizedRole = role?.toLowerCase();
+    const isAdmin =
+      normalizedRole === 'admin' || normalizedRole === 'super_admin';
 
     // Determine if only recurring appointment fields are being updated
     const hasRecurringFieldsOnly =
@@ -684,6 +769,10 @@ export class BookingService {
       throw new BadRequestException('Unauthorized to update this booking');
     }
 
+    if ((updateBookingDto.status as string | undefined) === 'in-progress') {
+      throw new BadRequestException(APPOINTMENT_START_REQUIRED_MESSAGE);
+    }
+
     // If staff is being updated, verify they belong to the business
     if (updateBookingDto.staffId) {
       const staff: any[] = await this.databaseService.query(
@@ -695,6 +784,29 @@ export class BookingService {
         throw new BadRequestException('Staff does not belong to the business');
       }
     }
+
+    const recurrenceFieldsProvided =
+      updateBookingDto.isRecurring !== undefined ||
+      updateBookingDto.recurrenceInterval !== undefined ||
+      updateBookingDto.recurrenceEndDate !== undefined ||
+      updateBookingDto.recurrencePattern !== undefined;
+    const recurrence = recurrenceFieldsProvided
+      ? normalizeRecurrence({
+          isRecurring:
+            updateBookingDto.isRecurring ?? Boolean(booking.isRecurring),
+          recurrenceInterval:
+            updateBookingDto.recurrenceInterval ?? booking.recurrenceInterval,
+          recurrenceEndDate:
+            updateBookingDto.recurrenceEndDate !== undefined
+              ? updateBookingDto.recurrenceEndDate
+              : booking.recurrenceEndDate,
+          recurrencePattern:
+            updateBookingDto.recurrencePattern !== undefined
+              ? updateBookingDto.recurrencePattern
+              : booking.recurrencePattern,
+          appointmentDate: updateBookingDto.date ?? booking.date,
+        })
+      : null;
 
     try {
       // Build the update query dynamically based on provided fields
@@ -722,29 +834,24 @@ export class BookingService {
         values.push(updateBookingDto.staffId);
       }
 
-      if (updateBookingDto.isRecurring !== undefined) {
-        fields.push(`"isRecurring" = $${index++}`);
-        values.push(updateBookingDto.isRecurring);
-      }
-
-      if (updateBookingDto.recurrenceInterval !== undefined) {
-        fields.push(`"recurrenceInterval" = $${index++}`);
-        values.push(updateBookingDto.recurrenceInterval);
-      }
-
-      if (updateBookingDto.recurrenceEndDate !== undefined) {
-        fields.push(`"recurrenceEndDate" = $${index++}`);
-        values.push(updateBookingDto.recurrenceEndDate);
-      }
-
-      if (updateBookingDto.recurrencePattern !== undefined) {
-        fields.push(`"recurrencePattern" = $${index++}`);
-        values.push(updateBookingDto.recurrencePattern);
+      if (recurrence) {
+        fields.push(
+          `"isRecurring" = $${index++}`,
+          `"recurrenceInterval" = $${index++}`,
+          `"recurrenceEndDate" = $${index++}`,
+          `"recurrencePattern" = $${index++}`,
+        );
+        values.push(
+          recurrence.isRecurring,
+          recurrence.recurrenceInterval,
+          recurrence.recurrenceEndDate,
+          recurrence.recurrencePattern,
+        );
       }
 
       if (fields.length === 0) {
         // If no fields to update, just fetch the booking
-        return await this.findOne(id, userId);
+        return await this.findOne(id, userId, role);
       }
 
       values.push(id); // Add id for WHERE clause
@@ -786,8 +893,13 @@ export class BookingService {
         staffData = staff.length > 0 ? staff[0] : null;
       }
 
+      const responseBooking =
+        isAdmin || isClient
+          ? updatedBooking
+          : this.withoutAppointmentCode(updatedBooking);
+
       return {
-        ...updatedBooking,
+        ...responseBooking,
         client: clients.length > 0 ? clients[0] : null,
         service: services.length > 0 ? services[0] : null,
         business: businesses.length > 0 ? businesses[0] : null,
@@ -812,6 +924,7 @@ export class BookingService {
     userId: string,
     status: string,
     reason?: string,
+    role?: string,
   ) {
     // First, get the booking to check permissions
     const bookings: any[] = await this.databaseService.query(
@@ -819,9 +932,9 @@ export class BookingService {
               bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
+              s.category as "serviceCategory", s.price as "serviceCurrentPrice",
               s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
               st.name as "staffName"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
@@ -843,7 +956,9 @@ export class BookingService {
     const isClient = booking.clientId === userId;
     const isStaff = booking.staffId === userId;
 
-    const isAdmin = userId === 'admin';
+    const normalizedRole = role?.toLowerCase();
+    const isAdmin =
+      normalizedRole === 'admin' || normalizedRole === 'super_admin';
 
     if (!isAdmin && !isBusinessOwner && !isClient && !isStaff) {
       throw new BadRequestException(
@@ -851,33 +966,64 @@ export class BookingService {
       );
     }
 
-    // Handle refund if booking is being rejected
-    if (status === 'rejected' && booking.status !== 'rejected') {
-      // Calculate service price based on location preference
-      let servicePrice = booking.servicePrice;
-      if (
-        booking.notes &&
-        booking.notes.includes('home service') &&
-        booking.serviceHomeServicePrice
-      ) {
-        servicePrice = booking.serviceHomeServicePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('on-site service') &&
-        booking.serviceOnSitePrice
-      ) {
-        servicePrice = booking.serviceOnSitePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('home') &&
-        booking.serviceHomeServicePrice
-      ) {
-        servicePrice = booking.serviceHomeServicePrice;
+    if (status === 'in-progress') {
+      throw new BadRequestException(APPOINTMENT_START_REQUIRED_MESSAGE);
+    }
+
+    if (status === 'completed') {
+      return this.markAsCompleted(id, userId, role);
+    }
+
+    if (
+      booking.paymentChannel === 'flutterwave' &&
+      ['cancelled', 'rejected', 'expired'].includes(status)
+    ) {
+      if (status === 'rejected' && !isAdmin && !isBusinessOwner) {
+        throw new BadRequestException(
+          'Only the business owner or an admin can reject a booking',
+        );
       }
+      if (status === 'cancelled' && !isAdmin && !isClient) {
+        throw new BadRequestException(
+          'Only the client or an admin can cancel a booking',
+        );
+      }
+      const reasonType =
+        status === 'rejected'
+          ? 'business_decline'
+          : status === 'expired'
+            ? 'expired'
+            : 'client_cancel';
+      const refunded = await this.bookingRefundService.cancelGatewayBooking(
+        id,
+        reasonType,
+      );
+      if (reason) {
+        await this.databaseService.query(
+          `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", reason, "refundAmount")
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            id,
+            refunded.businessId,
+            refunded.clientId,
+            reason,
+            Number(refunded.refundAmount || 0),
+          ],
+        );
+      }
+      return this.findOne(id, userId, role);
+    }
+
+    // Handle refund if booking is being rejected
+    let rejectionRefundAmount = 0;
+    let rejectionRefundSucceeded = false;
+    if (status === 'rejected' && booking.status !== 'rejected') {
+      const servicePrice = getBookingServicePrice(booking);
 
       // Check if payment was made (held in escrow)
       if (booking.paymentStatus === 'held_in_escrow') {
         const userRefund = servicePrice; // Full refund for rejection
+        rejectionRefundAmount = userRefund;
 
         // Credit User (refund from escrow - business was never credited)
         await this.databaseService.query(
@@ -885,6 +1031,7 @@ export class BookingService {
           [userRefund, booking.clientId],
         );
 
+        rejectionRefundSucceeded = true;
         console.log(
           `Refunded ₦${userRefund} to user from escrow for rejected booking ${booking.id}`,
         );
@@ -906,9 +1053,28 @@ export class BookingService {
     }
 
     try {
+      const isEscrowRejection =
+        status === 'rejected' && booking.paymentStatus === 'held_in_escrow';
       const updatedBookings: any[] = await this.databaseService.query(
-        'UPDATE "Booking" SET status = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *',
-        [status, id],
+        `UPDATE "Booking"
+         SET status = $1, "updatedAt" = NOW()
+         ${
+           isEscrowRejection
+             ? `,
+             "refundProcessed" = $3, "refundAmount" = $4,
+             "cancellationFee" = 0, "platformFeeAmount" = 0,
+             "businessPaymentAmount" = 0`
+             : ''
+         }
+         WHERE id = $2 RETURNING *`,
+        isEscrowRejection
+          ? [
+              status,
+              id,
+              rejectionRefundSucceeded,
+              rejectionRefundSucceeded ? rejectionRefundAmount : 0,
+            ]
+          : [status, id],
       );
 
       if (updatedBookings.length === 0) {
@@ -960,13 +1126,21 @@ export class BookingService {
       if (status === 'confirmed' && booking.status !== 'confirmed') {
         // Send acceptance notification to client
         await this.sendAcceptanceNotification(updatedBooking, booking);
-      } else if ((status === 'cancelled' || status === 'rejected') && booking.status !== status) {
+      } else if (
+        (status === 'cancelled' || status === 'rejected') &&
+        booking.status !== status
+      ) {
         // Send decline notification to client
         await this.sendDeclineNotification(updatedBooking, booking, reason);
       }
 
+      const responseBooking =
+        isAdmin || isClient
+          ? updatedBooking
+          : this.withoutAppointmentCode(updatedBooking);
+
       return {
-        ...updatedBooking,
+        ...responseBooking,
         client: clients.length > 0 ? clients[0] : null,
         service: services.length > 0 ? services[0] : null,
         business: businesses.length > 0 ? businesses[0] : null,
@@ -995,9 +1169,9 @@ export class BookingService {
               bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
+              s.category as "serviceCategory", s.price as "serviceCurrentPrice",
               s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
               st.name as "staffName"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
@@ -1083,16 +1257,21 @@ export class BookingService {
     }
   }
 
-  async declineBooking(id: string, userId: string, reason?: string) {
+  async declineBooking(
+    id: string,
+    userId: string,
+    reason?: string,
+    role?: string,
+  ) {
     // Fetch booking with business owner join
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, 
               bus."ownerId" as "businessOwnerId",
               u.email as "clientEmail", u.name as "clientName",
               s.name as "serviceName", s.description as "serviceDescription", 
-              s.category as "serviceCategory", s.price as "servicePrice",
+              s.category as "serviceCategory", s.price as "serviceCurrentPrice",
               s.duration as "serviceDuration", s."imageUrl" as "serviceImageUrl",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+              s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
               st.name as "staffName"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
@@ -1109,8 +1288,10 @@ export class BookingService {
 
     const booking = bookings[0];
 
-    // Verify user is business owner
-    if (booking.businessOwnerId !== userId) {
+    const normalizedRole = role?.toLowerCase();
+    const isAdmin =
+      normalizedRole === 'admin' || normalizedRole === 'super_admin';
+    if (!isAdmin && booking.businessOwnerId !== userId) {
       throw new BadRequestException('Unauthorized to decline this booking');
     }
 
@@ -1119,10 +1300,72 @@ export class BookingService {
       throw new BadRequestException('Only pending bookings can be declined');
     }
 
+    if (booking.paymentChannel === 'flutterwave') {
+      const refunded = await this.bookingRefundService.cancelGatewayBooking(
+        id,
+        'business_decline',
+      );
+      await this.databaseService.query(
+        `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", reason, "refundAmount")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          id,
+          refunded.businessId,
+          refunded.clientId,
+          reason || 'Declined by business',
+          Number(refunded.refundAmount || 0),
+        ],
+      );
+      return this.findOne(id, userId, role);
+    }
+
     try {
+      // Process refund if payment was made (held in escrow)
+      let refundAmount = 0;
+      let refundSucceeded = false;
+      if (booking.paymentStatus === 'held_in_escrow') {
+        // Calculate refund amount (full service price for declined bookings)
+        refundAmount = getBookingServicePrice(booking);
+
+        // Refund client's wallet with full amount (from escrow)
+        try {
+          await this.databaseService.query(
+            'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
+            [refundAmount, booking.clientId],
+          );
+          refundSucceeded = true;
+
+          console.log(
+            `Refunded ${refundAmount} to client ${booking.clientId} from escrow for declined booking ${id}`,
+          );
+        } catch (balanceError) {
+          console.error('Error refunding user balance from escrow:', {
+            message: balanceError.message,
+            code: balanceError.code,
+            detail: balanceError.detail,
+          });
+
+          // Log warning but continue with decline process
+          console.warn('User balance refund failed, but booking was declined');
+        }
+      }
+
+      // Status and refund flags become visible together so the worker cannot
+      // charge a cancellation fee for a business-declined booking.
       const updatedBookings: any[] = await this.databaseService.query(
-        `UPDATE "Booking" SET status = 'rejected', "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
-        [id],
+        `UPDATE "Booking"
+         SET status = 'rejected', "updatedAt" = NOW(),
+             "refundProcessed" = $1, "refundAmount" = $2,
+             "cancellationFee" = 0, "platformFeeAmount" = 0,
+             "businessPaymentAmount" = 0
+         WHERE id = $3 RETURNING *`,
+        [
+          booking.paymentStatus === 'held_in_escrow' ? refundSucceeded : false,
+          booking.paymentStatus === 'held_in_escrow' && refundSucceeded
+            ? refundAmount
+            : 0,
+          id,
+        ],
       );
 
       if (updatedBookings.length === 0) {
@@ -1130,46 +1373,6 @@ export class BookingService {
       }
 
       const updatedBooking = updatedBookings[0];
-
-      // Process refund if payment was made (held in escrow)
-      let refundAmount = 0;
-      let refundSucceeded = false;
-      if (booking.paymentStatus === 'held_in_escrow') {
-        // Calculate refund amount (full service price for declined bookings)
-        refundAmount = booking.servicePrice;
-
-        // Refund client's wallet with full amount (from escrow)
-        try {
-          await this.databaseService.query(
-            'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
-            [refundAmount, updatedBooking.clientId],
-          );
-          refundSucceeded = true;
-
-          console.log(`Refunded ${refundAmount} to client ${updatedBooking.clientId} from escrow for declined booking ${id}`);
-        } catch (balanceError) {
-          console.error('Error refunding user balance from escrow:', {
-            message: balanceError.message,
-            code: balanceError.code,
-            detail: balanceError.detail,
-          });
-          
-          // Log warning but continue with decline process
-          console.warn('User balance refund failed, but booking was declined');
-        }
-      }
-
-      // Mark the refund so the Cloudflare refund job can never pay it twice.
-      // If the wallet credit failed, leave the flag false and let the worker
-      // retry on a later tick.
-      if (booking.paymentStatus === 'held_in_escrow') {
-        await this.databaseService.query(
-          `UPDATE "Booking"
-           SET "refundProcessed" = $1, "refundAmount" = $2, "cancellationFee" = 0
-           WHERE id = $3`,
-          [refundSucceeded, refundSucceeded ? refundAmount : 0, id],
-        );
-      }
 
       // Insert into DeclinedAppointment table
       await this.databaseService.query(
@@ -1210,7 +1413,12 @@ export class BookingService {
       }
 
       // Send decline notification to client with refund amount
-      await this.sendDeclineNotification(updatedBooking, booking, reason, refundAmount);
+      await this.sendDeclineNotification(
+        updatedBooking,
+        booking,
+        reason,
+        refundAmount,
+      );
 
       return {
         ...updatedBooking,
@@ -1231,7 +1439,7 @@ export class BookingService {
     }
   }
 
-  async remove(id: string, userId: string) {
+  async remove(id: string, userId: string, role?: string) {
     // First, get the booking to check permissions
     const bookings: any[] = await this.databaseService.query(
       `SELECT b.*, bus."ownerId" as "businessOwnerId"
@@ -1247,8 +1455,10 @@ export class BookingService {
 
     const booking = bookings[0];
 
-    // Only business owner can delete the booking
-    if (userId !== 'admin' && booking.businessOwnerId !== userId) {
+    const normalizedRole = role?.toLowerCase();
+    const isAdmin =
+      normalizedRole === 'admin' || normalizedRole === 'super_admin';
+    if (!isAdmin && booking.businessOwnerId !== userId) {
       throw new BadRequestException('Unauthorized to delete this booking');
     }
 
@@ -1277,15 +1487,15 @@ export class BookingService {
     }
   }
 
-  async cancelBooking(id: string, userId: string) {
+  async cancelBooking(id: string, userId: string, role?: string) {
     try {
       // First, get the booking to check permissions and details
       const bookings: any[] = await this.databaseService.query(
         `SELECT b.*, 
                 bus."ownerId" as "businessOwnerId",
                 u.email as "clientEmail", u.name as "clientName",
-                s.name as "serviceName", s.price as "servicePrice",
-                s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
+                s.name as "serviceName", s.price as "serviceCurrentPrice",
+                s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
                 bus.name as "businessName", bus."balance" as "businessBalance"
          FROM "Booking" b
          JOIN "Business" bus ON b."businessId" = bus.id
@@ -1301,8 +1511,10 @@ export class BookingService {
 
       const booking = bookings[0];
 
-      // Only client can cancel their own booking
-      if (userId !== 'admin' && booking.clientId !== userId) {
+      const normalizedRole = role?.toLowerCase();
+      const isAdmin =
+        normalizedRole === 'admin' || normalizedRole === 'super_admin';
+      if (!isAdmin && booking.clientId !== userId) {
         throw new BadRequestException('Unauthorized to cancel this booking');
       }
 
@@ -1323,62 +1535,79 @@ export class BookingService {
         );
       }
 
-      // Calculate refund amount (90% of service price, 10% commission retained)
-      let servicePrice = booking.servicePrice;
-      if (
-        booking.notes &&
-        booking.notes.includes('home service') &&
-        booking.serviceHomeServicePrice
-      ) {
-        servicePrice = booking.serviceHomeServicePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('on-site service') &&
-        booking.serviceOnSitePrice
-      ) {
-        servicePrice = booking.serviceOnSitePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('home') &&
-        booking.serviceHomeServicePrice
-      ) {
-        // Handle the case where note just says "Location preference: home"
-        servicePrice = booking.serviceHomeServicePrice;
+      if (booking.paymentChannel === 'flutterwave') {
+        const refunded = await this.bookingRefundService.cancelGatewayBooking(
+          id,
+          'client_cancel',
+        );
+        if (booking.status === 'pending') {
+          await this.databaseService.query(
+            `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", reason, "refundAmount")
+             VALUES ($1, $2, $3, $4, $5)`,
+            [
+              id,
+              refunded.businessId,
+              refunded.clientId,
+              'Cancelled by client before acceptance',
+              Number(refunded.refundAmount || 0),
+            ],
+          );
+        }
+        return this.findOne(id, userId, role);
       }
+
+      const servicePrice = getBookingServicePrice(booking);
+      const configuredRate =
+        await this.platformSettingsService.getCompanyProfitPercentage();
+      const platformFeeRate = getEffectivePlatformFeeRate(
+        booking.platformFeeRate,
+        configuredRate,
+      );
+
+      // Cancellations retain the snapshotted platform fee without applying the
+      // first-three-bookings payout waiver, including after a business was paid.
+      const cancellation = calculateCancellation(servicePrice, platformFeeRate);
 
       // Process refund based on payment status
       let refundAmount = 0;
       let commission = 0;
       let refundSucceeded = false;
-      
+
       if (booking.paymentStatus === 'held_in_escrow') {
-        // Refund 90% from escrow (10% commission retained)
-        commission = servicePrice * 0.1;
-        refundAmount = servicePrice - commission; // 90% of service price
-        
+        commission = cancellation.cancellationFee;
+        refundAmount = cancellation.refundAmount;
+
         try {
           await this.databaseService.query(
             'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
             [refundAmount, booking.clientId],
           );
           refundSucceeded = true;
-          
-          console.log(`Refunded 90% to client, retained 10% commission for cancelled booking ${id}`);
-          // console.log(`Refunded 90% (₦${refundAmount}) to client, retained 10% commission (₦${commission}) for cancelled booking ${id}`);
+
+          console.log(
+            `Refunded ${refundAmount} to client, retained ${commission} platform fee for cancelled booking ${id}`,
+          );
         } catch (balanceError) {
-          console.error('Error refunding user balance from escrow:', balanceError.message);
+          console.error(
+            'Error refunding user balance from escrow:',
+            balanceError.message,
+          );
         }
       } else if (booking.paymentStatus === 'paid_to_business') {
-        // This shouldn't happen in normal flow, but handle it just in case
-        commission = servicePrice * 0.1;
-        refundAmount = servicePrice; // Full refund
-        
-        // Deduct from business
+        commission = cancellation.cancellationFee;
+        refundAmount = cancellation.refundAmount;
+
+        // Reverse only the amount the business actually received. The platform
+        // retains the cancellation fee calculated from the booked rate.
+        const businessPaymentToReverse =
+          booking.businessPaymentAmount == null
+            ? refundAmount
+            : Number(booking.businessPaymentAmount);
         await this.databaseService.query(
           'UPDATE "Business" SET "balance" = "balance" - $1 WHERE id = $2',
-          [servicePrice, booking.businessId],
+          [businessPaymentToReverse, booking.businessId],
         );
-        
+
         // Refund client
         await this.databaseService.query(
           'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
@@ -1391,8 +1620,11 @@ export class BookingService {
       // the SAME statement: once the row is visible as 'cancelled', the
       // Cloudflare refund job must already see refundProcessed = true.
       const refundProcessed = refundAmount > 0 && refundSucceeded;
-      const cancellationFee =
-        booking.paymentStatus === 'held_in_escrow' ? commission : 0;
+      const cancellationFee = ['held_in_escrow', 'paid_to_business'].includes(
+        booking.paymentStatus,
+      )
+        ? commission
+        : 0;
 
       const updatedBookings: any[] = await this.databaseService.query(
         `UPDATE "Booking"
@@ -1400,6 +1632,14 @@ export class BookingService {
              "refundProcessed" = $2,
              "refundAmount" = $3,
              "cancellationFee" = $4,
+             "platformFeeAmount" = CASE
+               WHEN "paymentStatus" IN ('held_in_escrow', 'paid_to_business') THEN $4
+               ELSE "platformFeeAmount"
+             END,
+             "businessPaymentAmount" = CASE
+               WHEN "paymentStatus" = 'held_in_escrow' THEN 0
+               ELSE "businessPaymentAmount"
+             END,
              "updatedAt" = NOW()
          WHERE id = $5 RETURNING *`,
         [
@@ -1688,12 +1928,16 @@ export class BookingService {
       // Determine service type from notes
       let serviceType = 'At Business Location';
       if (booking.notes) {
-        if (booking.notes.toLowerCase().includes('location preference: home') || 
-            booking.notes.toLowerCase().includes('home service')) {
+        if (
+          booking.notes.toLowerCase().includes('location preference: home') ||
+          booking.notes.toLowerCase().includes('home service')
+        ) {
           serviceType = 'Home Service';
-        } else if (booking.notes.toLowerCase().includes('location preference: office') || 
-                   booking.notes.toLowerCase().includes('location preference: onsite') ||
-                   booking.notes.toLowerCase().includes('on-site service')) {
+        } else if (
+          booking.notes.toLowerCase().includes('location preference: office') ||
+          booking.notes.toLowerCase().includes('location preference: onsite') ||
+          booking.notes.toLowerCase().includes('on-site service')
+        ) {
           serviceType = 'On-Site Service';
         }
       }
@@ -1711,26 +1955,36 @@ export class BookingService {
 
       // Get service price - match the logic used during booking creation
       let servicePrice = service?.price || 0;
-      
+
       // Check location preference in notes to determine correct price
       if (booking.notes) {
         const notes = booking.notes.toLowerCase();
-        if ((notes.includes('location preference: home') || notes.includes('home service')) && service?.homeServicePrice) {
+        if (
+          (notes.includes('location preference: home') ||
+            notes.includes('home service')) &&
+          service?.homeServicePrice
+        ) {
           servicePrice = service.homeServicePrice;
-        } else if ((notes.includes('location preference: office') || notes.includes('location preference: onsite') || notes.includes('on-site service')) && service?.onSitePrice) {
+        } else if (
+          (notes.includes('location preference: office') ||
+            notes.includes('location preference: onsite') ||
+            notes.includes('on-site service')) &&
+          service?.onSitePrice
+        ) {
           servicePrice = service.onSitePrice;
         }
       }
-      
+
       // Fallback to booking.servicePrice if available
       if (servicePrice === 0 && booking.servicePrice) {
         servicePrice = booking.servicePrice;
       }
-      
+
       const formattedPrice = `₦${servicePrice.toLocaleString()}`;
 
       // Get location from business
-      const businessLocation = business.location || business.address || 'Location TBD';
+      const businessLocation =
+        business.location || business.address || 'Location TBD';
 
       await this.emailService.sendEmail(
         client.email,
@@ -1947,26 +2201,22 @@ export class BookingService {
         `,
       );
 
-      console.log(`Booking confirmation email sent to ${client.email} for booking ${booking.id}`);
+      console.log(
+        `Booking confirmation email sent to ${client.email} for booking ${booking.id}`,
+      );
     } catch (error) {
       console.error('Failed to send booking confirmation to client:', error);
       // Don't throw - email failure shouldn't break booking flow
     }
   }
 
-  async markAsCompleted(id: string, userId: string) {
-    // First, get the booking to check permissions and details
+  async markAsCompleted(id: string, userId: string, role?: string) {
     const bookings: any[] = await this.databaseService.query(
-      `SELECT b.*, 
-              bus."ownerId" as "businessOwnerId",
-              u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName", s.price as "servicePrice",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
-              bus.name as "businessName", bus."balance" as "businessBalance"
+      `SELECT b.*, bus."ownerId" AS "businessOwnerId",
+              c.status AS "checkoutStatus"
        FROM "Booking" b
        JOIN "Business" bus ON b."businessId" = bus.id
-       JOIN "User" u ON b."clientId" = u.id
-       JOIN "Service" s ON b."serviceId" = s.id
+       LEFT JOIN "BookingCheckout" c ON c.id = b."checkoutId"
        WHERE b.id = $1`,
       [id],
     );
@@ -1976,163 +2226,92 @@ export class BookingService {
     }
 
     const booking = bookings[0];
-
-    // Only business owner can mark booking as completed
-    if (userId !== 'admin' && booking.businessOwnerId !== userId) {
+    const normalizedRole = role?.toLowerCase();
+    const isAdmin =
+      normalizedRole === 'admin' || normalizedRole === 'super_admin';
+    if (!isAdmin && booking.businessOwnerId !== userId) {
       throw new BadRequestException(
         'Unauthorized to mark this booking as completed',
       );
     }
-
-    // Check if booking can be marked as completed (must be confirmed or in-progress status)
-    if (booking.status !== 'confirmed' && booking.status !== 'in-progress') {
+    if (!['confirmed', 'in-progress'].includes(booking.status)) {
       throw new BadRequestException(
         'Booking must be confirmed or in-progress before marking as completed',
       );
     }
+    if (booking.paymentStatus !== 'held_in_escrow') {
+      throw new BadRequestException(
+        'Booking payment must be verified and held in escrow before completion',
+      );
+    }
+    if (
+      booking.paymentChannel === 'flutterwave' &&
+      !['paid', 'partially_refunded'].includes(booking.checkoutStatus)
+    ) {
+      throw new BadRequestException('Gateway checkout has not been verified');
+    }
 
-    // Check time restriction (must be at least 2 hours after appointment time)
-    // Skip this check if the appointment was actually started (code verified / in-progress)
     const bookingDate = new Date(booking.date);
-    const allowedCompletionTime = new Date(
-      bookingDate.getTime() + 2 * 60 * 60 * 1000,
-    ); // Date + 2 hours
-    const now = new Date();
-
-    if (!booking.appointmentStartedAt && now < allowedCompletionTime) {
+    const allowedCompletionTime = bookingDate.getTime() + 2 * 60 * 60 * 1000;
+    if (!booking.appointmentStartedAt && Date.now() < allowedCompletionTime) {
       throw new BadRequestException(
         'Booking cannot be completed until 2 hours after the appointment time',
       );
     }
 
-    // Check if payment has already been processed
-    if (booking.paymentStatus === 'paid_to_business') {
-      throw new BadRequestException(
-        'Payment has already been processed for this booking',
-      );
-    }
-
-    // Check for pending reports (disputes)
     const reports = await this.databaseService.query(
-      'SELECT * FROM "Report" WHERE "bookingId" = $1 AND status = $2',
+      'SELECT id FROM "Report" WHERE "bookingId" = $1 AND status = $2 LIMIT 1',
       [id, 'pending'],
     );
-
     if (reports.length > 0) {
       throw new BadRequestException(
         'Cannot complete booking with pending reports. Please resolve reports first.',
       );
     }
 
-    try {
-      // Calculate payment amount (90% to business, 10% commission retained by platform)
-      let servicePrice = booking.servicePrice;
-      if (
-        booking.notes &&
-        booking.notes.includes('home service') &&
-        booking.serviceHomeServicePrice
-      ) {
-        servicePrice = booking.serviceHomeServicePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('on-site service') &&
-        booking.serviceOnSitePrice
-      ) {
-        servicePrice = booking.serviceOnSitePrice;
-      } else if (
-        booking.notes &&
-        booking.notes.includes('home') &&
-        booking.serviceHomeServicePrice
-      ) {
-        // Handle the case where note just says "Location preference: home"
-        servicePrice = booking.serviceHomeServicePrice;
-      }
-
-      const completedCount = await this.getCompletedBookingCount(booking.businessId);
-      const isFreeBooking = completedCount < 3;
-      const businessPayment = isFreeBooking ? servicePrice : servicePrice * 0.9;
-      const commission = isFreeBooking ? 0 : servicePrice * 0.1;
-
-      // Update business balance
-      await this.databaseService.query(
-        'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-        [businessPayment, booking.businessId],
-      );
-
-      // Update booking status to completed and payment status to paid_to_business
-      const updatedBookings: any[] = await this.databaseService.query(
-        'UPDATE "Booking" SET status = $1, "paymentStatus" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-        ['completed', 'paid_to_business', id],
-      );
-
-      if (updatedBookings.length === 0) {
-        throw new NotFoundException(`Booking with ID ${id} not found`);
-      }
-
-      const updatedBooking = updatedBookings[0];
-
-      // Get related data for response
-      const clients: any[] = await this.databaseService.query(
-        'SELECT * FROM "User" WHERE id = $1',
-        [updatedBooking.clientId],
-      );
-
-      const services: any[] = await this.databaseService.query(
-        'SELECT * FROM "Service" WHERE id = $1',
-        [updatedBooking.serviceId],
-      );
-
-      const businesses: any[] = await this.databaseService.query(
-        'SELECT * FROM "Business" WHERE id = $1',
-        [updatedBooking.businessId],
-      );
-
-      let staffData = null;
-      if (updatedBooking.staffId) {
-        const staff: any[] = await this.databaseService.query(
-          'SELECT * FROM "Staff" WHERE id = $1',
-          [updatedBooking.staffId],
-        );
-        staffData = staff.length > 0 ? staff[0] : null;
-      }
-
-      const result = {
-        ...updatedBooking,
-        client: clients.length > 0 ? clients[0] : null,
-        service: services.length > 0 ? services[0] : null,
-        business: businesses.length > 0 ? businesses[0] : null,
-        staff: staffData,
-      };
-
-      // Send completion notification to client
-      await this.sendCompletionNotification(
-        result,
-        booking,
-        businessPayment,
-        commission,
-      );
-
-      return result;
-    } catch (error) {
-      // Re-throw the original error if it's already an instance of our expected exceptions
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException
-      ) {
-        throw error;
-      }
-      // For unexpected errors, log them and throw a more generic error
-      console.error('Unexpected error in markAsCompleted:', error);
-      throw new Error(
-        'Failed to mark booking as completed due to an unexpected error',
+    const nextPaymentStatus = booking.requiresDirectPayment
+      ? 'installment_balance_pending'
+      : 'held_in_escrow';
+    const updated = await this.databaseService.query(
+      `UPDATE "Booking"
+       SET status = 'completed', "paymentStatus" = $2,
+           "businessPaymentAmount" = 0, "updatedAt" = NOW()
+       WHERE id = $1 AND status IN ('confirmed', 'in-progress')
+         AND "paymentStatus" = 'held_in_escrow'
+         AND ("paymentChannel" <> 'flutterwave' OR "checkoutId" IN (
+           SELECT id FROM "BookingCheckout"
+           WHERE status IN ('paid', 'partially_refunded')
+         ))
+       RETURNING *`,
+      [id, nextPaymentStatus],
+    );
+    if (updated.length === 0) {
+      throw new BadRequestException(
+        'Booking state changed; refresh and try again',
       );
     }
+
+    const result = await this.findOne(id, userId, role);
+    await this.sendCompletionNotification(result, booking);
+    if (booking.requiresDirectPayment) {
+      const balance = Number(booking.outstandingAmount || 0).toFixed(2);
+      await Promise.allSettled([
+        this.notificationService.sendPushNotificationToUser(
+          booking.businessOwnerId,
+          'Direct balance due',
+          `Record the ₦${balance} direct balance for this completed booking after the dispute window.`,
+        ),
+        this.notificationService.sendEmailToUser(
+          booking.businessOwnerId,
+          'Direct balance due',
+          `The completed booking has a direct balance of ₦${balance}. Record it after the 30-minute dispute window.`,
+        ),
+      ]);
+    }
+    return result;
   }
 
-  private async sendAcceptanceNotification(
-    booking: any,
-    originalBooking: any,
-  ) {
+  private async sendAcceptanceNotification(booking: any, originalBooking: any) {
     try {
       // Get client details
       const clients: any[] = await this.databaseService.query(
@@ -2244,7 +2423,9 @@ export class BookingService {
           date: formattedDate,
           time: formattedTime,
           businessName: originalBooking.businessName,
-          refundAmount: refundAmount ? refundAmount.toFixed(2) : servicePrice.toFixed(2),
+          refundAmount: refundAmount
+            ? refundAmount.toFixed(2)
+            : servicePrice.toFixed(2),
         };
 
         await this.emailService.sendEmail(
@@ -2263,7 +2444,7 @@ export class BookingService {
               ${reason ? `<li><strong>Reason:</strong> ${reason}</li>` : ''}
               <li><strong>Refund Amount:</strong> ₦${bookingDetails.refundAmount}</li>
             </ul>
-            <p>The amount has been refunded to your wallet.</p>
+            <p>The refund will be returned to the original payment method. Gateway refunds are not credited to your wallet.</p>
             <br>
             <p>Best regards,<br>The Beautcia Team</p>
           </div>
@@ -2284,192 +2465,18 @@ export class BookingService {
     }
   }
 
-  async receivePayment(id: string, userId: string) {
-    // First, get the booking to check permissions and details
-    const bookings: any[] = await this.databaseService.query(
-      `SELECT b.*, 
-              bus."ownerId" as "businessOwnerId",
-              u.email as "clientEmail", u.name as "clientName",
-              s.name as "serviceName", s.price as "servicePrice",
-              s."onSitePrice" as "serviceOnSitePrice", s."homeServicePrice" as "serviceHomeServicePrice",
-              bus.name as "businessName", bus."balance" as "businessBalance"
-       FROM "Booking" b
-       JOIN "Business" bus ON b."businessId" = bus.id
-       JOIN "User" u ON b."clientId" = u.id
-       JOIN "Service" s ON b."serviceId" = s.id
-       WHERE b.id = $1`,
-      [id],
+  async receivePayment(id: string, userId: string, role?: string) {
+    const booking = await this.findOne(id, userId, role);
+    if (booking.requiresDirectPayment) {
+      throw new BadRequestException(
+        'Use the direct-payment endpoint to record the exact remaining balance',
+      );
+    }
+    return this.bookingSettlementService.settleFullPayment(
+      id,
+      { userId, role },
+      'paid',
     );
-
-    if (bookings.length === 0) {
-      throw new NotFoundException(`Booking with ID ${id} not found`);
-    }
-
-    const booking = bookings[0];
-
-    // Only business owner can receive payment
-    if (userId !== 'admin' && booking.businessOwnerId !== userId) {
-      throw new BadRequestException(
-        'Unauthorized to receive payment for this booking',
-      );
-    }
-
-    // Check if booking can receive payment (must be completed status)
-    if (booking.status !== 'completed') {
-      throw new BadRequestException(
-        'Booking must be completed before receiving payment',
-      );
-    }
-
-    // Check time restriction (must be at least 30 minutes after appointment time for dispute window)
-    const bookingDate = new Date(booking.date);
-    const allowedPaymentTime = new Date(
-      bookingDate.getTime() + 30 * 60 * 1000,
-    ); // Date + 30 minutes
-    const now = new Date();
-
-    if (now < allowedPaymentTime) {
-      throw new BadRequestException(
-        'Payment cannot be received until 30 minutes after the appointment time to allow for dispute resolution',
-      );
-    }
-
-    // Check if payment has already been processed
-    if (booking.paymentStatus === 'paid_to_business') {
-      throw new BadRequestException(
-        'Payment has already been processed for this booking',
-      );
-    }
-
-    // Check if there are pending reports
-    const reports = await this.databaseService.query(
-      'SELECT * FROM "Report" WHERE "bookingId" = $1 AND status = $2',
-      [id, 'pending'],
-    );
-
-    if (reports.length > 0) {
-      throw new BadRequestException(
-        'Cannot receive payment for booking with pending reports. Please resolve reports first.',
-      );
-    }
-
-    try {
-      // Calculate payment amount (90% to business, 10% commission retained by platform)
-      let servicePrice = booking.servicePrice;
-      const notes = booking.notes?.toLowerCase() || '';
-      
-      // Determine correct price based on location preference
-      if (
-        (notes.includes('home service') || notes.includes('location preference: home')) &&
-        booking.serviceHomeServicePrice
-      ) {
-        servicePrice = booking.serviceHomeServicePrice;
-      } else if (
-        (notes.includes('on-site service') || notes.includes('office service') || 
-         notes.includes('location preference: office') || notes.includes('location preference: onsite')) &&
-        booking.serviceOnSitePrice
-      ) {
-        servicePrice = booking.serviceOnSitePrice;
-      }
-
-      const completedCount = await this.getCompletedBookingCount(booking.businessId);
-      const isFreeBooking = completedCount < 3;
-      const businessPayment = isFreeBooking ? servicePrice : servicePrice * 0.9;
-      const commission = isFreeBooking ? 0 : servicePrice * 0.1;
-
-      console.log('[Receive Payment] Payment calculation:', {
-        bookingId: booking.id,
-        notes: booking.notes,
-        basePrice: booking.servicePrice,
-        homeServicePrice: booking.serviceHomeServicePrice,
-        onSitePrice: booking.serviceOnSitePrice,
-        finalServicePrice: servicePrice,
-        completedBookings: completedCount,
-        isFreeBooking,
-        businessPayment,
-        commission
-      });
-
-      // Credit the BUSINESS wallet balance (Business table)
-      await this.databaseService.query(
-        'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-        [businessPayment, booking.businessId],
-      );
-
-      console.log('[Receive Payment] Credited business wallet:', {
-        businessId: booking.businessId,
-        amount: businessPayment,
-        newBalance: 'SELECT balance FROM Business WHERE id = ' + booking.businessId
-      });
-
-      // Update booking status to paid and payment status to paid_to_business
-      const updatedBookings: any[] = await this.databaseService.query(
-        'UPDATE "Booking" SET status = $1, "paymentStatus" = $2, "updatedAt" = NOW() WHERE id = $3 RETURNING *',
-        ['paid', 'paid_to_business', id],
-      );
-
-      if (updatedBookings.length === 0) {
-        throw new NotFoundException(`Booking with ID ${id} not found`);
-      }
-
-      const updatedBooking = updatedBookings[0];
-
-      // Get related data for response
-      const clients: any[] = await this.databaseService.query(
-        'SELECT * FROM "User" WHERE id = $1',
-        [updatedBooking.clientId],
-      );
-
-      const services: any[] = await this.databaseService.query(
-        'SELECT * FROM "Service" WHERE id = $1',
-        [updatedBooking.serviceId],
-      );
-
-      const businesses: any[] = await this.databaseService.query(
-        'SELECT * FROM "Business" WHERE id = $1',
-        [updatedBooking.businessId],
-      );
-
-      let staffData = null;
-      if (updatedBooking.staffId) {
-        const staff: any[] = await this.databaseService.query(
-          'SELECT * FROM "Staff" WHERE id = $1',
-          [updatedBooking.staffId],
-        );
-        staffData = staff.length > 0 ? staff[0] : null;
-      }
-
-      const result = {
-        ...updatedBooking,
-        client: clients.length > 0 ? clients[0] : null,
-        service: services.length > 0 ? services[0] : null,
-        business: businesses.length > 0 ? businesses[0] : null,
-        staff: staffData,
-      };
-
-      // Send payment received notification to client
-      await this.sendPaymentReceivedNotification(
-        result,
-        booking,
-        businessPayment,
-        commission,
-      );
-
-      return result;
-    } catch (error) {
-      // Re-throw the original error if it's already an instance of our expected exceptions
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException
-      ) {
-        throw error;
-      }
-      // For unexpected errors, log them and throw a more generic error
-      console.error('Unexpected error in receivePayment:', error);
-      throw new Error(
-        'Failed to receive payment due to an unexpected error',
-      );
-    }
   }
 
   private async sendPaymentReceivedNotification(
@@ -2537,16 +2544,14 @@ export class BookingService {
         }
       }
     } catch (error) {
-      console.error('Failed to send payment received notification to client:', error);
+      console.error(
+        'Failed to send payment received notification to client:',
+        error,
+      );
     }
   }
 
-  private async sendCompletionNotification(
-    booking: any,
-    originalBooking: any,
-    businessPayment: number,
-    commission: number,
-  ) {
+  private async sendCompletionNotification(booking: any, originalBooking: any) {
     try {
       // Get client details
       const clients: any[] = await this.databaseService.query(
@@ -2565,14 +2570,16 @@ export class BookingService {
           minute: '2-digit',
         });
 
+        const directDue = Number(booking.outstandingAmount || 0);
         const bookingDetails = {
           serviceName: originalBooking.serviceName,
           date: formattedDate,
           time: formattedTime,
           businessName: originalBooking.businessName,
-          businessPayment: businessPayment.toFixed(2),
-          commission: commission.toFixed(2),
         };
+        const paymentMessage = booking.requiresDirectPayment
+          ? `<p>Your upfront payment was ₦${Number(booking.upfrontAmount || 0).toFixed(2)}. The remaining ₦${directDue.toFixed(2)} is due directly to the business.</p>`
+          : '<p>Your full payment remains held in escrow until the dispute window expires.</p>';
 
         await this.emailService.sendEmail(
           client.email,
@@ -2588,8 +2595,7 @@ export class BookingService {
               <li><strong>Date:</strong> ${bookingDetails.date}</li>
               <li><strong>Time:</strong> ${bookingDetails.time}</li>
             </ul>
-            <p>The business owner has been paid ₦${bookingDetails.businessPayment} for this service.</p>
-            <p>Platform commission: ₦${bookingDetails.commission}</p>
+            ${paymentMessage}
             <br>
             <p>Best regards,<br>The Beautcia Team</p>
           </div>
@@ -2637,7 +2643,9 @@ export class BookingService {
       const isBusinessOwner = booking.businessOwnerId === userId;
 
       if (!isClient && !isBusinessOwner) {
-        throw new BadRequestException('Unauthorized to reschedule this booking');
+        throw new BadRequestException(
+          'Unauthorized to reschedule this booking',
+        );
       }
 
       // Verify booking status is pending or confirmed
@@ -2669,7 +2677,9 @@ export class BookingService {
       // Verify new date is in the future
       const newAppointmentDate = new Date(newDate);
       if (newAppointmentDate.getTime() <= now.getTime()) {
-        throw new BadRequestException('New appointment date must be in the future');
+        throw new BadRequestException(
+          'New appointment date must be in the future',
+        );
       }
 
       // Store original date if not already set (first reschedule)
@@ -2738,7 +2748,8 @@ export class BookingService {
 
       const bookingDetails = {
         serviceName: services.length > 0 ? services[0].name : 'Unknown Service',
-        businessName: businesses.length > 0 ? businesses[0].name : 'Unknown Business',
+        businessName:
+          businesses.length > 0 ? businesses[0].name : 'Unknown Business',
         oldDate,
         newDate: newDateFormatted,
         reason,
@@ -2766,7 +2777,10 @@ export class BookingService {
             bookingDetails,
           );
         } catch (error) {
-          console.error('Failed to send reschedule email to business owner:', error);
+          console.error(
+            'Failed to send reschedule email to business owner:',
+            error,
+          );
         }
       }
 
@@ -2793,11 +2807,11 @@ export class BookingService {
     return code;
   }
 
-  // Send appointment code notifications to both parties
+  // Send the code to the client and start instructions to the vendor
   private async sendAppointmentCodeNotifications(booking: any) {
     const code = booking.appointmentCode;
     const appointmentDate = new Date(booking.date).toLocaleString();
-    
+
     try {
       // Get the business owner's userId (not businessId) for push notification
       const businessResult = await this.databaseService.query(
@@ -2806,23 +2820,26 @@ export class BookingService {
       );
       const vendorUserId = businessResult[0]?.ownerId;
 
-      // Notify vendor (using owner's userId, not businessId)
+      // Notify vendor without revealing the client's booking code
       if (vendorUserId) {
         await this.notificationService.sendPushNotificationToUser(
           vendorUserId,
-          'Appointment Code Generated',
-          `Your appointment code for ${appointmentDate} is: ${code}. Enter this code to start the appointment.`
+          'Appointment Code Required',
+          `Ask the client for their 6-digit appointment code for ${appointmentDate}. The appointment cannot start until you enter it in the app.`,
         );
       }
-      
+
       // Notify client
       await this.notificationService.sendPushNotificationToUser(
         booking.clientId,
         'Appointment Confirmed',
-        `Your appointment is confirmed. Code: ${code}. Share this with your service provider.`
+        `Your appointment is confirmed. Code: ${code}. Share this with your service provider.`,
       );
-      
-      console.log('Appointment code notifications sent for booking:', booking.id);
+
+      console.log(
+        'Appointment code notifications sent for booking:',
+        booking.id,
+      );
     } catch (error) {
       console.error('Failed to send appointment code notifications:', error);
     }
@@ -2842,9 +2859,14 @@ export class BookingService {
     postalCode?: string,
     accuracy?: number,
   ) {
+    const normalizedCode = typeof code === 'string' ? code.trim() : '';
+    if (!/^\d{6}$/.test(normalizedCode)) {
+      throw new BadRequestException('Appointment code must be 6 digits');
+    }
+
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE id = $1',
-      [bookingId]
+      [bookingId],
     );
 
     if (bookings.length === 0) {
@@ -2856,35 +2878,51 @@ export class BookingService {
     // Verify user is the business owner by checking if they own this business
     const businesses = await this.databaseService.query(
       'SELECT "ownerId" FROM "Business" WHERE id = $1',
-      [booking.businessId]
+      [booking.businessId],
     );
 
     if (businesses.length === 0 || businesses[0].ownerId !== userId) {
       throw new ForbiddenException('Only the business can verify this code');
     }
 
-    // Check if already verified
-    if (booking.codeVerifiedAt) {
-      throw new BadRequestException('Appointment code already verified');
+    if (
+      booking.codeVerifiedAt ||
+      booking.appointmentStartedAt ||
+      booking.status === 'in-progress'
+    ) {
+      throw new ConflictException('Appointment has already been started');
     }
 
-    // Verify code matches
-    if (booking.appointmentCode !== code) {
+    if (booking.status !== 'confirmed') {
+      throw new BadRequestException(
+        'Only confirmed appointments can be started',
+      );
+    }
+
+    if (booking.paymentStatus !== 'held_in_escrow') {
+      throw new BadRequestException(
+        'Appointment payment must be verified before starting',
+      );
+    }
+
+    if (booking.appointmentCode !== normalizedCode) {
       throw new BadRequestException('Invalid appointment code');
     }
 
     // Check if appointment time is reasonable (can verify up to 1 hour before)
     const appointmentDate = new Date(booking.date);
     const now = new Date();
-    const hoursUntilAppointment = (appointmentDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+    const hoursUntilAppointment =
+      (appointmentDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
     if (hoursUntilAppointment > 1) {
       throw new BadRequestException('Too early to start this appointment');
     }
 
-    // Update booking with location data if provided
-    await this.databaseService.query(
-      `UPDATE "Booking" 
+    // The conditional update makes verification atomic and prevents a
+    // concurrent request from starting the same appointment twice.
+    const startedBookings: any[] = await this.databaseService.query(
+      `UPDATE "Booking"
        SET "codeVerifiedAt" = NOW(),
            "appointmentStartedAt" = NOW(),
            "status" = 'in-progress',
@@ -2897,25 +2935,77 @@ export class BookingService {
            "vendorStartPostalCode" = COALESCE($8, "vendorStartPostalCode"),
            "vendorStartAccuracy" = COALESCE($9, "vendorStartAccuracy"),
            "updatedAt" = NOW()
-       WHERE id = $1`,
-      [bookingId, lat, lng, address, city, state, country, postalCode, accuracy]
+       WHERE id = $1
+         AND status = 'confirmed'
+         AND "paymentStatus" = 'held_in_escrow'
+         AND "appointmentCode" = $10
+         AND "codeVerifiedAt" IS NULL
+         AND "appointmentStartedAt" IS NULL
+         AND date <= NOW() + INTERVAL '1 hour'
+         AND "businessId" = $11
+         AND EXISTS (
+           SELECT 1 FROM "Business"
+           WHERE id = $11 AND "ownerId" = $12
+         )
+         AND (
+           COALESCE("paymentChannel", 'legacy') <> 'flutterwave'
+           OR "checkoutId" IN (
+             SELECT id FROM "BookingCheckout"
+             WHERE status IN ('paid', 'partially_refunded')
+           )
+         )
+       RETURNING *`,
+      [
+        bookingId,
+        lat,
+        lng,
+        address,
+        city,
+        state,
+        country,
+        postalCode,
+        accuracy,
+        normalizedCode,
+        booking.businessId,
+        userId,
+      ],
     );
+
+    if (startedBookings.length === 0) {
+      const latest = await this.databaseService.query(
+        `SELECT status, "codeVerifiedAt", "appointmentStartedAt"
+         FROM "Booking" WHERE id = $1`,
+        [bookingId],
+      );
+      if (
+        latest[0]?.codeVerifiedAt ||
+        latest[0]?.appointmentStartedAt ||
+        latest[0]?.status === 'in-progress'
+      ) {
+        throw new ConflictException('Appointment has already been started');
+      }
+      throw new ConflictException(
+        'Appointment state changed; refresh and try again',
+      );
+    }
+
+    const startedBooking = startedBookings[0];
 
     // Notify client
     try {
       await this.notificationService.sendPushNotificationToUser(
         booking.clientId,
         'Appointment Started',
-        'Your service provider has started your appointment. Enjoy your service!'
+        'Your service provider has started your appointment. Enjoy your service!',
       );
     } catch (error) {
       console.error('Failed to send appointment started notification:', error);
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       message: 'Appointment started successfully',
-      startedAt: new Date() 
+      startedAt: startedBooking.appointmentStartedAt,
     };
   }
 
@@ -2934,7 +3024,7 @@ export class BookingService {
   ) {
     const bookings = await this.databaseService.query(
       'SELECT * FROM "Booking" WHERE id = $1',
-      [bookingId]
+      [bookingId],
     );
 
     if (bookings.length === 0) {
@@ -2945,7 +3035,9 @@ export class BookingService {
 
     // Verify user is the client who owns this booking
     if (booking.clientId !== userId) {
-      throw new ForbiddenException('Only the client can submit their location for this booking');
+      throw new ForbiddenException(
+        'Only the client can submit their location for this booking',
+      );
     }
 
     // Update booking with client location data (overwrite any previous capture for live updates)
@@ -2962,7 +3054,17 @@ export class BookingService {
            "clientLocationCapturedAt" = NOW(),
            "updatedAt" = NOW()
        WHERE id = $1`,
-      [bookingId, lat, lng, address, city, state, country, postalCode, accuracy]
+      [
+        bookingId,
+        lat,
+        lng,
+        address,
+        city,
+        state,
+        country,
+        postalCode,
+        accuracy,
+      ],
     );
 
     return {
@@ -2977,8 +3079,7 @@ export class BookingService {
     const requests = await this.databaseService.query(
       `SELECT r.*, 
               b.name as "businessName",
-              s.name as "serviceName",
-              s.price as "servicePrice"
+              s.name as "serviceName"
        FROM "RecurringAppointmentRequest" r
        JOIN "Business" b ON r."businessId" = b.id
        JOIN "Service" s ON r."serviceId" = s.id
@@ -2990,96 +3091,175 @@ export class BookingService {
     return requests;
   }
 
+  async getRecurringRequests(userId: string) {
+    return this.databaseService.query(
+      `WITH recurring_series AS (
+         SELECT b.*, s.name AS "serviceName",
+                COALESCE(s.duration, 0) AS "serviceDuration",
+                business.name AS "businessName"
+         FROM "Booking" b
+         JOIN "Service" s ON s.id = b."serviceId"
+         JOIN "Business" business ON business.id = b."businessId"
+         WHERE b."clientId" = $1
+           AND b."isRecurring" = TRUE
+           AND b."recurringRequestId" IS NULL
+       ), occurrences AS (
+         SELECT 'root:' || series.id AS id,
+                series.id AS "seriesId",
+                series.id AS "bookingId",
+                NULL::text AS "recurringRequestId",
+                1::integer AS "occurrenceNumber",
+                series.date AS "scheduledDate",
+                series.status,
+                series.status AS "bookingStatus",
+                series."paymentStatus",
+                series."serviceId",
+                series."serviceName",
+                series."servicePrice",
+                series."serviceDuration",
+                series."businessId",
+                series."businessName",
+                series."staffId",
+                series."recurrenceInterval",
+                series."recurrencePattern",
+                series."recurrenceEndDate",
+                series.date AS "seriesStartDate",
+                (
+                  series.status IN ('pending', 'confirmed', 'completed', 'paid')
+                  AND (series."recurrenceEndDate" IS NULL OR series."recurrenceEndDate" > NOW())
+                ) AS "seriesActive",
+                TRUE AS "isRoot",
+                series."createdAt"
+         FROM recurring_series series
+         UNION ALL
+         SELECT 'request:' || request.id AS id,
+                series.id AS "seriesId",
+                occurrence_booking.id AS "bookingId",
+                request.id AS "recurringRequestId",
+                request."occurrenceNumber",
+                request."scheduledDate",
+                request.status,
+                occurrence_booking.status AS "bookingStatus",
+                occurrence_booking."paymentStatus",
+                series."serviceId",
+                series."serviceName",
+                request."servicePrice",
+                request."serviceDuration",
+                series."businessId",
+                series."businessName",
+                request."staffId",
+                series."recurrenceInterval",
+                series."recurrencePattern",
+                series."recurrenceEndDate",
+                series.date AS "seriesStartDate",
+                (
+                  series.status IN ('pending', 'confirmed', 'completed', 'paid')
+                  AND (series."recurrenceEndDate" IS NULL OR series."recurrenceEndDate" > NOW())
+                ) AS "seriesActive",
+                FALSE AS "isRoot",
+                request."createdAt"
+         FROM "RecurringAppointmentRequest" request
+         JOIN recurring_series series ON series.id = request."originalBookingId"
+         LEFT JOIN LATERAL (
+           SELECT booking.id, booking.status, booking."paymentStatus"
+           FROM "Booking" booking
+           WHERE booking."recurringRequestId" = request.id
+           ORDER BY booking."createdAt" DESC
+           LIMIT 1
+         ) occurrence_booking ON TRUE
+       )
+       SELECT * FROM occurrences
+       ORDER BY "scheduledDate" ASC, "occurrenceNumber" ASC, id ASC`,
+      [userId],
+    );
+  }
+
   async approveRecurringRequest(
     userId: string,
     requestId: string,
-    paymentMethod: 'wallet' | 'flutterwave',
+    checkoutId: string,
   ) {
-    // Get request
-    const requests = await this.databaseService.query(
-      'SELECT * FROM "RecurringAppointmentRequest" WHERE id = $1',
-      [requestId],
+    if (!checkoutId) {
+      throw new BadRequestException('A verified checkout ID is required');
+    }
+    const rows = await this.databaseService.query(
+      `SELECT b.*, c.status AS "checkoutStatus", c."clientId" AS "checkoutClientId",
+              r.status AS "requestStatus"
+       FROM "Booking" b
+       JOIN "BookingCheckout" c ON c.id = b."checkoutId"
+       JOIN "RecurringAppointmentRequest" r ON r.id = b."recurringRequestId"
+       WHERE r.id = $1 AND c.id = $2`,
+      [requestId, checkoutId],
     );
-
-    if (requests.length === 0) {
-      throw new Error('Recurring request not found');
-    }
-
-    const request = requests[0];
-
-    if (request.clientId !== userId) {
-      throw new Error('Unauthorized');
-    }
-
-    if (request.status !== 'pending') {
-      throw new Error('Request is no longer pending');
-    }
-
-    if (paymentMethod === 'wallet') {
-      // Check user balance
-      const users = await this.databaseService.query(
-        'SELECT * FROM "User" WHERE id = $1',
-        [userId],
+    const booking = rows[0];
+    if (
+      !booking ||
+      booking.clientId !== userId ||
+      booking.checkoutClientId !== userId
+    ) {
+      throw new BadRequestException(
+        'Recurring checkout does not belong to this client',
       );
-
-      if (users.length === 0) {
-        throw new Error('User not found');
-      }
-
-      const user = users[0];
-
-      if (user.balance < request.servicePrice) {
-        throw new Error('Insufficient wallet balance');
-      }
-
-      // Deduct from balance
+    }
+    if (
+      booking.checkoutStatus !== 'paid' ||
+      !['paid', 'confirmed'].includes(booking.requestStatus)
+    ) {
+      throw new BadRequestException('Recurring checkout has not been verified');
+    }
+    if (booking.status === 'confirmed') {
       await this.databaseService.query(
-        'UPDATE "User" SET balance = balance - $1 WHERE id = $2',
-        [request.servicePrice, userId],
+        `UPDATE "RecurringAppointmentRequest"
+         SET status = 'confirmed', "updatedAt" = NOW()
+         WHERE id = $1 AND status = 'paid'`,
+        [requestId],
       );
-
-      // Add to business balance (first 3 bookings free, then 90%)
-      const completedCount = await this.getCompletedBookingCount(request.businessId);
-      const isFreeBooking = completedCount < 3;
-      const businessPayment = isFreeBooking ? request.servicePrice : request.servicePrice * 0.9;
-      await this.databaseService.query(
-        'UPDATE "Business" SET balance = balance + $1 WHERE id = $2',
-        [businessPayment, request.businessId],
+      return this.findOne(booking.id, userId, 'client');
+    }
+    if (
+      booking.status !== 'pending' ||
+      booking.paymentStatus !== 'held_in_escrow'
+    ) {
+      throw new BadRequestException(
+        'Recurring booking is not ready for approval',
       );
     }
 
-    // Create actual booking
-    const { v4: uuidv4 } = require('uuid');
-    const bookingId = uuidv4();
-    const newBooking = await this.databaseService.query(
-      `INSERT INTO "Booking" 
-       (id, date, status, "paymentStatus", notes, "clientId", "serviceId", 
-        "businessId", "staffId", "isRecurring", "recurrenceInterval", 
-        "recurrenceEndDate", "recurrencePattern", "createdAt", "updatedAt")
-       VALUES ($1, $2, 'confirmed', 'paid', $3, $4, $5, $6, $7, false, null, null, null, $8, $9)
-       RETURNING *`,
-      [
-        bookingId,
-        request.scheduledDate,
-        request.notes,
-        request.clientId,
-        request.serviceId,
-        request.businessId,
-        request.staffId,
-        new Date().toISOString(),
-        new Date().toISOString(),
-      ],
+    const approved = await this.databaseService.query(
+      `WITH approved AS (
+         UPDATE "Booking"
+         SET status = 'confirmed', "vendorAccepted" = TRUE,
+             "vendorAcceptedAt" = NOW(), "updatedAt" = NOW()
+         WHERE id = $1 AND status = 'pending' AND "paymentStatus" = 'held_in_escrow'
+         RETURNING id, "recurringRequestId"
+       ), request_confirmed AS (
+         UPDATE "RecurringAppointmentRequest"
+         SET status = 'confirmed', "updatedAt" = NOW()
+         WHERE id IN (SELECT "recurringRequestId" FROM approved)
+           AND status = 'paid'
+       )
+       SELECT id FROM approved`,
+      [booking.id],
     );
-
-    // Update request status
-    await this.databaseService.query(
-      `UPDATE "RecurringAppointmentRequest" 
-       SET status = 'paid', "paymentMethod" = $1, "updatedAt" = $2
-       WHERE id = $3`,
-      [paymentMethod, new Date().toISOString(), requestId],
-    );
-
-    return newBooking[0];
+    if (approved.length === 0) {
+      const current = await this.databaseService.query(
+        `SELECT b.status AS "bookingStatus", r.status AS "requestStatus"
+         FROM "Booking" b
+         JOIN "RecurringAppointmentRequest" r ON r.id = b."recurringRequestId"
+         WHERE b.id = $1 AND r.id = $2`,
+        [booking.id, requestId],
+      );
+      if (
+        current[0]?.bookingStatus === 'confirmed' &&
+        current[0]?.requestStatus === 'confirmed'
+      ) {
+        return this.findOne(booking.id, userId, 'client');
+      }
+      throw new BadRequestException(
+        'Recurring booking state changed; refresh and try again',
+      );
+    }
+    return this.findOne(booking.id, userId, 'client');
   }
 
   async actionRecurringRequest(
@@ -3093,42 +3273,211 @@ export class BookingService {
     );
 
     if (requests.length === 0) {
-      throw new Error('Recurring request not found');
+      throw new NotFoundException('Recurring request not found');
     }
 
     const request = requests[0];
-
     if (request.clientId !== userId) {
-      throw new Error('Unauthorized');
+      throw new BadRequestException('Unauthorized');
     }
 
     if (action === 'skip') {
-      // Skip just this occurrence
-      await this.databaseService.query(
-        `UPDATE "RecurringAppointmentRequest" 
-         SET status = 'skipped', "updatedAt" = $1
-         WHERE id = $2`,
-        [new Date().toISOString(), requestId],
-      );
-    } else if (action === 'cancel_series') {
-      // Cancel this request AND update original booking
-      await this.databaseService.query(
-        `UPDATE "Booking" 
-         SET "recurrenceEndDate" = NOW(), "updatedAt" = NOW()
-         WHERE id = $1`,
-        [request.originalBookingId],
-      );
+      if (request.status === 'skipped') {
+        return { success: true, action };
+      }
+      if (request.status !== 'pending') {
+        throw new BadRequestException('Only pending requests can be skipped');
+      }
 
-      // Mark all pending requests for this series as cancelled
-      await this.databaseService.query(
-        `UPDATE "RecurringAppointmentRequest" 
-         SET status = 'cancelled', "updatedAt" = $1
-         WHERE "originalBookingId" = $2 AND status = 'pending'`,
-        [new Date().toISOString(), request.originalBookingId],
+      const skipped = await this.databaseService.query(
+        `UPDATE "RecurringAppointmentRequest"
+         SET status = 'skipped', "updatedAt" = NOW()
+         WHERE id = $1 AND status = 'pending'
+         RETURNING id`,
+        [requestId],
       );
+      if (skipped.length === 0) {
+        const current = await this.databaseService.query(
+          'SELECT status FROM "RecurringAppointmentRequest" WHERE id = $1',
+          [requestId],
+        );
+        if (current[0]?.status === 'skipped') {
+          return { success: true, action };
+        }
+        throw new BadRequestException(
+          'Recurring request state changed; refresh and try again',
+        );
+      }
+      return { success: true, action };
     }
 
-    return { success: true, action };
+    if (action !== 'cancel_series') {
+      throw new BadRequestException('Unsupported recurring request action');
+    }
+    if (!request.originalBookingId) {
+      throw new BadRequestException('Recurring series is unavailable');
+    }
+
+    return this.stopRecurringSeries(userId, request.originalBookingId);
+  }
+
+  async cancelRecurringSeries(userId: string, seriesId: string) {
+    const rows = await this.databaseService.query(
+      `SELECT id, "clientId", "isRecurring", "recurringRequestId"
+       FROM "Booking"
+       WHERE id = $1`,
+      [seriesId],
+    );
+    const series = rows[0];
+    if (!series) {
+      throw new NotFoundException('Recurring series not found');
+    }
+    if (series.clientId !== userId) {
+      throw new BadRequestException('Unauthorized');
+    }
+    if (series.isRecurring !== true || series.recurringRequestId) {
+      throw new BadRequestException('Booking is not a recurring series');
+    }
+
+    return this.stopRecurringSeries(userId, series.id);
+  }
+
+  private async stopRecurringSeries(userId: string, seriesId: string) {
+    // Preflight every already-paid future occurrence before changing the series.
+    // The stop statement below also locks pending requests so a payment callback
+    // cannot race past cancellation and leave paid money on a stopped series.
+    const knownPaidOccurrences = await this.databaseService.query(
+      `SELECT b.id, b.date, b.status, b."paymentStatus", b."paymentChannel",
+              r.id AS "requestId"
+       FROM "Booking" b
+       JOIN "RecurringAppointmentRequest" r
+         ON r.id = b."recurringRequestId"
+       WHERE r."originalBookingId" = $1
+         AND r.status IN ('paid', 'confirmed')
+         AND b.date > NOW()
+         AND b.status NOT IN ('cancelled', 'rejected', 'expired', 'refunded', 'completed')
+       ORDER BY b.date ASC`,
+      [seriesId],
+    );
+    for (const occurrence of knownPaidOccurrences) {
+      const quote = await this.bookingRefundService.getCancellationQuote(
+        occurrence.id,
+        userId,
+        'client',
+      );
+      if (!quote.eligible) {
+        throw new BadRequestException(
+          `Cannot cancel the series: ${quote.reason || 'a paid occurrence is not eligible for cancellation'}`,
+        );
+      }
+    }
+
+    const knownPaidRequestIds = knownPaidOccurrences.map(
+      (occurrence) => occurrence.requestId,
+    );
+    const stopRows = await this.databaseService.query(
+      `WITH locked_requests AS (
+         SELECT r.id, r.status
+         FROM "RecurringAppointmentRequest" r
+         WHERE r."originalBookingId" = $1
+           AND (
+             r.status = 'pending'
+             OR (
+               r.status IN ('paid', 'confirmed')
+               AND EXISTS (
+                 SELECT 1
+                 FROM "Booking" b
+                 WHERE b."recurringRequestId" = r.id
+                   AND b.date > NOW()
+                   AND b.status NOT IN ('cancelled', 'rejected', 'expired', 'refunded', 'completed')
+               )
+             )
+           )
+         ORDER BY r.id
+         FOR UPDATE
+       ), stopped AS (
+         UPDATE "Booking"
+         SET "recurrenceEndDate" = NOW(), "updatedAt" = NOW()
+         WHERE id = $1
+           AND NOT EXISTS (
+             SELECT 1 FROM locked_requests unexpected
+             WHERE unexpected.status IN ('paid', 'confirmed')
+               AND unexpected.id <> ALL($2::text[])
+           )
+         RETURNING id
+       ), cancelled AS (
+         UPDATE "RecurringAppointmentRequest" r
+         SET status = 'cancelled', "updatedAt" = NOW()
+         FROM locked_requests locked
+         WHERE r.id = locked.id
+           AND r.status = 'pending'
+           AND EXISTS (SELECT 1 FROM stopped)
+       )
+       SELECT stop_result.stopped AS "seriesStopped",
+              locked.id AS "requestId", locked.status
+       FROM (SELECT EXISTS (SELECT 1 FROM stopped) AS stopped) stop_result
+       LEFT JOIN locked_requests locked
+         ON stop_result.stopped AND locked.status IN ('paid', 'confirmed')
+       ORDER BY locked.id`,
+      [seriesId, knownPaidRequestIds],
+    );
+    if (stopRows[0]?.seriesStopped !== true) {
+      throw new BadRequestException(
+        'Recurring series state changed during cancellation; refresh and try again',
+      );
+    }
+    const paidRequests = stopRows.filter((row) => row.requestId);
+
+    const paidOccurrences =
+      paidRequests.length > 0
+        ? await this.databaseService.query(
+            `SELECT b.id, b.date, b.status, b."paymentStatus", b."paymentChannel",
+                    r.id AS "requestId"
+             FROM "Booking" b
+             JOIN "RecurringAppointmentRequest" r
+               ON r.id = b."recurringRequestId"
+             WHERE r.id = ANY($1::text[])
+               AND b.date > NOW()
+               AND b.status NOT IN ('cancelled', 'rejected', 'expired', 'refunded', 'completed')
+             ORDER BY b.date ASC`,
+            [paidRequests.map((row) => row.requestId)],
+          )
+        : [];
+
+    const knownRequestIds = new Set(
+      knownPaidOccurrences.map((occurrence) => occurrence.requestId),
+    );
+    for (const occurrence of paidOccurrences) {
+      if (knownRequestIds.has(occurrence.requestId)) continue;
+      const quote = await this.bookingRefundService.getCancellationQuote(
+        occurrence.id,
+        userId,
+        'client',
+      );
+      if (!quote.eligible) {
+        throw new BadRequestException(
+          `Cannot cancel the series: ${quote.reason || 'a paid occurrence is not eligible for cancellation'}`,
+        );
+      }
+    }
+
+    const cancelledBookingIds: string[] = [];
+    for (const occurrence of paidOccurrences) {
+      await this.cancelBooking(occurrence.id, userId, 'client');
+      await this.databaseService.query(
+        `UPDATE "RecurringAppointmentRequest"
+         SET status = 'cancelled', "updatedAt" = NOW()
+         WHERE id = $1 AND status IN ('paid', 'confirmed')`,
+        [occurrence.requestId],
+      );
+      cancelledBookingIds.push(occurrence.id);
+    }
+
+    return {
+      success: true,
+      action: 'cancel_series',
+      cancelledBookingIds,
+    };
   }
 
   /**
@@ -3156,15 +3505,29 @@ export class BookingService {
       // Prepare receipt data
       const receiptData: ReceiptData = {
         receiptNumber,
-        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: new Date().toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }),
+        time: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
         clientName: client.name,
         clientEmail: client.email,
         businessName: business.name,
         businessAddress: business.address || 'N/A',
         serviceName: service.name,
-        appointmentDate: new Date(booking.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
-        appointmentTime: new Date(booking.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        appointmentDate: new Date(booking.date).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }),
+        appointmentTime: new Date(booking.date).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
         location: extractLocation(booking.notes),
         serviceAmount: servicePrice,
         bookingFee: 0,
@@ -3173,7 +3536,11 @@ export class BookingService {
         paymentMethod: 'Wallet Payment',
         paymentStatus: 'Paid',
         transactionId,
-        paymentDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+        paymentDate: new Date().toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }),
       };
 
       // Generate HTML for receipt (used for logging, not for image generation)
@@ -3357,9 +3724,11 @@ export class BookingService {
       await this.emailService.sendEmail(
         client.email,
         `Payment Receipt - ${receiptNumber}`,
-        emailHtml
+        emailHtml,
       );
-      console.log(`Receipt email sent to ${client.email} for booking ${booking.id}`);
+      console.log(
+        `Receipt email sent to ${client.email} for booking ${booking.id}`,
+      );
     } catch (error) {
       console.error('Failed to send receipt email:', error);
       // Don't throw - receipt email failure shouldn't break payment flow

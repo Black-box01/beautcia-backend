@@ -23,7 +23,10 @@ export class VisitorAnalyticsService {
 
   // ─── Public Tracking Endpoints (no auth) ─────────────────────────
 
-  async trackVisit(dto: TrackVisitDto, ipAddress?: string): Promise<{ visitorId: string }> {
+  async trackVisit(
+    dto: TrackVisitDto,
+    ipAddress?: string,
+  ): Promise<{ visitorId: string }> {
     const { siteId, sessionId } = dto;
 
     // Check if visitor already exists for this session
@@ -178,7 +181,8 @@ export class VisitorAnalyticsService {
       params.push(filter.dateTo);
     }
 
-    const whereClause = conditions.length > 0 ? conditions.join(' AND ') : '1=1';
+    const whereClause =
+      conditions.length > 0 ? conditions.join(' AND ') : '1=1';
 
     const countResult = await this.databaseService.query(
       `SELECT COUNT(*) FROM "WebsiteVisitor" v WHERE ${whereClause}`,
@@ -217,7 +221,9 @@ export class VisitorAnalyticsService {
     );
   }
 
-  async getVisitorDetail(visitorId: string): Promise<{ visitor: any; events: any[] }> {
+  async getVisitorDetail(
+    visitorId: string,
+  ): Promise<{ visitor: any; events: any[] }> {
     const visitors = await this.databaseService.query(
       'SELECT * FROM "WebsiteVisitor" WHERE id = $1',
       [visitorId],
@@ -234,7 +240,10 @@ export class VisitorAnalyticsService {
     return { visitor: visitors[0], events };
   }
 
-  async getStats(siteId: string, period: 'today' | '7d' | '30d' = '7d'): Promise<any> {
+  async getStats(
+    siteId: string,
+    period: 'today' | '7d' | '30d' = '7d',
+  ): Promise<any> {
     const intervalMap = { today: '1 day', '7d': '7 days', '30d': '30 days' };
     const interval = intervalMap[period];
     const sw = this.siteWhere(siteId);
@@ -355,7 +364,12 @@ export class VisitorAnalyticsService {
     };
   }
 
-  async getLeads(siteId: string, page = 1, limit = 50, dateFrom?: string): Promise<{ leads: any[]; total: number }> {
+  async getLeads(
+    siteId: string,
+    page = 1,
+    limit = 50,
+    dateFrom?: string,
+  ): Promise<{ leads: any[]; total: number }> {
     const offset = (page - 1) * limit;
     const conditions: string[] = ['"email" IS NOT NULL'];
     const params: any[] = [];
@@ -393,7 +407,10 @@ export class VisitorAnalyticsService {
     return { leads, total };
   }
 
-  async getAllLeadsForExport(siteId: string, dateFrom?: string): Promise<any[]> {
+  async getAllLeadsForExport(
+    siteId: string,
+    dateFrom?: string,
+  ): Promise<any[]> {
     const conditions: string[] = ['"email" IS NOT NULL'];
     const params: any[] = [];
     let paramIdx = 1;

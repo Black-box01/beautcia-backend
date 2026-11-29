@@ -8,7 +8,8 @@ import { createHash, randomBytes } from 'crypto';
 const X_AUTHORIZE_URL = 'https://x.com/i/oauth2/authorize';
 const X_TOKEN_URL = 'https://x.com/i/oauth2/token';
 const X_API_BASE = 'https://api.x.com';
-const X_OAUTH_SCOPES = 'offline.access tweet.read users.read ads_read ads.manage_conversions';
+const X_OAUTH_SCOPES =
+  'offline.access tweet.read users.read ads_read ads.manage_conversions';
 // Lazy-refresh policy: refetch Insights at most once per this window
 const METRICS_REFRESH_INTERVAL_MS = 20 * 60 * 1000;
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -72,7 +73,11 @@ export class SocialAnalyticsService {
    * `refresh=true` lazily pulls X Ads Insights in the background
    * (fire-and-forget — the read path never fails on X API issues).
    */
-  async getStats(period: string = '30d', source: string = 'x', refresh: boolean = false) {
+  async getStats(
+    period: string = '30d',
+    source: string = 'x',
+    refresh: boolean = false,
+  ) {
     const days = this.parsePeriod(period);
 
     const summary = await this.databaseService.query(
@@ -198,7 +203,9 @@ export class SocialAnalyticsService {
    * Build the X authorize URL. state + PKCE verifier are persisted in
    * "SocialOAuthState" so any serverless instance can validate the callback.
    */
-  async getXConnectUrl(redirectUri: string): Promise<{ url: string; state: string }> {
+  async getXConnectUrl(
+    redirectUri: string,
+  ): Promise<{ url: string; state: string }> {
     const clientId = process.env.X_OAUTH_CLIENT_ID;
     if (!clientId) {
       throw new BadRequestException(
@@ -235,7 +242,11 @@ export class SocialAnalyticsService {
    * Handle the OAuth redirect: exchange the code, fetch the user identity,
    * and upsert the linked account.
    */
-  async handleXCallback(code: string, state: string, fallbackRedirectUri?: string) {
+  async handleXCallback(
+    code: string,
+    state: string,
+    fallbackRedirectUri?: string,
+  ) {
     const stateRows = await this.databaseService.query(
       `SELECT verifier, "redirectUri" FROM "SocialOAuthState"
        WHERE state = $1 AND "expiresAt" > NOW()`,
@@ -252,12 +263,17 @@ export class SocialAnalyticsService {
     if (!redirectUri) {
       throw new BadRequestException('No redirect URI recorded for OAuth state');
     }
-    await this.databaseService.query(`DELETE FROM "SocialOAuthState" WHERE state = $1`, [state]);
+    await this.databaseService.query(
+      `DELETE FROM "SocialOAuthState" WHERE state = $1`,
+      [state],
+    );
 
     const clientId = process.env.X_OAUTH_CLIENT_ID;
     const clientSecret = process.env.X_OAUTH_CLIENT_SECRET;
     if (!clientId || !clientSecret) {
-      throw new BadRequestException('X OAuth credentials are not configured on the backend');
+      throw new BadRequestException(
+        'X OAuth credentials are not configured on the backend',
+      );
     }
 
     const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
@@ -276,7 +292,9 @@ export class SocialAnalyticsService {
     });
     if (!tokenRes.ok) {
       const text = await tokenRes.text();
-      this.logger.error(`X token exchange failed (${tokenRes.status}): ${text}`);
+      this.logger.error(
+        `X token exchange failed (${tokenRes.status}): ${text}`,
+      );
       throw new BadRequestException('X token exchange failed');
     }
     const token: any = await tokenRes.json();
@@ -329,7 +347,10 @@ export class SocialAnalyticsService {
    * connected X account and upsert into "CampaignMetricDaily".
    * Requires elevated Ads API access; failures are logged, never thrown.
    */
-  async refreshCampaignMetrics(provider: string = 'x', days: number = 30): Promise<number> {
+  async refreshCampaignMetrics(
+    provider: string = 'x',
+    days: number = 30,
+  ): Promise<number> {
     const accounts = await this.databaseService.query(
       `SELECT id, "accessToken", "adsAccountId", "updatedAt"
        FROM "BusinessSocialAccount"
@@ -345,19 +366,24 @@ export class SocialAnalyticsService {
       // Respect the refresh interval per account (serverless-safe: uses DB updatedAt)
       if (
         account.updatedAt &&
-        now - new Date(account.updatedAt).getTime() < METRICS_REFRESH_INTERVAL_MS
+        now - new Date(account.updatedAt).getTime() <
+          METRICS_REFRESH_INTERVAL_MS
       ) {
         continue;
       }
       const adsAccountId = account.adsAccountId || process.env.X_ADS_ACCOUNT_ID;
       if (!adsAccountId) {
-        this.logger.warn(`Account ${account.id} has no adsAccountId — skipping insights fetch`);
+        this.logger.warn(
+          `Account ${account.id} has no adsAccountId — skipping insights fetch`,
+        );
         continue;
       }
 
       try {
         const end = new Date().toISOString().slice(0, 10);
-        const start = new Date(now - days * 86400000).toISOString().slice(0, 10);
+        const start = new Date(now - days * 86400000)
+          .toISOString()
+          .slice(0, 10);
         const url =
           `${X_API_BASE}/3/insights/a/${adsAccountId}/campaign_metrics` +
           `?start_time=${start}T00:00:00Z&end_time=${end}T23:59:59Z` +
@@ -367,7 +393,9 @@ export class SocialAnalyticsService {
         });
         if (!res.ok) {
           const text = await res.text();
-          this.logger.warn(`X insights ${res.status} for account ${account.id}: ${text.slice(0, 200)}`);
+          this.logger.warn(
+            `X insights ${res.status} for account ${account.id}: ${text.slice(0, 200)}`,
+          );
           continue;
         }
         const json: any = await res.json();
@@ -416,7 +444,9 @@ export class SocialAnalyticsService {
           [account.id],
         );
       } catch (err) {
-        this.logger.warn(`X insights fetch failed for account ${account.id}: ${err.message}`);
+        this.logger.warn(
+          `X insights fetch failed for account ${account.id}: ${err.message}`,
+        );
       }
     }
     return upserted;
@@ -452,7 +482,9 @@ export class SocialAnalyticsService {
       );
       return { status: delivered ? 'sent' : 'queued' };
     } catch (err) {
-      this.logger.warn(`X conversion relay failed (queued for retry): ${err.message}`);
+      this.logger.warn(
+        `X conversion relay failed (queued for retry): ${err.message}`,
+      );
       await this.databaseService.query(
         `UPDATE "SocialConversionOutbox"
          SET status = 'failed', "lastError" = $2, "attempts" = "attempts" + 1 WHERE id = $1`,
@@ -508,7 +540,9 @@ export class SocialAnalyticsService {
     const account = accounts[0];
     const adsAccountId = account.adsAccountId || process.env.X_ADS_ACCOUNT_ID;
     if (!adsAccountId) {
-      this.logger.log('No ads account id configured — conversion stays in outbox');
+      this.logger.log(
+        'No ads account id configured — conversion stays in outbox',
+      );
       return false;
     }
 
@@ -522,7 +556,9 @@ export class SocialAnalyticsService {
       );
       const email: string | undefined = userRows[0]?.email;
       if (email) {
-        emailHash = createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+        emailHash = createHash('sha256')
+          .update(email.trim().toLowerCase())
+          .digest('hex');
       }
     }
 

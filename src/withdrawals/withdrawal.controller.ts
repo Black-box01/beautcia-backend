@@ -47,11 +47,9 @@ export class WithdrawalController {
     },
     @Request() req,
   ) {
-    this.logger.log(`Creating withdrawal request for business ${businessId}`);
-    this.logger.log(`User data: ${JSON.stringify(req.user)}`);
-    this.logger.log(`Withdrawal data: ${JSON.stringify(withdrawalData)}`);
-
-    this.logger.log(`Authorized withdrawal request for business ${businessId}`);
+    this.logger.log(
+      `Creating authorized withdrawal request for business ${businessId}`,
+    );
     return this.withdrawalService.createWithdrawal(businessId, withdrawalData);
   }
 
@@ -80,11 +78,7 @@ export class WithdrawalController {
 
     const userRole = req.user.role?.toLowerCase() || '';
     if (userRole !== 'super_admin') {
-      this.logger.warn(
-        `Non-super admin user attempted to approve withdrawal. User: ${JSON.stringify(
-          req.user,
-        )}`,
-      );
+      this.logger.warn('Non-super admin user attempted to approve withdrawal');
       throw new ForbiddenException(
         'Only super administrators can approve withdrawals',
       );
@@ -103,11 +97,7 @@ export class WithdrawalController {
   ) {
     const userRole = req.user.role?.toLowerCase() || '';
     if (userRole !== 'super_admin') {
-      this.logger.warn(
-        `Non-super admin user attempted to decline withdrawal. User: ${JSON.stringify(
-          req.user,
-        )}`,
-      );
+      this.logger.warn('Non-super admin user attempted to decline withdrawal');
       throw new ForbiddenException(
         'Only super administrators can decline withdrawals',
       );
@@ -129,11 +119,7 @@ export class WithdrawalController {
   ) {
     const userRole = req.user.role?.toLowerCase() || '';
     if (userRole !== 'super_admin') {
-      this.logger.warn(
-        `Non-super admin user attempted to update withdrawal. User: ${JSON.stringify(
-          req.user,
-        )}`,
-      );
+      this.logger.warn('Non-super admin user attempted to update withdrawal');
       throw new ForbiddenException(
         'Only super administrators can update withdrawals',
       );

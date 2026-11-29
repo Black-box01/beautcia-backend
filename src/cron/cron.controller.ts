@@ -55,10 +55,16 @@ export class CronController {
     try {
       this.logger.log('Triggering appointment start notifications...');
       await this.schedulerService.handleAppointmentStart();
-      return { status: 'success', message: 'Appointment start notifications processed' };
+      return {
+        status: 'success',
+        message: 'Appointment start notifications processed',
+      };
     } catch (error) {
       this.logger.error('Error processing appointment start:', error);
-      return { status: 'error', message: 'Failed to process appointment start notifications' };
+      return {
+        status: 'error',
+        message: 'Failed to process appointment start notifications',
+      };
     }
   }
 
@@ -70,10 +76,16 @@ export class CronController {
     try {
       this.logger.log('Triggering appointment end notifications...');
       await this.schedulerService.handleAppointmentEnd();
-      return { status: 'success', message: 'Appointment end notifications processed' };
+      return {
+        status: 'success',
+        message: 'Appointment end notifications processed',
+      };
     } catch (error) {
       this.logger.error('Error processing appointment end:', error);
-      return { status: 'error', message: 'Failed to process appointment end notifications' };
+      return {
+        status: 'error',
+        message: 'Failed to process appointment end notifications',
+      };
     }
   }
 
@@ -88,7 +100,10 @@ export class CronController {
       return { status: 'success', message: 'Expired appointments processed' };
     } catch (error) {
       this.logger.error('Error processing expired appointments:', error);
-      return { status: 'error', message: 'Failed to process expired appointments' };
+      return {
+        status: 'error',
+        message: 'Failed to process expired appointments',
+      };
     }
   }
 
@@ -118,7 +133,10 @@ export class CronController {
       return { status: 'success', message: 'Appointment reminders sent' };
     } catch (error) {
       this.logger.error('Error processing appointment reminders:', error);
-      return { status: 'error', message: 'Failed to send appointment reminders' };
+      return {
+        status: 'error',
+        message: 'Failed to send appointment reminders',
+      };
     }
   }
 
@@ -133,7 +151,10 @@ export class CronController {
       return { status: 'success', message: 'Recurring appointments processed' };
     } catch (error) {
       this.logger.error('Error processing recurring appointments:', error);
-      return { status: 'error', message: 'Failed to process recurring appointments' };
+      return {
+        status: 'error',
+        message: 'Failed to process recurring appointments',
+      };
     }
   }
 
@@ -148,7 +169,10 @@ export class CronController {
       return { status: 'success', message: 'Appointment lifecycle processed' };
     } catch (error) {
       this.logger.error('Error processing appointment lifecycle:', error);
-      return { status: 'error', message: 'Failed to process appointment lifecycle' };
+      return {
+        status: 'error',
+        message: 'Failed to process appointment lifecycle',
+      };
     }
   }
 
@@ -163,7 +187,10 @@ export class CronController {
       return { status: 'success', message: 'Cancellation refunds processed' };
     } catch (error) {
       this.logger.error('Error processing cancellation refunds:', error);
-      return { status: 'error', message: 'Failed to process cancellation refunds' };
+      return {
+        status: 'error',
+        message: 'Failed to process cancellation refunds',
+      };
     }
   }
 
@@ -178,7 +205,10 @@ export class CronController {
       return { status: 'success', message: 'Reschedule notifications sent' };
     } catch (error) {
       this.logger.error('Error processing reschedule notifications:', error);
-      return { status: 'error', message: 'Failed to send reschedule notifications' };
+      return {
+        status: 'error',
+        message: 'Failed to send reschedule notifications',
+      };
     }
   }
 
@@ -189,11 +219,15 @@ export class CronController {
 
     try {
       this.logger.log('Triggering scheduled notifications processor...');
-      const result = await this.scheduledNotificationsService.processDueScheduledNotifications();
+      const result =
+        await this.scheduledNotificationsService.processDueScheduledNotifications();
       return { status: 'success', ...result };
     } catch (error) {
       this.logger.error('Error processing scheduled notifications:', error);
-      return { status: 'error', message: 'Failed to process scheduled notifications' };
+      return {
+        status: 'error',
+        message: 'Failed to process scheduled notifications',
+      };
     }
   }
 }

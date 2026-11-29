@@ -58,7 +58,16 @@ export class AuthService {
       const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
       // Create user with email not verified
-      const insertColumns = ['id', 'email', 'password', 'name', 'role', '"isEmailVerified"', '"referralCode"', '"referredBy"'];
+      const insertColumns = [
+        'id',
+        'email',
+        'password',
+        'name',
+        'role',
+        '"isEmailVerified"',
+        '"referralCode"',
+        '"referredBy"',
+      ];
       const insertValues: any[] = [
         uuidv4(),
         registerDto.email,
@@ -105,7 +114,10 @@ export class AuthService {
       // Persist social-ad attribution (X/twclid, UTM, AdServices) if captured.
       // Inline SQL avoids a circular dependency on SocialAnalyticsModule.
       const attr = registerDto.attribution;
-      if (attr && (attr.source || attr.twclid || attr.utmSource || attr.adServicesToken)) {
+      if (
+        attr &&
+        (attr.source || attr.twclid || attr.utmSource || attr.adServicesToken)
+      ) {
         try {
           await this.databaseService.query(
             `INSERT INTO "SocialAttribution"
@@ -127,7 +139,9 @@ export class AuthService {
               attr.platform || null,
             ],
           );
-          console.log(`[Register] Stored social attribution for user ${user.id}`);
+          console.log(
+            `[Register] Stored social attribution for user ${user.id}`,
+          );
         } catch (error) {
           console.error('Failed to store social attribution:', error);
         }
@@ -178,18 +192,18 @@ export class AuthService {
   private async generateReferralCode(): Promise<string> {
     const { v4: uuidv4 } = await import('uuid');
     const baseCode = uuidv4().replace(/-/g, '').substring(0, 8).toUpperCase();
-    
+
     // Ensure uniqueness by checking database
     const existing = await this.databaseService.query(
       'SELECT id FROM "User" WHERE "referralCode" = $1',
       [baseCode],
     );
-    
+
     if (existing.length > 0) {
       // Recursively generate new code if exists
       return this.generateReferralCode();
     }
-    
+
     return baseCode;
   }
 
@@ -554,18 +568,27 @@ export class AuthService {
 
       // Log admin login to audit trail (fire-and-forget, never blocks login)
       try {
-        if (this.auditLogService && ['admin', 'super_admin', 'marketer'].includes(user.role?.toLowerCase())) {
-          this.auditLogService.log({
-            userId: user.id,
-            userEmail: user.email,
-            userName: user.name,
-            action: 'LOGIN',
-            entity: 'Auth',
-            description: `${user.name} logged in to admin dashboard`,
-            details: { role: user.role, loginType: 'admin' },
-          }).catch(() => {});
+        if (
+          this.auditLogService &&
+          ['admin', 'super_admin', 'marketer'].includes(
+            user.role?.toLowerCase(),
+          )
+        ) {
+          this.auditLogService
+            .log({
+              userId: user.id,
+              userEmail: user.email,
+              userName: user.name,
+              action: 'LOGIN',
+              entity: 'Auth',
+              description: `${user.name} logged in to admin dashboard`,
+              details: { role: user.role, loginType: 'admin' },
+            })
+            .catch(() => {});
         }
-      } catch (_) { /* never block login for audit failures */ }
+      } catch (_) {
+        /* never block login for audit failures */
+      }
 
       return {
         user: {

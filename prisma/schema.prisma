@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   binaryTargets = ["native", "rhel-openssl-1.0.x", "rhel-openssl-3.0.x"]
 }
 
@@ -9,14 +9,14 @@ datasource db {
 }
 
 model User {
-  id                               String              @id @default(dbgenerated("('user_'::text || uuid_generate_v4())"))
-  email                            String              @unique
+  id                               String                @id @default(dbgenerated("('user_'::text || uuid_generate_v4())"))
+  email                            String                @unique
   password                         String
-  isEmailVerified                  Boolean?            @default(false)
-  role                             String?             @default("client")
+  isEmailVerified                  Boolean?              @default(false)
+  role                             String?               @default("client")
   name                             String
-  createdAt                        DateTime?           @default(now()) @db.Timestamptz(6)
-  updatedAt                        DateTime?           @default(now()) @db.Timestamptz(6)
+  createdAt                        DateTime?             @default(now()) @db.Timestamptz(6)
+  updatedAt                        DateTime?             @default(now()) @db.Timestamptz(6)
   profileImageUrl                  String?
   pushToken                        String?
   address                          String?
@@ -24,13 +24,15 @@ model User {
   city                             String?
   deviceInfo                       Json?
   phoneNumber                      String?
-  balance                          Float?              @default(0) @db.Real
-  referralCode                     String?             @unique
+  balance                          Float?                @default(0) @db.Real
+  referralCode                     String?               @unique
   referredBy                       String?
   bookings                         Booking[]
+  bookingCheckouts                 BookingCheckout[]
+  recordedBookingPayments          BookingPayment[]      @relation("BookingPaymentRecordedBy")
   ownedBusiness                    Business?
-  Message_Message_receiverIdToUser Message[]           @relation("Message_receiverIdToUser")
-  Message_Message_senderIdToUser   Message[]           @relation("Message_senderIdToUser")
+  Message_Message_receiverIdToUser Message[]             @relation("Message_receiverIdToUser")
+  Message_Message_senderIdToUser   Message[]             @relation("Message_senderIdToUser")
   oauthProviders                   OAuthProvider[]
   reviews                          Review[]
   Session                          Session[]
@@ -39,12 +41,12 @@ model User {
   VerificationToken                VerificationToken[]
   userPreferences                  UserPreferences?
   SupportMessage                   SupportMessage[]
-  SentSupportMessages              SupportMessage[]    @relation("SupportMessageSender")
+  SentSupportMessages              SupportMessage[]      @relation("SupportMessageSender")
   reports                          Report[]
   declinedAppointments             DeclinedAppointment[]
-  referredUsers                    User[]              @relation("UserReferredByUser")
-  referrer                         User?               @relation("UserReferredByUser", fields: [referredBy], references: [id])
-  favoriteBusinessIds              String[]            @default([])
+  referredUsers                    User[]                @relation("UserReferredByUser")
+  referrer                         User?                 @relation("UserReferredByUser", fields: [referredBy], references: [id])
+  favoriteBusinessIds              String[]              @default([])
 
   @@index([email], map: "idx_user_email")
   @@index([role], map: "idx_user_role")
@@ -52,109 +54,136 @@ model User {
 }
 
 model Booking {
-  id                 String    @id @default(dbgenerated("('booking_'::text || uuid_generate_v4())"))
-  date               DateTime  @db.Timestamptz(6)
-  status             String?   @default("pending") // pending, confirmed, in-progress, completed, cancelled, no-show
-  notes              String?
-  clientId           String
-  serviceId          String
-  businessId         String
-  staffId            String?
-  createdAt          DateTime? @default(now()) @db.Timestamptz(6)
-  updatedAt          DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
-  paymentStatus      String?   @default("pending")
-  
+  id            String    @id @default(dbgenerated("('booking_'::text || uuid_generate_v4())"))
+  date          DateTime  @db.Timestamptz(6)
+  status        String?   @default("pending") // pending, confirmed, in-progress, completed, cancelled, no-show
+  notes         String?
+  clientId      String
+  serviceId     String
+  businessId    String
+  staffId       String?
+  createdAt     DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  paymentStatus String?   @default("pending")
+
   // Notification flags
   startNotificationSent Boolean? @default(false)
   endNotificationSent   Boolean? @default(false)
 
   // Recurring appointment fields
-  isRecurring        Boolean? @default(false)
-  recurrenceInterval String?  // daily, weekly, monthly, custom
+  isRecurring        Boolean?  @default(false)
+  recurrenceInterval String? // 3days, weekly, two-weeks, monthly, custom
   recurrenceEndDate  DateTime? @db.Timestamptz(6) // When to stop recurring
-  recurrencePattern  String?  // For custom patterns like every 2-3 days
-  
+  recurrencePattern  String? // Fixed custom interval, e.g. every 2 days
+
   // Basic rescheduling fields (existing)
-  rescheduledFrom    DateTime? @db.Timestamptz(6) // Original appointment date before rescheduling
-  isRescheduled      Boolean? @default(false) // Flag indicating if appointment was rescheduled
-  rescheduleCount    Int? @default(0) // Number of times appointment has been rescheduled
-  lastRescheduledAt  DateTime? @db.Timestamptz(6) // Timestamp of last reschedule
-  
+  rescheduledFrom   DateTime? @db.Timestamptz(6) // Original appointment date before rescheduling
+  isRescheduled     Boolean?  @default(false) // Flag indicating if appointment was rescheduled
+  rescheduleCount   Int?      @default(0) // Number of times appointment has been rescheduled
+  lastRescheduledAt DateTime? @db.Timestamptz(6) // Timestamp of last reschedule
+
   // Advanced rescheduling workflow (new)
-  vendorAccepted           Boolean?  @default(false) // Whether vendor has accepted the booking
-  vendorAcceptedAt         DateTime? @db.Timestamptz(6) // Timestamp when vendor accepted
-  rescheduleProposedDate   DateTime? @db.Timestamptz(6) // New date/time proposed for rescheduling
-  rescheduleProposedBy     String?   // Who proposed: 'client' or 'vendor'
-  rescheduleProposalStatus String?   @default("none") // none, pending, accepted, rejected, counter-proposed
-  rescheduleProposalSentAt DateTime? @db.Timestamptz(6) // When proposal was sent
+  vendorAccepted             Boolean?  @default(false) // Whether vendor has accepted the booking
+  vendorAcceptedAt           DateTime? @db.Timestamptz(6) // Timestamp when vendor accepted
+  rescheduleProposedDate     DateTime? @db.Timestamptz(6) // New date/time proposed for rescheduling
+  rescheduleProposedBy       String? // Who proposed: 'client' or 'vendor'
+  rescheduleProposalStatus   String?   @default("none") // none, pending, accepted, rejected, counter-proposed
+  rescheduleProposalSentAt   DateTime? @db.Timestamptz(6) // When proposal was sent
   rescheduleResponseDeadline DateTime? @db.Timestamptz(6) // 72-hour response deadline
-  
+
   // Post-appointment confirmation system
-  appointmentHeld              Boolean?  // Whether appointment actually took place
-  appointmentHeldConfirmedBy   String?   // Who confirmed: 'client' or 'vendor'
+  appointmentHeld              Boolean? // Whether appointment actually took place
+  appointmentHeldConfirmedBy   String? // Who confirmed: 'client' or 'vendor'
   appointmentHeldConfirmedAt   DateTime? @db.Timestamptz(6) // When confirmed
   confirmationRequestSentAt    DateTime? @db.Timestamptz(6) // When confirmation sent (2hrs after)
   confirmationResponseDeadline DateTime? @db.Timestamptz(6) // 2-hour response deadline
-  
+
   // Appointment code verification system
-  appointmentCode         String?   @unique // 6-digit unique code
-  codeVerifiedAt          DateTime? @db.Timestamptz(6) // When code was entered
-  appointmentStartedAt    DateTime? @db.Timestamptz(6) // When appointment actually started
-  actualEndTime           DateTime? @db.Timestamptz(6) // When appointment actually ended
-  
+  appointmentCode      String?   @unique // 6-digit unique code
+  codeVerifiedAt       DateTime? @db.Timestamptz(6) // When code was entered
+  appointmentStartedAt DateTime? @db.Timestamptz(6) // When appointment actually started
+  actualEndTime        DateTime? @db.Timestamptz(6) // When appointment actually ended
+
   // Vendor location tracking (home service security)
-  vendorStartLat        Float?    @db.Real
-  vendorStartLng        Float?    @db.Real
+  vendorStartLat        Float?  @db.Real
+  vendorStartLng        Float?  @db.Real
   vendorStartAddress    String?
   vendorStartCity       String?
   vendorStartState      String?
   vendorStartCountry    String?
   vendorStartPostalCode String?
-  vendorStartAccuracy   Float?    @db.Real
+  vendorStartAccuracy   Float?  @db.Real
 
   // Client location tracking (dispute resolution)
-  clientStartLat        Float?    @db.Real
-  clientStartLng        Float?    @db.Real
-  clientStartAddress    String?
-  clientStartCity       String?
-  clientStartState      String?
-  clientStartCountry    String?
-  clientStartPostalCode String?
-  clientStartAccuracy   Float?    @db.Real
+  clientStartLat           Float?    @db.Real
+  clientStartLng           Float?    @db.Real
+  clientStartAddress       String?
+  clientStartCity          String?
+  clientStartState         String?
+  clientStartCountry       String?
+  clientStartPostalCode    String?
+  clientStartAccuracy      Float?    @db.Real
   clientLocationCapturedAt DateTime? @db.Timestamptz(6)
-  
-  autoCompletionChecked   Boolean?  @default(false) // Whether auto-completion was processed
-  
+
+  autoCompletionChecked Boolean? @default(false) // Whether auto-completion was processed
+
   // Price tracking (stored at time of booking)
-  servicePrice          Float?    @db.Real // Price at time of booking
-  serviceHomeServicePrice Float?  @db.Real // Home service price at time of booking
-  serviceOnSitePrice    Float?    @db.Real // On-site service price at time of booking
-  
+  servicePrice            Float? @db.Real // Price at time of booking
+  serviceHomeServicePrice Float? @db.Real // Home service price at time of booking
+  serviceOnSitePrice      Float? @db.Real // On-site service price at time of booking
+
+  // Platform fee snapshot and recorded settlement amounts
+  platformFeeRate       Decimal @default(10) @db.Decimal(5, 2)
+  platformFeeAmount     Float?  @db.Real
+  businessPaymentAmount Float?  @db.Real
+
+  // Booking checkout/installment summary
+  checkoutId                 String?
+  recurringRequestId         String?   @unique
+  paymentPlanPercentage      Int       @default(100)
+  paymentChannel             String    @default("legacy")
+  requiresDirectPayment      Boolean   @default(false)
+  upfrontAmount              Decimal?  @db.Decimal(12, 2)
+  directPaymentAmount        Decimal   @default(0) @db.Decimal(12, 2)
+  totalRecordedPayment       Decimal?  @db.Decimal(12, 2)
+  outstandingAmount          Decimal?  @db.Decimal(12, 2)
+  platformFeeShortfallAmount Decimal   @default(0) @db.Decimal(12, 2)
+  gatewayRefundAmount        Decimal   @default(0) @db.Decimal(12, 2)
+  directRefundDueAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  directRefundRecordedAmount Decimal   @default(0) @db.Decimal(12, 2)
+  settledAt                  DateTime? @db.Timestamptz(6)
+
   // Auto-refund and fees
   autoRefundProcessed Boolean? @default(false) // Whether auto-refund was processed
   autoRefundAmount    Float?   @db.Real // Amount refunded
   serviceFeeDeducted  Float?   @db.Real // Service fee deducted from refund
-  cancellationReason  String?  // Reason for cancellation
+  cancellationReason  String? // Reason for cancellation
   rescheduleHistory   Json?    @default("[]") // JSON array of reschedule attempts
-  
-  // Missing fields used in cron jobs
-  refundProcessed            Boolean?  @default(false) // Whether refund was processed
-  refundAmount               Float?    @db.Real // Actual refund amount
-  cancellationFee            Float?    @db.Real // Fee deducted from refund
-  rescheduleNotificationSent Boolean?  @default(false) // Whether reschedule notification was sent
-  
-  business           Business  @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_businessid_fkey")
-  user               User      @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_clientid_fkey")
-  service            Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_serviceid_fkey")
-  staff              Staff?    @relation(fields: [staffId], references: [id], onUpdate: NoAction, map: "Booking_staffid_fkey")
-  reports            Report[]
-  declinedAppointment DeclinedAppointment[]
 
+  // Missing fields used in cron jobs
+  refundProcessed            Boolean? @default(false) // Whether refund was processed
+  refundAmount               Float?   @db.Real // Actual refund amount
+  cancellationFee            Float?   @db.Real // Fee deducted from refund
+  rescheduleNotificationSent Boolean? @default(false) // Whether reschedule notification was sent
+
+  business            Business                     @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_businessid_fkey")
+  user                User                         @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_clientid_fkey")
+  service             Service                      @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Booking_serviceid_fkey")
+  staff               Staff?                       @relation(fields: [staffId], references: [id], onUpdate: NoAction, map: "Booking_staffid_fkey")
+  reports             Report[]
+  declinedAppointment DeclinedAppointment[]
+  checkout                 BookingCheckout?            @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+  recurringRequest         RecurringAppointmentRequest? @relation(fields: [recurringRequestId], references: [id], onDelete: SetNull)
+  recurringGenerationQueue RecurringGenerationQueue?
+  reminderDeliveries      AppointmentReminderDelivery[]
+  payments                 BookingPayment[]
+
+  @@index([checkoutId], map: "idx_booking_checkout")
+  @@index([paymentStatus, requiresDirectPayment, date], map: "idx_booking_installment_balance")
   @@index([businessId], map: "idx_booking_business")
   @@index([clientId], map: "idx_booking_client")
   @@index([serviceId], map: "idx_booking_service")
   @@index([staffId], map: "idx_booking_staff")
-  
   // CRITICAL INDEXES FOR CRON JOBS (reduces compute by 80%)
   @@index([status, startNotificationSent, date], map: "idx_booking_cron_start_notify")
   @@index([status, startNotificationSent, endNotificationSent, date], map: "idx_booking_cron_end_notify")
@@ -162,6 +191,59 @@ model Booking {
   @@index([status, paymentStatus, date], map: "idx_booking_cron_payment")
   @@index([status, paymentStatus, refundProcessed], map: "idx_booking_cron_refund")
   @@index([rescheduleProposalStatus, rescheduleNotificationSent], map: "idx_booking_cron_reschedule")
+}
+
+model BookingCheckout {
+  id                   String           @id @default(dbgenerated("('checkout_'::text || gen_random_uuid())"))
+  clientId             String
+  status               String           @default("awaiting_payment")
+  planPercentage       Int
+  currency             String           @default("NGN")
+  totalAmount          Decimal          @db.Decimal(12, 2)
+  upfrontAmount        Decimal          @db.Decimal(12, 2)
+  gatewayReference     String           @unique
+  gatewayTransactionId String?          @unique
+  idempotencyKey       String
+  requestHash          String
+  expiresAt            DateTime         @db.Timestamptz(6)
+  verifiedAt           DateTime?        @db.Timestamptz(6)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  client               User             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  bookings             Booking[]
+  payments             BookingPayment[]
+
+  @@unique([clientId, idempotencyKey], map: "booking_checkout_client_idempotency")
+  @@index([status, expiresAt], map: "idx_booking_checkout_status")
+  @@index([clientId, createdAt], map: "idx_booking_checkout_client")
+}
+
+model BookingPayment {
+  id                String           @id @default(dbgenerated("('booking_payment_'::text || gen_random_uuid())"))
+  bookingId         String
+  checkoutId        String?
+  businessId        String?
+  kind              String
+  amount            Decimal          @db.Decimal(12, 2)
+  currency          String           @default("NGN")
+  method            String?
+  status            String           @default("completed")
+  providerReference String?
+  idempotencyKey    String?          @unique
+  recordedByUserId  String?
+  metadata          Json?
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  booking           Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  checkout          BookingCheckout? @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+  business          Business?        @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  recordedBy        User?            @relation("BookingPaymentRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([bookingId, kind, providerReference], map: "booking_payment_booking_kind_provider")
+  @@index([bookingId, createdAt], map: "idx_booking_payment_booking")
+  @@index([checkoutId], map: "idx_booking_payment_checkout")
+  @@index([businessId, createdAt], map: "idx_booking_payment_business")
+  @@index([kind, status, createdAt], map: "idx_booking_payment_status")
 }
 
 model Service {
@@ -233,7 +315,7 @@ model Staff {
 }
 
 model Business {
-  id                    String       @id @default(dbgenerated("('business_'::text || uuid_generate_v4())"))
+  id                    String                @id @default(dbgenerated("('business_'::text || uuid_generate_v4())"))
   name                  String
   description           String?
   address               String?
@@ -242,12 +324,14 @@ model Business {
   website               String?
   openingHours          String?
   location              String?
-  rating                Float?       @default(0)
-  reviewCount           Int?         @default(0)
-  balance               Float?       @default(0)
-  ownerId               String       @unique
-  createdAt             DateTime?    @default(now()) @db.Timestamptz(6)
-  updatedAt             DateTime?    @default(now()) @updatedAt @db.Timestamptz(6)
+  rating                Float?                @default(0)
+  reviewCount           Int?                  @default(0)
+  balance               Float?                @default(0)
+  feeDebtBalance        Decimal               @default(0) @db.Decimal(12, 2)
+  paidBookingCount      Int                   @default(0)
+  ownerId               String                @unique
+  createdAt             DateTime?             @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime?             @default(now()) @updatedAt @db.Timestamptz(6)
   profileImageUrl       String?
   serviceLocation       String?
   idType                String?
@@ -263,14 +347,15 @@ model Business {
   state                 String?
   zipCode               String?
   serviceAreas          String?
-  serviceArea           Int?         @default(15)
+  serviceArea           Int?                  @default(15)
   facialVerificationUrl String?
-  confirmed             Boolean?     @default(false)
-  latenessFeeEnabled    Boolean?     @default(false)
-  latenessFeeAmount     Float?       @default(0)
-  latenessFeeDuration   Int?         @default(10) // Duration in minutes for each fee interval
+  confirmed             Boolean?              @default(false)
+  latenessFeeEnabled    Boolean?              @default(false)
+  latenessFeeAmount     Float?                @default(0)
+  latenessFeeDuration   Int?                  @default(10) // Duration in minutes for each fee interval
   bookings              Booking[]
-  owner                 User         @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Business_ownerid_fkey")
+  bookingPayments       BookingPayment[]
+  owner                 User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Business_ownerid_fkey")
   businessReviews       Review[]
   services              Service[]
   staff                 Staff[]
@@ -296,20 +381,20 @@ model Review {
 }
 
 model Report {
-  id               String   @id @default(dbgenerated("('report_'::text || uuid_generate_v4())"))
-  bookingId        String
-  userId           String
-  reason           String
-  description      String?
-  attachments      String[] @default([])
-  paymentAmount    Float?
+  id                 String   @id @default(dbgenerated("('report_'::text || uuid_generate_v4())"))
+  bookingId          String
+  userId             String
+  reason             String
+  description        String?
+  attachments        String[] @default([])
+  paymentAmount      Float?
   paymentDescription String?
-  status           String   @default("pending")
-  createdAt        DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  status             String   @default("pending")
+  createdAt          DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
-  booking          Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([bookingId], map: "idx_report_booking")
   @@index([userId], map: "idx_report_user")
@@ -374,18 +459,18 @@ model VerificationToken {
 }
 
 model UserPreferences {
-  id                      String    @id @default(dbgenerated("('user_pref_'::text || uuid_generate_v4())"))
-  userId                  String    @unique
-  defaultRecurringAppointment Boolean? @default(false)
-  reminder48Hours         Boolean? @default(true)
-  reminder24Hours         Boolean? @default(true)
-  createdAt               DateTime? @default(now()) @db.Timestamptz(6)
-  updatedAt               DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
-  
-  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "UserPreferences_userid_fkey")
-  
-  @@index([userId], map: "idx_user_preferences_user")
+  id                          String    @id @default(dbgenerated("('user_pref_'::text || uuid_generate_v4())"))
+  userId                      String    @unique
+  defaultRecurringAppointment Boolean?  @default(false)
+  reminder48Hours             Boolean?  @default(true)
+  reminder24Hours             Boolean?  @default(true)
+  createdAt                   DateTime? @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "UserPreferences_userid_fkey")
+
   @@unique([userId], map: "unique_user_preferences_userId")
+  @@index([userId], map: "idx_user_preferences_user")
 }
 
 model SupportMessage {
@@ -398,17 +483,17 @@ model SupportMessage {
   isDeleted   Boolean?  @default(false)
   priority    String?   @default("normal")
   replyToId   String?
-  reactions   String?   // JSON string
+  reactions   String? // JSON string
   editedAt    DateTime?
-  editHistory String?   // JSON string
+  editHistory String? // JSON string
   createdAt   DateTime? @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
-  
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "SupportMessage_userid_fkey")
-  sender      User      @relation("SupportMessageSender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  parent      SupportMessage? @relation("SupportThread", fields: [replyToId], references: [id])
-  replies     SupportMessage[] @relation("SupportThread")
-  
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "SupportMessage_userid_fkey")
+  sender  User             @relation("SupportMessageSender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  parent  SupportMessage?  @relation("SupportThread", fields: [replyToId], references: [id])
+  replies SupportMessage[] @relation("SupportThread")
+
   @@index([userId], map: "idx_support_user")
   @@index([senderId], map: "idx_support_sender")
   @@index([isRead], map: "idx_support_is_read")
@@ -417,17 +502,17 @@ model SupportMessage {
 }
 
 model DeclinedAppointment {
-  id         String   @id @default(dbgenerated("('declined_'::text || uuid_generate_v4())"))
-  bookingId  String
-  businessId String
-  clientId   String
-  reason     String
-  refundAmount Float  @default(0)
-  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  id           String   @id @default(dbgenerated("('declined_'::text || uuid_generate_v4())"))
+  bookingId    String
+  businessId   String
+  clientId     String
+  reason       String
+  refundAmount Float    @default(0)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
 
-  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  client     User     @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  client   User     @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([bookingId], map: "idx_declined_booking")
   @@index([businessId], map: "idx_declined_business")
@@ -448,12 +533,12 @@ model BlogPost {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  blocks      BlogContentBlock[]
-  seoMeta     BlogSeoMeta?
-  design      BlogDesign?
-  categories  BlogPostCategory[]
-  tags        BlogPostTag[]
-  versions    BlogVersion[]
+  blocks     BlogContentBlock[]
+  seoMeta    BlogSeoMeta?
+  design     BlogDesign?
+  categories BlogPostCategory[]
+  tags       BlogPostTag[]
+  versions   BlogVersion[]
 
   @@index([siteId])
 }
@@ -474,72 +559,72 @@ model BlogContentBlock {
 }
 
 model BlogSeoMeta {
-  id             String   @id @default(dbgenerated("('seo_'::text || uuid_generate_v4())"))
-  postId         String   @unique
-  post           BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  metaTitle      String?
+  id              String   @id @default(dbgenerated("('seo_'::text || uuid_generate_v4())"))
+  postId          String   @unique
+  post            BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  metaTitle       String?
   metaDescription String?
-  ogTitle        String?
-  ogDescription  String?
-  ogImage        String?
-  twitterCard    String   @default("summary_large_image")
-  canonicalUrl   String?
-  noIndex        Boolean  @default(false)
-  noFollow       Boolean  @default(false)
-  schemaType     String   @default("BlogPosting")
-  customJsonLd   Json?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  ogTitle         String?
+  ogDescription   String?
+  ogImage         String?
+  twitterCard     String   @default("summary_large_image")
+  canonicalUrl    String?
+  noIndex         Boolean  @default(false)
+  noFollow        Boolean  @default(false)
+  schemaType      String   @default("BlogPosting")
+  customJsonLd    Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }
 
 model BlogDesign {
-  id           String   @id @default(dbgenerated("('des_'::text || uuid_generate_v4())"))
-  postId       String   @unique
-  post         BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  template     String   @default("single-column") // single-column, two-column, grid, magazine, full-width
-  fontFamily   String?  // e.g. 'Poppins', 'Inter', 'Georgia'
-  fontSize     String?  // e.g. 'base', 'lg', 'xl'
-  colorScheme  String?  // e.g. 'warm', 'cool', 'neutral', 'brand'
-  columnCount  Int?     @default(1) // 1, 2, 3
-  customCss    String?  // raw CSS overrides
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(dbgenerated("('des_'::text || uuid_generate_v4())"))
+  postId      String   @unique
+  post        BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  template    String   @default("single-column") // single-column, two-column, grid, magazine, full-width
+  fontFamily  String? // e.g. 'Poppins', 'Inter', 'Georgia'
+  fontSize    String? // e.g. 'base', 'lg', 'xl'
+  colorScheme String? // e.g. 'warm', 'cool', 'neutral', 'brand'
+  columnCount Int?     @default(1) // 1, 2, 3
+  customCss   String? // raw CSS overrides
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model BlogMedia {
-  id                String   @id @default(dbgenerated("('med_'::text || uuid_generate_v4())"))
-  url               String
-  fileType          String
-  altText           String?
-  caption           String?
+  id                 String   @id @default(dbgenerated("('med_'::text || uuid_generate_v4())"))
+  url                String
+  fileType           String
+  altText            String?
+  caption            String?
   cloudinaryPublicId String?
-  uploadedBy        String?
-  uploadedAt        DateTime @default(now())
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  uploadedBy         String?
+  uploadedAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 model BlogCategory {
-  id        String   @id @default(dbgenerated("('cat_'::text || uuid_generate_v4())"))
-  name      String
-  slug      String   @unique
-  siteId    String   @default("main_website")
+  id          String             @id @default(dbgenerated("('cat_'::text || uuid_generate_v4())"))
+  name        String
+  slug        String             @unique
+  siteId      String             @default("main_website")
   description String?
-  posts     BlogPostCategory[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  posts       BlogPostCategory[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   @@index([siteId])
 }
 
 model BlogTag {
-  id        String   @id @default(dbgenerated("('tag_'::text || uuid_generate_v4())"))
+  id        String        @id @default(dbgenerated("('tag_'::text || uuid_generate_v4())"))
   name      String
-  slug      String   @unique
-  siteId    String   @default("main_website")
+  slug      String        @unique
+  siteId    String        @default("main_website")
   posts     BlogPostTag[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 
   @@index([siteId])
 }
@@ -563,12 +648,12 @@ model BlogVersion {
 }
 
 model BlogPostCategory {
-  id        String   @id @default(dbgenerated("('bpc_'::text || uuid_generate_v4())"))
-  postId    String
-  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  id         String       @id @default(dbgenerated("('bpc_'::text || uuid_generate_v4())"))
+  postId     String
+  post       BlogPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
   categoryId String
-  category  BlogCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  category   BlogCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
 
   @@unique([postId, categoryId])
   @@index([postId])
@@ -580,7 +665,7 @@ model BlogPostTag {
   postId    String
   post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   tagId     String
-  tag       BlogTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tag       BlogTag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@unique([postId, tagId])
@@ -617,6 +702,13 @@ model Testimonial {
   @@index([siteId])
 }
 
+model PlatformSetting {
+  id                      String   @id @default("platform")
+  companyProfitPercentage Decimal  @default(10) @db.Decimal(5, 2)
+  createdAt               DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime @default(now()) @db.Timestamptz(6)
+}
+
 model SiteSetting {
   id        String   @id @default(dbgenerated("('setting_'::text || uuid_generate_v4())"))
   siteId    String   @default("main_website")
@@ -647,28 +739,28 @@ model ContentItem {
 }
 
 model WebsiteVisitor {
-  id            String    @id @default(dbgenerated("('visitor_'::text || uuid_generate_v4())"))
-  siteId        String    @default("main_website")
-  sessionId     String
-  fingerprint   String?
-  ipAddress     String?
-  userAgent     String?
-  referrer      String?
-  utmSource     String?
-  utmMedium     String?
-  utmCampaign   String?
-  landingPage   String?
-  deviceType    String?
-  browser       String?
-  os            String?
-  metadata      Json      @default("{}")
-  pageViews     Int       @default(1)
-  clicks        Int       @default(0)
-  duration      Int       @default(0)
-  email         String?
-  contact       String?
-  entryAt       DateTime  @default(now()) @db.Timestamptz(6)
-  lastActiveAt  DateTime  @default(now()) @db.Timestamptz(6)
+  id           String   @id @default(dbgenerated("('visitor_'::text || uuid_generate_v4())"))
+  siteId       String   @default("main_website")
+  sessionId    String
+  fingerprint  String?
+  ipAddress    String?
+  userAgent    String?
+  referrer     String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  landingPage  String?
+  deviceType   String?
+  browser      String?
+  os           String?
+  metadata     Json     @default("{}")
+  pageViews    Int      @default(1)
+  clicks       Int      @default(0)
+  duration     Int      @default(0)
+  email        String?
+  contact      String?
+  entryAt      DateTime @default(now()) @db.Timestamptz(6)
+  lastActiveAt DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([siteId])
   @@index([sessionId])
@@ -679,8 +771,8 @@ model WebsiteVisitor {
 }
 
 model VisitorEvent {
-  id              String    @id @default(dbgenerated("('event_'::text || uuid_generate_v4())"))
-  siteId          String    @default("main_website")
+  id              String   @id @default(dbgenerated("('event_'::text || uuid_generate_v4())"))
+  siteId          String   @default("main_website")
   sessionId       String
   visitorId       String?
   eventType       String
@@ -689,8 +781,8 @@ model VisitorEvent {
   elementId       String?
   elementText     String?
   elementSelector String?
-  metadata        Json      @default("{}")
-  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([siteId])
   @@index([sessionId])
@@ -724,20 +816,68 @@ model AuditLog {
 }
 
 model RecurringAppointmentRequest {
-  id               String   @id @default(dbgenerated("('rar_'::text || uuid_generate_v4())"))
-  businessId       String
-  serviceId        String
-  clientId         String
-  scheduledDate    DateTime @db.Timestamptz(6)
-  status           String   @default("pending")
-  paymentMethod    String?
+  id                String    @id @default(dbgenerated("('rar_'::text || uuid_generate_v4())"))
+  businessId        String
+  serviceId         String
+  clientId          String
+  staffId           String?
+  scheduledDate     DateTime  @db.Timestamptz(6)
+  servicePrice      Decimal?  @db.Decimal(12, 2)
+  serviceDuration   Int       @default(0)
+  occurrenceNumber  Int       @default(1)
+  status            String    @default("pending")
+  paymentMethod     String?
   originalBookingId String?
-  createdAt        DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt
+  bookings          Booking[]
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt
 
   @@index([businessId])
   @@index([serviceId])
   @@index([clientId])
   @@index([status])
   @@index([originalBookingId])
+  @@unique([originalBookingId, scheduledDate], map: "ux_recurring_request_series_date")
+  @@index([status, scheduledDate])
+}
+
+model RecurringGenerationQueue {
+  originalBookingId String   @id
+  lastScheduledDate DateTime @db.Timestamptz(6)
+  readyAt           DateTime @db.Timestamptz(6) @default(now())
+  status            String   @default("pending")
+  claimedAt         DateTime? @db.Timestamptz(6)
+  attempts          Int      @default(0)
+  lastError         String?
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt
+
+  booking Booking @relation(fields: [originalBookingId], references: [id], onDelete: Cascade)
+
+  @@index([readyAt, originalBookingId])
+  @@index([claimedAt, originalBookingId])
+}
+
+model AppointmentReminderDelivery {
+  id              String    @id @default(dbgenerated("('appt_reminder_'::text || gen_random_uuid())"))
+  bookingId       String
+  appointmentDate DateTime  @db.Timestamptz(6)
+  kind            String
+  channel         String
+  scheduledFor    DateTime  @db.Timestamptz(6)
+  status          String    @default("pending")
+  attempts        Int       @default(0)
+  nextAttemptAt   DateTime  @db.Timestamptz(6)
+  claimedAt       DateTime? @db.Timestamptz(6)
+  sentAt          DateTime? @db.Timestamptz(6)
+  lastError       String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, appointmentDate, kind, channel])
+  @@index([nextAttemptAt, id])
+  @@index([claimedAt, id])
+  @@index([bookingId, status])
 }

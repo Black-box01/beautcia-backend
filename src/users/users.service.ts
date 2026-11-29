@@ -17,11 +17,11 @@ export class UsersService {
       'SELECT * FROM "User" WHERE id = $1',
       [id],
     );
-    
+
     if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
-    
+
     return users[0];
   }
 
@@ -44,7 +44,7 @@ export class UsersService {
        ORDER BY u."createdAt" DESC`,
       [userId],
     );
-    
+
     return referrals;
   }
 
@@ -53,11 +53,11 @@ export class UsersService {
       'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
       [userId],
     );
-    
+
     if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
-    
+
     return users[0].favoriteBusinessIds || [];
   }
 
@@ -67,24 +67,24 @@ export class UsersService {
       'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
       [userId],
     );
-    
+
     if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
-    
+
     const currentFavorites = users[0].favoriteBusinessIds || [];
-    
+
     // Add business ID if not already present
     if (!currentFavorites.includes(businessId)) {
       currentFavorites.push(businessId);
-      
+
       // Update the user's favorites
       await this.databaseService.query(
         'UPDATE "User" SET "favoriteBusinessIds" = $1, "updatedAt" = NOW() WHERE id = $2',
         [currentFavorites, userId],
       );
     }
-    
+
     return { success: true, favoriteBusinessIds: currentFavorites };
   }
 
@@ -94,22 +94,24 @@ export class UsersService {
       'SELECT "favoriteBusinessIds" FROM "User" WHERE id = $1',
       [userId],
     );
-    
+
     if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
-    
+
     let currentFavorites = users[0].favoriteBusinessIds || [];
-    
+
     // Remove business ID if present
-    currentFavorites = currentFavorites.filter((id: string) => id !== businessId);
-    
+    currentFavorites = currentFavorites.filter(
+      (id: string) => id !== businessId,
+    );
+
     // Update the user's favorites
     await this.databaseService.query(
       'UPDATE "User" SET "favoriteBusinessIds" = $1, "updatedAt" = NOW() WHERE id = $2',
       [currentFavorites, userId],
     );
-    
+
     return { success: true, favoriteBusinessIds: currentFavorites };
   }
 
@@ -142,11 +144,11 @@ export class UsersService {
     `;
 
     const users = await this.databaseService.query(query, values);
-    
+
     if (users.length === 0) {
       throw new NotFoundException('User not found');
     }
-    
+
     return users[0];
   }
 

@@ -1,4 +1,10 @@
-import { IsString, IsDateString, IsOptional, IsEnum } from 'class-validator';
+import {
+  IsString,
+  IsDateString,
+  IsOptional,
+  IsEnum,
+  IsBoolean,
+} from 'class-validator';
 
 export enum PaymentMethod {
   BALANCE = 'balance',
@@ -23,4 +29,20 @@ export class CreateBookingDto {
   @IsOptional()
   @IsEnum(PaymentMethod)
   paymentMethod?: PaymentMethod;
+
+  @IsOptional()
+  @IsBoolean()
+  isRecurring?: boolean;
+
+  @IsOptional()
+  @IsString()
+  recurrenceInterval?: string;
+
+  @IsOptional()
+  @IsDateString()
+  recurrenceEndDate?: string;
+
+  @IsOptional()
+  @IsString()
+  recurrencePattern?: string;
 }

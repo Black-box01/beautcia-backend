@@ -46,7 +46,17 @@ export class ReportsController {
 
   // Admin endpoint - create dispute/report on behalf of any user (bypasses participant & time checks)
   @Post('admin')
-  async adminCreate(@Body() body: { bookingId: string; userId: string; reason: string; description?: string; status?: string; priority?: string }) {
+  async adminCreate(
+    @Body()
+    body: {
+      bookingId: string;
+      userId: string;
+      reason: string;
+      description?: string;
+      status?: string;
+      priority?: string;
+    },
+  ) {
     return this.reportsService.adminCreate(body);
   }
 }

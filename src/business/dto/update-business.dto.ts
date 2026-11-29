@@ -1,4 +1,12 @@
-import { IsOptional, IsString, IsNumber, IsBoolean, IsEmail, IsUrl, IsArray } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsNumber,
+  IsBoolean,
+  IsEmail,
+  IsUrl,
+  IsArray,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class UpdateBusinessDto {

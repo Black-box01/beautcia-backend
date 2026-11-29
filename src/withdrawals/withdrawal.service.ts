@@ -1,7 +1,7 @@
 import {
   Injectable,
+  BadRequestException,
   NotFoundException,
-  UnauthorizedException,
   Logger,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
@@ -18,7 +18,9 @@ export class WithdrawalService {
   async findAll() {
     this.logger.log('Getting all withdrawals for admin');
     const withdrawals = await this.databaseService.query(
-      `SELECT w.*, b.name as "businessName", b.balance as "businessBalance", b.email as "businessEmail", b.id as "businessId"
+      `SELECT w.*, b.name as "businessName", b.balance as "businessBalance",
+              b."feeDebtBalance", GREATEST(b.balance - b."feeDebtBalance", 0) as "availableWithdrawalBalance",
+              b.email as "businessEmail", b.id as "businessId"
        FROM "Withdrawal" w
        JOIN "Business" b ON w."businessId" = b.id
        ORDER BY w."createdAt" DESC`,
@@ -29,6 +31,8 @@ export class WithdrawalService {
       business: {
         name: w.businessName,
         balance: w.businessBalance ?? 0,
+        feeDebtBalance: Number(w.feeDebtBalance || 0),
+        availableWithdrawalBalance: Number(w.availableWithdrawalBalance || 0),
         email: w.businessEmail,
         id: w.businessId,
       },
@@ -50,94 +54,66 @@ export class WithdrawalService {
     this.logger.log(
       `Creating withdrawal for business ${businessId} with amount ${withdrawalData.amount}`,
     );
-    this.logger.log(
-      `Withdrawal data: ${JSON.stringify(withdrawalData)}`,
-    );
+    const amount = Math.round(Number(withdrawalData.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException(
+        'Withdrawal amount must be greater than zero',
+      );
+    }
+    if (Math.abs(amount - Number(withdrawalData.amount)) > 0.000001) {
+      throw new BadRequestException(
+        'Withdrawal amount can have at most two decimal places',
+      );
+    }
 
     try {
-      // Validate business exists
-      this.logger.log(`Validating business ${businessId} exists`);
-      const business = await this.databaseService.query(
-        'SELECT id, balance FROM "Business" WHERE id = $1',
-        [businessId],
+      const rows = await this.databaseService.query(
+        `WITH reserved AS (
+           UPDATE "Business"
+           SET balance = balance - $2, "updatedAt" = NOW()
+           WHERE id = $1 AND $2 > 0
+             AND balance - "feeDebtBalance" >= $2
+           RETURNING *
+         ), inserted AS (
+           INSERT INTO "Withdrawal"
+             ("businessId", amount, "accountName", "accountNumber", "bankName", status, "createdAt", "updatedAt")
+           SELECT $1, $2, $3, $4, $5, 'pending', NOW(), NOW()
+           FROM reserved
+           RETURNING *
+         )
+         SELECT to_jsonb(w) || jsonb_build_object(
+           'availableWithdrawalBalance', GREATEST(b.balance - b."feeDebtBalance", 0),
+           'feeDebtBalance', b."feeDebtBalance"
+         ) AS withdrawal
+         FROM inserted w JOIN reserved b ON b.id = w."businessId"`,
+        [
+          businessId,
+          amount,
+          withdrawalData.accountName,
+          withdrawalData.accountNumber,
+          withdrawalData.bankName,
+        ],
       );
-
-      if (business.length === 0) {
-        this.logger.warn(`Business with ID ${businessId} not found`);
-        throw new NotFoundException(`Business with ID ${businessId} not found`);
-      }
-
-      const businessBalance = business[0].balance || 0;
-      this.logger.log(`Business balance: ${businessBalance}`);
-
-      // Check if business has sufficient balance
-      if (businessBalance < withdrawalData.amount) {
-        this.logger.warn(
-          `Insufficient balance for withdrawal. Balance: ${businessBalance}, Requested: ${withdrawalData.amount}`,
+      if (rows.length === 0) {
+        const business = await this.databaseService.query(
+          'SELECT id, balance, "feeDebtBalance" FROM "Business" WHERE id = $1',
+          [businessId],
         );
-        throw new Error('Insufficient balance for withdrawal');
-      }
-
-      // Start transaction
-      this.logger.log('Starting database transaction');
-      await this.databaseService.beginTransaction();
-
-      try {
-        this.logger.log('Creating withdrawal record');
-        // Create withdrawal record
-        const withdrawal = await this.databaseService.query(
-          `INSERT INTO "Withdrawal" ("businessId", "amount", "accountName", "accountNumber", "bankName", "status", "createdAt", "updatedAt")
-           VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-           RETURNING *`,
-          [
-            businessId,
-            withdrawalData.amount,
-            withdrawalData.accountName,
-            withdrawalData.accountNumber,
-            withdrawalData.bankName,
-            'pending',
-          ],
-        );
-
-        this.logger.log(`Withdrawal record created with ID: ${withdrawal[0].id}`);
-
-        this.logger.log('Updating business balance');
-        // Reserve amount by deducting from business balance
-        await this.databaseService.query(
-          `UPDATE "Business" 
-           SET balance = balance - $1 
-           WHERE id = $2`,
-          [withdrawalData.amount, businessId],
-        );
-
-        this.logger.log('Business balance updated successfully');
-
-        // Commit transaction
-        this.logger.log('Committing transaction');
-        await this.databaseService.commitTransaction();
-
-        this.logger.log('Withdrawal created successfully');
-        return withdrawal[0];
-      } catch (error) {
-        this.logger.error('Error in transaction, rolling back:', error);
-        this.logger.error('Error stack:', error.stack);
-        // Rollback transaction on error
-        try {
-          await this.databaseService.rollbackTransaction();
-          this.logger.log('Transaction rolled back successfully');
-        } catch (rollbackError) {
-          this.logger.error('Error rolling back transaction:', rollbackError);
+        if (business.length === 0) {
+          throw new NotFoundException(
+            `Business with ID ${businessId} not found`,
+          );
         }
-        throw error;
+        throw new BadRequestException(
+          'Insufficient debt-adjusted balance for withdrawal',
+        );
       }
+      this.logger.log(
+        `Withdrawal created successfully for business ${businessId}`,
+      );
+      return rows[0].withdrawal;
     } catch (error) {
       this.logger.error('Error creating withdrawal:', error);
-      this.logger.error('Error details:', {
-        message: error.message,
-        stack: error.stack,
-        name: error.name,
-        code: error.code,
-      });
       throw error;
     }
   }
@@ -180,107 +156,64 @@ export class WithdrawalService {
   }
 
   /**
-   * Approve a withdrawal and deduct balance from business
+   * Approve a withdrawal whose funds were reserved at creation.
    */
   async approveWithdrawal(withdrawalId: string) {
     this.logger.log(`Approving withdrawal ${withdrawalId}`);
+    const rows = await this.databaseService.query(
+      `UPDATE "Withdrawal"
+       SET status = 'approved', "updatedAt" = NOW()
+       WHERE id = $1 AND status = 'pending'
+       RETURNING *`,
+      [withdrawalId],
+    );
 
-    // Get withdrawal details
-    const withdrawal = await this.getWithdrawalById(withdrawalId);
-
-    if (withdrawal.status !== 'pending') {
-      this.logger.warn(
+    if (rows.length === 0) {
+      const withdrawal = await this.getWithdrawalById(withdrawalId);
+      throw new Error(
         `Withdrawal is not in pending status. Current status: ${withdrawal.status}`,
       );
-      throw new Error('Withdrawal is not in pending status');
     }
 
-    // Start transaction
-    this.logger.log('Starting database transaction for approval');
-    await this.databaseService.beginTransaction();
-
-    try {
-      this.logger.log('Updating withdrawal status to approved');
-      // Update withdrawal status to approved
-      const updatedWithdrawal = await this.databaseService.query(
-        `UPDATE "Withdrawal" 
-         SET status = $1, "updatedAt" = NOW() 
-         WHERE id = $2 
-         RETURNING *`,
-        ['approved', withdrawalId],
-      );
-
-      // Note: Funds were already reserved when withdrawal was created
-      // No need to deduct from balance again
-
-      // Commit transaction
-      this.logger.log('Committing transaction for approval');
-      await this.databaseService.commitTransaction();
-
-      this.logger.log(`Withdrawal ${withdrawalId} approved successfully`);
-      return updatedWithdrawal[0];
-    } catch (error) {
-      this.logger.error('Error approving withdrawal:', error);
-      // Rollback transaction on error
-      this.logger.log('Rolling back transaction for approval');
-      await this.databaseService.rollbackTransaction();
-      throw error;
-    }
+    this.logger.log(`Withdrawal ${withdrawalId} approved successfully`);
+    return rows[0];
   }
 
   /**
-   * Decline a withdrawal and return funds to business balance
+   * Decline a withdrawal and release its reservation exactly once.
    */
   async declineWithdrawal(withdrawalId: string) {
     this.logger.log(`Declining withdrawal ${withdrawalId}`);
+    const rows = await this.databaseService.query(
+      `WITH claimed AS (
+         UPDATE "Withdrawal"
+         SET status = 'declined', "updatedAt" = NOW()
+         WHERE id = $1 AND status = 'pending'
+         RETURNING *
+       ), released AS (
+         UPDATE "Business" b
+         SET balance = b.balance + w.amount, "updatedAt" = NOW()
+         FROM claimed w
+         WHERE b.id = w."businessId"
+         RETURNING b.*
+       )
+       SELECT to_jsonb(w) || jsonb_build_object(
+         'availableWithdrawalBalance', GREATEST(b.balance - b."feeDebtBalance", 0),
+         'feeDebtBalance', b."feeDebtBalance"
+       ) AS withdrawal
+       FROM claimed w JOIN released b ON b.id = w."businessId"`,
+      [withdrawalId],
+    );
 
-    // Get withdrawal details
-    const withdrawal = await this.getWithdrawalById(withdrawalId);
-
-    if (withdrawal.status !== 'pending') {
-      this.logger.warn(
+    if (rows.length === 0) {
+      const withdrawal = await this.getWithdrawalById(withdrawalId);
+      throw new Error(
         `Withdrawal is not in pending status. Current status: ${withdrawal.status}`,
       );
-      throw new Error('Withdrawal is not in pending status');
     }
 
-    // Start transaction
-    this.logger.log('Starting database transaction for decline');
-    await this.databaseService.beginTransaction();
-
-    try {
-      this.logger.log('Updating withdrawal status to declined');
-      // Update withdrawal status to declined
-      const updatedWithdrawal = await this.databaseService.query(
-        `UPDATE "Withdrawal" 
-         SET status = $1, "updatedAt" = NOW() 
-         WHERE id = $2 
-         RETURNING *`,
-        ['declined', withdrawalId],
-      );
-
-      this.logger.log('Returning funds to business balance');
-      // Return amount to business balance
-      await this.databaseService.query(
-        `UPDATE "Business" 
-         SET balance = balance + $1 
-         WHERE id = $2`,
-        [withdrawal.amount, withdrawal.businessId],
-      );
-
-      // Commit transaction
-      this.logger.log('Committing transaction for decline');
-      await this.databaseService.commitTransaction();
-
-      this.logger.log(`Withdrawal ${withdrawalId} declined successfully`);
-      return updatedWithdrawal[0];
-    } catch (error) {
-      this.logger.error('Error declining withdrawal:', error);
-      // Rollback transaction on error
-      this.logger.log('Rolling back transaction for decline');
-      await this.databaseService.rollbackTransaction();
-      throw error;
-    }
+    this.logger.log(`Withdrawal ${withdrawalId} declined successfully`);
+    return rows[0].withdrawal;
   }
 
   /**
@@ -293,19 +226,14 @@ export class WithdrawalService {
     const values: any[] = [];
     let index = 1;
 
-    if (data.amount !== undefined) {
-      fields.push(`amount = $${index++}`);
-      values.push(data.amount);
-    }
-
-    if (data.businessId !== undefined) {
-      fields.push(`"businessId" = $${index++}`);
-      values.push(data.businessId);
-    }
-
-    if (data.status !== undefined) {
-      fields.push(`status = $${index++}`);
-      values.push(data.status);
+    if (
+      data.amount !== undefined ||
+      data.businessId !== undefined ||
+      data.status !== undefined
+    ) {
+      throw new BadRequestException(
+        'Withdrawal amount, business, and status must use the dedicated request and review actions',
+      );
     }
 
     if (data.accountName !== undefined) {

@@ -1,4 +1,11 @@
-import { IsNotEmpty, IsString, IsOptional, IsUUID, IsArray, IsNumber } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsString,
+  IsOptional,
+  IsUUID,
+  IsArray,
+  IsNumber,
+} from 'class-validator';
 
 export class CreateReportDto {
   @IsNotEmpty()

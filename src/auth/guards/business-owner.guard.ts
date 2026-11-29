@@ -26,14 +26,16 @@ export class BusinessOwnerGuard implements CanActivate {
 
     // Check if user exists (should be set by JwtAuthGuard)
     if (!user) {
-      this.logger.error('User object not found on request. Make sure JwtAuthGuard is applied before BusinessOwnerGuard.');
+      this.logger.error(
+        'User object not found on request. Make sure JwtAuthGuard is applied before BusinessOwnerGuard.',
+      );
       throw new ForbiddenException('Authentication required');
     }
 
     // Check if user is a business owner or admin
     const allowedRoles = ['business', 'admin', 'super_admin'];
     const userRole = user.role?.toLowerCase() || '';
-    
+
     if (!allowedRoles.includes(userRole)) {
       this.logger.warn(
         `User with role ${user.role} is not authorized for business actions`,

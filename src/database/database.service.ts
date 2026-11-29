@@ -76,7 +76,9 @@ export class DatabaseService {
     // Full SQL + parameter logging costs CPU and serializes params for every
     // query; keep it behind an env flag for local debugging only.
     if (process.env.LOG_SQL === 'true') {
-      this.logger.log(`Executing database query: ${query.substring(0, 100)}...`);
+      this.logger.log(
+        `Executing database query: ${query.substring(0, 100)}...`,
+      );
       this.logger.log(`With parameters: ${JSON.stringify(params)}`);
     }
     try {

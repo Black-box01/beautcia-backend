@@ -105,7 +105,13 @@ export class TransactionService {
   /**
    * Admin: Create a transaction for any user
    */
-  async adminCreateTransaction(body: { userId: string; amount: number; type: string; description?: string; status?: string }) {
+  async adminCreateTransaction(body: {
+    userId: string;
+    amount: number;
+    type: string;
+    description?: string;
+    status?: string;
+  }) {
     const { userId, amount, type, description, status } = body;
 
     // Verify user exists

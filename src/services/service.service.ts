@@ -118,17 +118,17 @@ export class ServiceService {
       bookings: bookingsByService.get(service.id) || [],
     }));
   }
-  
+
   async findAll() {
     const services = await this.databaseService.query(
       `SELECT s.*, b.name as "businessName" 
        FROM "Service" s 
        JOIN "Business" b ON s."businessId" = b.id`,
     );
-  
+
     return this.enrichServicesWithDetails(services);
   }
-  
+
   async findByBusiness(businessId: string) {
     const services = await this.databaseService.query(
       `SELECT s.*, b.name as "businessName"
@@ -137,7 +137,7 @@ export class ServiceService {
        WHERE s."businessId" = $1`,
       [businessId],
     );
-  
+
     return this.enrichServicesWithDetails(services);
   }
 

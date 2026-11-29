@@ -174,7 +174,9 @@ export class CacheService {
     return value;
   }
 
-  private async execute<T>(operation: () => Promise<T>): Promise<ExecuteResult<T>> {
+  private async execute<T>(
+    operation: () => Promise<T>,
+  ): Promise<ExecuteResult<T>> {
     if (!this.redis || Date.now() < this.bypassUntil) return { ok: false };
     try {
       const value = await withTimeout(operation(), OP_TIMEOUT_MS);

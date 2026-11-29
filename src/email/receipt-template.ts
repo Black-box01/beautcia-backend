@@ -21,8 +21,10 @@ export interface ReceiptData {
 }
 
 export function generateReceiptHTML(data: ReceiptData): string {
-  const logoUrl = process.env.RECEIPT_LOGO_URL || 'https://beautcia-backend.vercel.app/logo.png';
-  
+  const logoUrl =
+    process.env.RECEIPT_LOGO_URL ||
+    'https://beautcia-backend.vercel.app/logo.png';
+
   const formatCurrency = (amount: number): string => {
     return `₦${amount.toLocaleString('en-NG')}`;
   };

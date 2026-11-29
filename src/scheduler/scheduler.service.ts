@@ -2,6 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import {
+  calculateCancellation,
+  getBookingServicePrice,
+  getEffectivePlatformFeeRate,
+} from '../platform-settings/commission.util';
+import { BookingCheckoutService } from '../booking-payments/booking-checkout.service';
+import { BookingSettlementService } from '../booking-payments/booking-settlement.service';
+import { BookingRefundService } from '../booking-payments/booking-refund.service';
 
 @Injectable()
 export class SchedulerService {
@@ -11,6 +20,10 @@ export class SchedulerService {
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
     private readonly notificationService: NotificationsService,
+    private readonly platformSettingsService: PlatformSettingsService,
+    private readonly bookingCheckoutService: BookingCheckoutService,
+    private readonly bookingSettlementService: BookingSettlementService,
+    private readonly bookingRefundService: BookingRefundService,
   ) {}
 
   async handleAppointmentStart() {
@@ -178,12 +191,13 @@ export class SchedulerService {
     this.logger.debug('Checking for expired pending appointments...');
 
     try {
+      await this.bookingCheckoutService.expireDueCheckouts();
+
       // Find pending bookings where the appointment date/time has passed
       // These are appointments that were never accepted by the vendor
       const expiredBookings = await this.databaseService.query(`
         SELECT b.*, 
-               s.name as "serviceName", s.price as "servicePrice",
-               s."homeServicePrice", s."onSitePrice",
+               s.name as "serviceName",
                u.email as "clientEmail", u.name as "clientName", u."pushToken",
                bus.name as "businessName", bus.email as "businessEmail",
                bus."ownerId" as "businessOwnerId"
@@ -200,68 +214,94 @@ export class SchedulerService {
         return;
       }
 
-      this.logger.log(`Found ${expiredBookings.length} expired pending appointments to cancel`);
+      this.logger.log(
+        `Found ${expiredBookings.length} expired pending appointments to cancel`,
+      );
 
       for (const booking of expiredBookings) {
         try {
-          // Calculate service price based on location preference
-          let servicePrice = booking.servicePrice;
-          if (booking.notes && booking.notes.includes('home service') && booking.homeServicePrice) {
-            servicePrice = booking.homeServicePrice;
-          } else if (booking.notes && booking.notes.includes('on-site service') && booking.onSitePrice) {
-            servicePrice = booking.onSitePrice;
-          } else if (booking.notes && booking.notes.includes('home') && booking.homeServicePrice) {
-            servicePrice = booking.homeServicePrice;
+          if (booking.paymentChannel === 'flutterwave') {
+            const refunded =
+              await this.bookingRefundService.cancelGatewayBooking(
+                booking.id,
+                'expired',
+              );
+            await this.databaseService.query(
+              `UPDATE "Booking" SET "cancellationReason" = $1 WHERE id = $2`,
+              [
+                'Auto-cancelled: Vendor did not accept before appointment time',
+                booking.id,
+              ],
+            );
+            await this.databaseService.query(
+              `INSERT INTO "DeclinedAppointment" ("bookingId", "businessId", "clientId", reason, "refundAmount")
+               VALUES ($1, $2, $3, $4, $5)`,
+              [
+                booking.id,
+                booking.businessId,
+                booking.clientId,
+                'Auto-cancelled: Vendor did not accept before appointment time',
+                Number(refunded.refundAmount || 0),
+              ],
+            );
+            await this.emailService.sendEmail(
+              booking.clientEmail,
+              'Appointment Auto-Cancelled',
+              `<p>Your appointment expired because the business did not accept it. ₦${Number(refunded.refundAmount || 0).toFixed(2)} will be returned to your original payment method.</p>`,
+            );
+            continue;
           }
 
-          let refundAmount = 0;
-
-          // Process refund if payment was made
-          if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'paid_to_business') {
-            refundAmount = servicePrice;
-
-            // Refund client's wallet with full amount
-            try {
-              await this.databaseService.query(
-                'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
-                [refundAmount, booking.clientId],
-              );
-
-              this.logger.log(
-                `Refunded ${refundAmount} to client ${booking.clientId} for expired booking ${booking.id}`,
-              );
-            } catch (balanceError) {
-              console.error('Error refunding user balance for expired booking:', {
-                bookingId: booking.id,
-                message: balanceError.message,
-                code: balanceError.code,
-              });
-            }
-          }
-
-          // Update booking status to 'expired' (different from cancelled/declined)
-          await this.databaseService.query(
-            `UPDATE "Booking" 
-             SET status = 'expired', 
-                 "updatedAt" = NOW(),
-                 "cancellationReason" = 'Auto-cancelled: Vendor did not accept before appointment time'
-             WHERE id = $1`,
-            [booking.id],
+          const servicePrice = getBookingServicePrice(booking);
+          const reason =
+            'Auto-cancelled: Vendor did not accept before appointment time';
+          const claimed = await this.databaseService.query(
+            `WITH claimed AS (
+               UPDATE "Booking" b
+               SET status = 'expired',
+                   "refundProcessed" = TRUE,
+                   "refundAmount" = CASE
+                     WHEN b."paymentStatus" IN ('paid', 'held_in_escrow') THEN $3::real
+                     ELSE 0
+                   END,
+                   "cancellationFee" = 0,
+                   "platformFeeAmount" = 0,
+                   "businessPaymentAmount" = 0,
+                   "updatedAt" = NOW(),
+                   "cancellationReason" = $2
+               WHERE b.id = $1
+                 AND b.status = 'pending'
+                 AND b."paymentChannel" <> 'flutterwave'
+                 AND b."settledAt" IS NULL
+               RETURNING b.id, b."clientId", b."businessId", b."refundAmount"
+             ), refunded AS (
+               UPDATE "User" u
+               SET "balance" = COALESCE(u."balance", 0) + c."refundAmount"
+               FROM claimed c
+               WHERE u.id = c."clientId" AND c."refundAmount" > 0
+               RETURNING u.id
+             ), declined AS (
+               INSERT INTO "DeclinedAppointment"
+                 ("bookingId", "businessId", "clientId", "reason", "refundAmount")
+               SELECT c.id, c."businessId", c."clientId", $2, c."refundAmount"
+               FROM claimed c
+               RETURNING id
+             ), refund_tx AS (
+               INSERT INTO "Transaction"
+                 (id, "userId", type, amount, status, description, "createdAt")
+               SELECT 'transaction_' || gen_random_uuid(), c."clientId",
+                      'cancellation_refund', c."refundAmount", 'completed',
+                      'Refund for expired appointment (vendor did not accept)', NOW()
+               FROM claimed c
+               WHERE c."refundAmount" > 0
+               RETURNING id
+             )
+             SELECT id, "refundAmount" FROM claimed`,
+            [booking.id, reason, servicePrice],
           );
+          if (claimed.length === 0) continue;
 
-          // Insert into DeclinedAppointment table for tracking
-          await this.databaseService.query(
-            `INSERT INTO "DeclinedAppointment" 
-             ("bookingId", "businessId", "clientId", "reason", "refundAmount")
-             VALUES ($1, $2, $3, $4, $5)`,
-            [
-              booking.id,
-              booking.businessId,
-              booking.clientId,
-              'Auto-cancelled: Vendor did not accept before appointment time',
-              refundAmount,
-            ],
-          );
+          const refundAmount = Number(claimed[0].refundAmount || 0);
 
           // Send email notification to client
           const bookingDate = new Date(booking.date);
@@ -273,8 +313,8 @@ export class SchedulerService {
 
           await this.emailService.sendEmail(
             booking.clientEmail,
-            refundAmount > 0 
-              ? 'Appointment Auto-Cancelled - Full Refund Processed' 
+            refundAmount > 0
+              ? 'Appointment Auto-Cancelled - Full Refund Processed'
               : 'Appointment Auto-Cancelled',
             `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -291,13 +331,17 @@ export class SchedulerService {
                     <li><strong>Reason:</strong> Vendor did not accept before appointment time</li>
                   </ul>
                 </div>
-                ${refundAmount > 0 ? `
+                ${
+                  refundAmount > 0
+                    ? `
                   <div style="background-color: #e8f5e9; padding: 15px; border-radius: 8px; border-left: 4px solid #4caf50;">
                     <h3 style="margin-top: 0; color: #2e7d32;">💰 Refund Processed</h3>
                     <p style="margin: 5px 0;"><strong>Refund Amount:</strong> ₦${refundAmount.toFixed(2)}</p>
                     <p style="margin: 5px 0;">The full amount has been refunded to your wallet balance.</p>
                   </div>
-                ` : ''}
+                `
+                    : ''
+                }
                 <p style="margin-top: 20px;">We apologize for the inconvenience. You can book another appointment with this or a different vendor.</p>
                 <br>
                 <p>Best regards,<br>The Beautcia Team</p>
@@ -355,180 +399,73 @@ export class SchedulerService {
    * Runs every 10 minutes to check for completed appointments ready for payment
    */
   async handleAutoPaymentProcessing() {
-    this.logger.debug('Checking for completed appointments ready for auto-payment...');
+    this.logger.debug(
+      'Checking for completed appointments ready for auto-payment...',
+    );
 
     try {
-      // Find completed bookings where:
-      // 1. Status is 'completed'
-      // 2. Payment status is NOT 'paid_to_business' (not yet paid to business)
-      // 3. Appointment time + 30 minutes has passed (dispute window expired)
-      // 4. No pending reports
       const completedBookings = await this.databaseService.query(`
-        SELECT b.*, 
-               s.name as "serviceName", s.price as "servicePrice",
-               s."homeServicePrice", s."onSitePrice",
-               u.email as "clientEmail", u.name as "clientName",
-               bus.name as "businessName", bus.email as "businessEmail",
-               bus."ownerId" as "businessOwnerId", bus."balance" as "businessBalance"
+        SELECT b.id, b."businessId", b.date,
+               s.name AS "serviceName",
+               bus.name AS "businessName", bus.email AS "businessEmail",
+               bus."ownerId" AS "businessOwnerId"
         FROM "Booking" b
-        JOIN "Service" s ON b."serviceId" = s.id
-        JOIN "User" u ON b."clientId" = u.id
-        JOIN "Business" bus ON b."businessId" = bus.id
+        JOIN "Service" s ON s.id = b."serviceId"
+        JOIN "Business" bus ON bus.id = b."businessId"
+        LEFT JOIN "BookingCheckout" c ON c.id = b."checkoutId"
         WHERE b.status = 'completed'
-          AND b."paymentStatus" IN ('held_in_escrow', 'pending')
+          AND b."paymentStatus" = 'held_in_escrow'
+          AND b."requiresDirectPayment" = FALSE
+          AND b."settledAt" IS NULL
           AND (b.date + INTERVAL '30 minutes') <= NOW()
+          AND (b."paymentChannel" <> 'flutterwave'
+            OR c.status IN ('paid', 'partially_refunded'))
           AND NOT EXISTS (
-            SELECT 1 FROM "Report" r 
-            WHERE r."bookingId" = b.id 
-            AND r.status = 'pending'
+            SELECT 1 FROM "Report" r
+            WHERE r."bookingId" = b.id AND r.status = 'pending'
           )
+        ORDER BY b.date ASC
+        LIMIT 100
       `);
 
-      if (completedBookings.length === 0) {
-        return;
-      }
-
-      this.logger.log(`Found ${completedBookings.length} completed appointments ready for auto-payment`);
+      this.logger.log(
+        `Found ${completedBookings.length} completed appointments ready for auto-payment`,
+      );
 
       for (const booking of completedBookings) {
         try {
-          // Calculate service price based on location preference
-          let servicePrice = booking.servicePrice;
-          const notes = booking.notes?.toLowerCase() || '';
-          
-          if (
-            (notes.includes('home service') || notes.includes('location preference: home')) &&
-            booking.homeServicePrice
-          ) {
-            servicePrice = booking.homeServicePrice;
-          } else if (
-            (notes.includes('on-site service') || notes.includes('office service') || 
-             notes.includes('location preference: office') || notes.includes('location preference: onsite')) &&
-            booking.onSitePrice
-          ) {
-            servicePrice = booking.onSitePrice;
-          }
-
-          const completedCountResult = await this.databaseService.query(
-            `SELECT COUNT(*) as count FROM "Booking" 
-             WHERE "businessId" = $1 AND status IN ('completed', 'paid') 
-             AND "paymentStatus" = 'paid_to_business'`,
-            [booking.businessId],
-          );
-          const completedCount = parseInt(completedCountResult[0]?.count || '0', 10);
-          const isFreeBooking = completedCount < 3;
-          const businessPayment = isFreeBooking ? servicePrice : servicePrice * 0.9;
-          const commission = isFreeBooking ? 0 : servicePrice * 0.1;
-
-          // Credit business wallet
-          await this.databaseService.query(
-            'UPDATE "Business" SET "balance" = "balance" + $1 WHERE id = $2',
-            [businessPayment, booking.businessId],
-          );
-
-          // Update booking payment status
-          await this.databaseService.query(
-            `UPDATE "Booking" 
-             SET status = 'paid', 
-                 "paymentStatus" = 'paid_to_business',
-                 "updatedAt" = NOW()
-             WHERE id = $1`,
-            [booking.id],
-          );
-
-          // Record transaction
-          const { v4: uuidv4 } = require('uuid');
-          const transactionId = uuidv4();
-          
-          await this.databaseService.query(
-            `INSERT INTO "Transaction" 
-             (id, "userId", type, amount, status, description, "createdAt")
-             VALUES ($1, $2, 'appointment_payment', $3, 'completed', 
-                     'Auto-payment for completed appointment (30-min dispute window expired)', NOW())`,
-            [transactionId, booking.businessId, businessPayment],
-          );
-
-          // Send email notification to business
-          const bookingDate = new Date(booking.date);
-          const formattedDate = bookingDate.toLocaleDateString();
-          const formattedTime = bookingDate.toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
+          const settlement =
+            await this.bookingSettlementService.settleFullPayment(
+              booking.id,
+              {},
+              'paid',
+            );
+          const walletCredit = Number(settlement.businessPaymentAmount || 0);
+          const fee = Number(settlement.platformFeeAmount || 0);
+          const debt = Number(settlement.feeDebtBalance || 0);
 
           await this.emailService.sendEmail(
             booking.businessEmail,
             'Payment Automatically Processed',
-            `
-              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                <h1 style="color: #4caf50;">Payment Received</h1>
-                <p>Hello ${booking.businessName},</p>
-                <p>A payment has been automatically processed for a completed appointment. The 30-minute dispute window has expired with no reports filed.</p>
-                <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
-                  <h3 style="margin-top: 0;">Appointment Details:</h3>
-                  <ul style="list-style: none; padding: 0;">
-                    <li><strong>Service:</strong> ${booking.serviceName}</li>
-                    <li><strong>Client:</strong> ${booking.clientName}</li>
-                    <li><strong>Date:</strong> ${formattedDate}</li>
-                    <li><strong>Time:</strong> ${formattedTime}</li>
-                  </ul>
-                </div>
-                <div style="background-color: #e8f5e9; padding: 15px; border-radius: 8px; border-left: 4px solid #4caf50;">
-                  <h3 style="margin-top: 0; color: #2e7d32;">💰 Payment Summary:</h3>
-                  <p style="margin: 5px 0;"><strong>Service Price:</strong> ₦${servicePrice.toFixed(2)}</p>
-                  <p style="margin: 5px 0;"><strong>Your Payment (90%):</strong> ₦${businessPayment.toFixed(2)}</p>
-                  <p style="margin: 5px 0;"><strong>Platform Fee (10%):</strong> ₦${commission.toFixed(2)}</p>
-                  <p style="margin: 10px 0 5px 0;"><strong>Amount Added to Wallet:</strong> ₦${businessPayment.toFixed(2)}</p>
-                </div>
-                <p style="margin-top: 20px;">The payment has been added to your wallet balance and is available for withdrawal.</p>
-                <br>
-                <p>Best regards,<br>The Beautcia Team</p>
-              </div>
-            `,
+            `<p>Your completed appointment has been settled after the dispute window.</p>
+             <p>Service: ${booking.serviceName}</p>
+             <p>Wallet credit: ₦${walletCredit.toFixed(2)}</p>
+             <p>Platform fee: ₦${fee.toFixed(2)}</p>
+             <p>Remaining fee debt: ₦${debt.toFixed(2)}</p>`,
           );
-
-          // Send email notification to client
-          await this.emailService.sendEmail(
-            booking.clientEmail,
-            'Payment Processed for Your Appointment',
-            `
-              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                <h1 style="color: #B8956A;">Payment Completed</h1>
-                <p>Hello ${booking.clientName},</p>
-                <p>The payment for your completed appointment has been processed automatically.</p>
-                <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
-                  <h3 style="margin-top: 0;">Appointment Details:</h3>
-                  <ul style="list-style: none; padding: 0;">
-                    <li><strong>Service:</strong> ${booking.serviceName}</li>
-                    <li><strong>Business:</strong> ${booking.businessName}</li>
-                    <li><strong>Date:</strong> ${formattedDate}</li>
-                    <li><strong>Time:</strong> ${formattedTime}</li>
-                    <li><strong>Amount Paid:</strong> ₦${servicePrice.toFixed(2)}</li>
-                  </ul>
-                </div>
-                <p>Thank you for using Beautcia! We hope you enjoyed the service.</p>
-                <br>
-                <p>Best regards,<br>The Beautcia Team</p>
-              </div>
-            `,
-          );
-
-          // Send push notification to business owner
-          const businessOwners = await this.databaseService.query(
+          const owner = await this.databaseService.query(
             'SELECT "pushToken" FROM "User" WHERE id = $1',
             [booking.businessOwnerId],
           );
-
-          if (businessOwners.length > 0 && businessOwners[0].pushToken) {
+          if (owner[0]?.pushToken) {
             await this.notificationService.sendPushNotificationByToken(
-              businessOwners[0].pushToken,
-              '💰 Payment Received',
-              `₦${businessPayment.toFixed(2)} has been added to your wallet for ${booking.serviceName}`,
+              owner[0].pushToken,
+              'Payment received',
+              `₦${walletCredit.toFixed(2)} wallet credit was recorded for ${booking.serviceName}.`,
             );
           }
-
           this.logger.log(
-            `Auto-processed payment for booking ${booking.id}: ₦${businessPayment} to business`,
+            `Settled booking ${booking.id}: wallet credit ₦${walletCredit.toFixed(2)}`,
           );
         } catch (error) {
           this.logger.error(
@@ -547,7 +484,9 @@ export class SchedulerService {
    * Runs every 5 minutes to check for appointments that need refunds
    */
   async handleCancellationRefunds() {
-    this.logger.debug('Checking for cancelled/declined appointments needing refunds...');
+    this.logger.debug(
+      'Checking for cancelled/declined appointments needing refunds...',
+    );
 
     try {
       // Find cancelled/declined bookings where:
@@ -556,13 +495,13 @@ export class SchedulerService {
       // 3. Has not been refunded yet (refundProcessed = false or null)
       const cancelledBookings = await this.databaseService.query(`
         SELECT b.*, 
-               s.name as "serviceName", s.price as "servicePrice",
-               s."homeServicePrice", s."onSitePrice",
+               s.name as "serviceName",
                u.email as "clientEmail", u.name as "clientName", u."pushToken"
         FROM "Booking" b
         JOIN "Service" s ON b."serviceId" = s.id
         JOIN "User" u ON b."clientId" = u.id
         WHERE b.status IN ('cancelled', 'rejected')
+          AND b."paymentChannel" <> 'flutterwave'
           AND b."paymentStatus" = 'held_in_escrow'
           AND (b."refundProcessed" IS NULL OR b."refundProcessed" = false)
       `);
@@ -571,59 +510,72 @@ export class SchedulerService {
         return;
       }
 
-      this.logger.log(`Found ${cancelledBookings.length} cancelled/declined appointments needing refunds`);
+      this.logger.log(
+        `Found ${cancelledBookings.length} cancelled/declined appointments needing refunds`,
+      );
 
       for (const booking of cancelledBookings) {
         try {
-          // Calculate service price based on location preference
-          let servicePrice = booking.servicePrice;
-          const notes = booking.notes?.toLowerCase() || '';
-          
-          if (
-            (notes.includes('home service') || notes.includes('location preference: home')) &&
-            booking.homeServicePrice
-          ) {
-            servicePrice = booking.homeServicePrice;
-          } else if (
-            (notes.includes('on-site service') || notes.includes('office service') || 
-             notes.includes('location preference: office') || notes.includes('location preference: onsite')) &&
-            booking.onSitePrice
-          ) {
-            servicePrice = booking.onSitePrice;
-          }
-
-          // Calculate refund amount (90% - 10% cancellation fee)
-          const cancellationFee = servicePrice * 0.1;
-          const refundAmount = servicePrice - cancellationFee;
-
-          // Refund client wallet (90%)
-          await this.databaseService.query(
-            'UPDATE "User" SET "balance" = "balance" + $1 WHERE id = $2',
-            [refundAmount, booking.clientId],
+          const servicePrice = getBookingServicePrice(booking);
+          const configuredRate =
+            await this.platformSettingsService.getCompanyProfitPercentage();
+          const platformFeeRate = getEffectivePlatformFeeRate(
+            booking.platformFeeRate,
+            configuredRate,
           );
+          const cancellation =
+            booking.status === 'rejected'
+              ? { cancellationFee: 0, refundAmount: servicePrice }
+              : calculateCancellation(servicePrice, platformFeeRate);
+          const { cancellationFee, refundAmount } = cancellation;
 
-          // Mark refund as processed
-          await this.databaseService.query(
-            `UPDATE "Booking" 
-             SET "refundProcessed" = true, 
-                 "refundAmount" = $1,
-                 "cancellationFee" = $2,
-                 "updatedAt" = NOW()
-             WHERE id = $3`,
-            [refundAmount, cancellationFee, booking.id],
+          // Claim the refund, credit the wallet and write the ledger atomically so
+          // the backend scheduler and Worker cannot both refund the same booking.
+          const claimed = await this.databaseService.query(
+            `WITH claimed AS (
+               UPDATE "Booking" b
+               SET "refundProcessed" = TRUE,
+                   "refundAmount" = $2::real,
+                   "cancellationFee" = $3::real,
+                   "platformFeeAmount" = $3::real,
+                   "businessPaymentAmount" = 0,
+                   "updatedAt" = NOW()
+               WHERE b.id = $1
+                 AND b.status IN ('cancelled', 'rejected')
+                 AND b."paymentChannel" <> 'flutterwave'
+                 AND b."paymentStatus" = 'held_in_escrow'
+                 AND b."refundProcessed" IS NOT TRUE
+                 AND b."settledAt" IS NULL
+               RETURNING b.id, b."clientId", b.status
+             ), refunded AS (
+               UPDATE "User" u
+               SET "balance" = COALESCE(u."balance", 0) + $2::real
+               FROM claimed c
+               WHERE u.id = c."clientId" AND $2::real > 0
+               RETURNING u.id
+             ), refund_tx AS (
+               INSERT INTO "Transaction"
+                 (id, "userId", type, amount, status, description, "createdAt")
+               SELECT 'transaction_' || gen_random_uuid(), c."clientId",
+                      'cancellation_refund', $2::real, 'completed',
+                      CASE WHEN c.status = 'rejected'
+                        THEN 'Full refund for business-declined appointment'
+                        ELSE 'Refund for cancelled appointment (' || $5 || '% platform fee)'
+                      END, NOW()
+               FROM claimed c
+               WHERE $2::real > 0
+               RETURNING id
+             )
+             SELECT id FROM claimed`,
+            [
+              booking.id,
+              refundAmount,
+              cancellationFee,
+              booking.status === 'rejected',
+              platformFeeRate,
+            ],
           );
-
-          // Record transaction
-          const { v4: uuidv4 } = require('uuid');
-          const transactionId = uuidv4();
-          
-          await this.databaseService.query(
-            `INSERT INTO "Transaction" 
-             (id, "userId", type, amount, status, description, "createdAt")
-             VALUES ($1, $2, 'cancellation_refund', $3, 'completed', 
-                     'Refund for cancelled appointment (90% after 10% fee)', NOW())`,
-            [transactionId, booking.clientId, refundAmount],
-          );
+          if (claimed.length === 0) continue;
 
           // Send email notification to client
           const bookingDate = new Date(booking.date);
@@ -653,7 +605,7 @@ export class SchedulerService {
                 <div style="background-color: #FFF7FA; padding: 15px; border-radius: 8px; border-left: 4px solid #8B5E3C;">
                   <h3 style="margin-top: 0; color: #8B5E3C;">💰 Refund Summary:</h3>
                   <p style="margin: 5px 0;"><strong>Original Amount:</strong> ₦${servicePrice.toFixed(2)}</p>
-                  <p style="margin: 5px 0;"><strong>Cancellation Fee (10%):</strong> -₦${cancellationFee.toFixed(2)}</p>
+                  <p style="margin: 5px 0;"><strong>Cancellation Fee (${booking.status === 'rejected' ? 'Waived' : `${platformFeeRate}%`}):</strong> -₦${cancellationFee.toFixed(2)}</p>
                   <p style="margin: 10px 0 5px 0; font-size: 18px; font-weight: bold; color: #8B5E3C;"><strong>Refund Amount:</strong> ₦${refundAmount.toFixed(2)}</p>
                 </div>
                 <p style="margin-top: 20px;">The refund has been added back to your wallet balance.</p>
@@ -714,19 +666,23 @@ export class SchedulerService {
         return;
       }
 
-      this.logger.log(`Found ${rescheduleBookings.length} reschedule notifications to send`);
+      this.logger.log(
+        `Found ${rescheduleBookings.length} reschedule notifications to send`,
+      );
 
       for (const booking of rescheduleBookings) {
         try {
           const originalDate = new Date(booking.date);
-          const proposedDate = new Date(booking.rescheduleProposedDate || booking.date);
-          
+          const proposedDate = new Date(
+            booking.rescheduleProposedDate || booking.date,
+          );
+
           const formattedOriginalDate = originalDate.toLocaleDateString();
           const formattedOriginalTime = originalDate.toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
           });
-          
+
           const formattedNewDate = proposedDate.toLocaleDateString();
           const formattedNewTime = proposedDate.toLocaleTimeString([], {
             hour: '2-digit',

@@ -7,6 +7,7 @@ import { ConfigModule } from '@nestjs/config';
 import { UserModule } from './users/user.module';
 import { ServiceModule } from './services/service.module';
 import { BookingModule } from './bookings/booking.module';
+import { BookingPaymentsModule } from './booking-payments/booking-payments.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { SupportModule } from './support/support.module';
 import { EmailModule } from './email/email.module';
@@ -34,6 +35,7 @@ import { SiteContentModule } from './site-content/site-content.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { AppVersionModule } from './app-version/app-version.module';
 import { CacheModule } from './cache/cache.module';
+import { PlatformSettingsModule } from './platform-settings/platform-settings.module';
 
 @Module({
   imports: [
@@ -47,6 +49,7 @@ import { CacheModule } from './cache/cache.module';
     StaffModule,
     ServiceModule,
     BookingModule,
+    BookingPaymentsModule,
     ReviewsModule,
     MessagingModule,
     EmailModule,
@@ -70,6 +73,7 @@ import { CacheModule } from './cache/cache.module';
     AuditLogModule,
     AppVersionModule,
     CacheModule,
+    PlatformSettingsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

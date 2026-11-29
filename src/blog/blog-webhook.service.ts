@@ -19,7 +19,9 @@ export class BlogWebhookService {
   }): Promise<void> {
     const webhookUrl = process.env.BLOG_PUBLISH_WEBHOOK_URL;
     if (!webhookUrl) {
-      this.logger.log('BLOG_PUBLISH_WEBHOOK_URL not configured — skipping publish webhook');
+      this.logger.log(
+        'BLOG_PUBLISH_WEBHOOK_URL not configured — skipping publish webhook',
+      );
       return;
     }
 

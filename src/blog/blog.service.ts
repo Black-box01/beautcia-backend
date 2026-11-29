@@ -23,11 +23,13 @@ export class BlogService {
   }
 
   async findAll(siteId = 'main_website', status?: string): Promise<any[]> {
-    let query = 'SELECT * FROM "BlogPost" WHERE "siteId" = $1 ORDER BY "createdAt" DESC';
+    let query =
+      'SELECT * FROM "BlogPost" WHERE "siteId" = $1 ORDER BY "createdAt" DESC';
     const params: any[] = [siteId];
 
     if (status) {
-      query = 'SELECT * FROM "BlogPost" WHERE "siteId" = $1 AND status = $2 ORDER BY "createdAt" DESC';
+      query =
+        'SELECT * FROM "BlogPost" WHERE "siteId" = $1 AND status = $2 ORDER BY "createdAt" DESC';
       params.push(status);
     }
 
@@ -152,7 +154,9 @@ export class BlogService {
 
     const publishedAt = createBlogDto.publishedAt
       ? new Date(createBlogDto.publishedAt)
-      : (createBlogDto.status === 'published' ? new Date() : null);
+      : createBlogDto.status === 'published'
+        ? new Date()
+        : null;
 
     const result = await this.databaseService.query(
       `INSERT INTO "BlogPost" ("siteId", slug, title, summary, content, image, author, status, "publishedAt")
@@ -180,7 +184,13 @@ export class BlogService {
         await this.databaseService.query(
           `INSERT INTO "BlogContentBlock" ("postId", type, "order", content, meta)
            VALUES ($1, $2, $3, $4, $5)`,
-          [post.id, block.type, i, JSON.stringify(block.content || {}), JSON.stringify(block.meta || {})],
+          [
+            post.id,
+            block.type,
+            i,
+            JSON.stringify(block.content || {}),
+            JSON.stringify(block.meta || {}),
+          ],
         );
       }
     }
@@ -202,7 +212,9 @@ export class BlogService {
           createBlogDto.seoMeta.noIndex || false,
           createBlogDto.seoMeta.noFollow || false,
           createBlogDto.seoMeta.schemaType || 'BlogPosting',
-          createBlogDto.seoMeta.customJsonLd ? JSON.stringify(createBlogDto.seoMeta.customJsonLd) : null,
+          createBlogDto.seoMeta.customJsonLd
+            ? JSON.stringify(createBlogDto.seoMeta.customJsonLd)
+            : null,
         ],
       );
     }
@@ -337,13 +349,22 @@ export class BlogService {
 
     // Update blocks
     if (updateBlogDto.blocks !== undefined) {
-      await this.databaseService.query('DELETE FROM "BlogContentBlock" WHERE "postId" = $1', [id]);
+      await this.databaseService.query(
+        'DELETE FROM "BlogContentBlock" WHERE "postId" = $1',
+        [id],
+      );
       for (let i = 0; i < updateBlogDto.blocks.length; i++) {
         const block = updateBlogDto.blocks[i];
         await this.databaseService.query(
           `INSERT INTO "BlogContentBlock" ("postId", type, "order", content, meta)
            VALUES ($1, $2, $3, $4, $5)`,
-          [id, block.type, i, JSON.stringify(block.content || {}), JSON.stringify(block.meta || {})],
+          [
+            id,
+            block.type,
+            i,
+            JSON.stringify(block.content || {}),
+            JSON.stringify(block.meta || {}),
+          ],
         );
       }
     }
@@ -369,7 +390,9 @@ export class BlogService {
             updateBlogDto.seoMeta.noIndex || false,
             updateBlogDto.seoMeta.noFollow || false,
             updateBlogDto.seoMeta.schemaType || 'BlogPosting',
-            updateBlogDto.seoMeta.customJsonLd ? JSON.stringify(updateBlogDto.seoMeta.customJsonLd) : null,
+            updateBlogDto.seoMeta.customJsonLd
+              ? JSON.stringify(updateBlogDto.seoMeta.customJsonLd)
+              : null,
           ],
         );
       } else {
@@ -388,7 +411,9 @@ export class BlogService {
             updateBlogDto.seoMeta.noIndex || false,
             updateBlogDto.seoMeta.noFollow || false,
             updateBlogDto.seoMeta.schemaType || 'BlogPosting',
-            updateBlogDto.seoMeta.customJsonLd ? JSON.stringify(updateBlogDto.seoMeta.customJsonLd) : null,
+            updateBlogDto.seoMeta.customJsonLd
+              ? JSON.stringify(updateBlogDto.seoMeta.customJsonLd)
+              : null,
           ],
         );
       }
@@ -432,7 +457,10 @@ export class BlogService {
 
     // Update categories
     if (updateBlogDto.categories !== undefined) {
-      await this.databaseService.query('DELETE FROM "BlogPostCategory" WHERE "postId" = $1', [id]);
+      await this.databaseService.query(
+        'DELETE FROM "BlogPostCategory" WHERE "postId" = $1',
+        [id],
+      );
       const siteId = 'main_website';
       for (const catName of updateBlogDto.categories) {
         let cat = await this.databaseService.query(
@@ -456,7 +484,10 @@ export class BlogService {
 
     // Update tags
     if (updateBlogDto.tags !== undefined) {
-      await this.databaseService.query('DELETE FROM "BlogPostTag" WHERE "postId" = $1', [id]);
+      await this.databaseService.query(
+        'DELETE FROM "BlogPostTag" WHERE "postId" = $1',
+        [id],
+      );
       const siteId = 'main_website';
       for (const tagName of updateBlogDto.tags) {
         let tag = await this.databaseService.query(
@@ -483,7 +514,9 @@ export class BlogService {
 
   async remove(id: string): Promise<{ deleted: boolean }> {
     await this.findOne(id);
-    await this.databaseService.query('DELETE FROM "BlogPost" WHERE id = $1', [id]);
+    await this.databaseService.query('DELETE FROM "BlogPost" WHERE id = $1', [
+      id,
+    ]);
     return { deleted: true };
   }
 

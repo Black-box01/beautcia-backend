@@ -27,6 +27,44 @@ const APP_CONVERSION_URL = (accountId: string) =>
   `https://ads-api.x.com/12/accounts/${accountId}/measurement/app_conversions`;
 // Documented hard limit per request.
 const MAX_BATCH = 500;
+const X_APP_CONVERSION_EVENTS = new Set([
+  'ACHIEVEMENT_UNLOCKED',
+  'ADDED_PAYMENT_INFO',
+  'ADD_TO_CART',
+  'ADD_TO_WISHLIST',
+  'CHECKOUT_INITIATED',
+  'COMPLETE_REGISTRATION',
+  'CONTENT_VIEW',
+  'CUSTOM',
+  'DOWNLOAD',
+  'INSTALL',
+  'INVITE',
+  'KEY_PAGEVIEW',
+  'LANDING_PAGE_VIEW',
+  'LEVEL_ACHIEVED',
+  'LOGIN',
+  'LONG_SITE_DWELL',
+  'PAGE_VIEW',
+  'PRODUCT_CUSTOMIZATION',
+  'PURCHASE',
+  'RATED',
+  'RESERVATION',
+  'RE_ENGAGE',
+  'RE_INSTALL',
+  'SEARCH',
+]);
+const X_APP_CONVERSION_EVENT_ALIASES: Record<string, string> = {
+  SIGNUP: 'COMPLETE_REGISTRATION',
+  SIGN_UP: 'COMPLETE_REGISTRATION',
+  REGISTRATION: 'COMPLETE_REGISTRATION',
+  CHECKOUT: 'CHECKOUT_INITIATED',
+  CHECK_OUT: 'CHECKOUT_INITIATED',
+  START_CHECKOUT: 'CHECKOUT_INITIATED',
+  ADD_PAYMENT_INFO: 'ADDED_PAYMENT_INFO',
+  BOOKING: 'RESERVATION',
+  BOOK_APPOINTMENT: 'RESERVATION',
+  VIEW_CONTENT: 'CONTENT_VIEW',
+};
 
 /** Server-captured request context used to build ip + user_agent identifiers. */
 export interface AppConversionContext {
@@ -56,13 +94,25 @@ export class AppConversionService {
     dto: AppConversionDto,
     ctx: AppConversionContext = {},
   ): Promise<AppConversionResult> {
-    const conversion = await this.buildConversion(dto, ctx);
+    const eventName = this.normalizeEventName(dto.event_name);
+    if (!eventName) {
+      const message = `Unsupported X app conversion event: ${dto.event_name || '(empty)'}`;
+      this.logger.warn(message);
+      return { status: 'skipped', message };
+    }
+    const conversion = await this.buildConversion(
+      { ...dto, event_name: eventName },
+      ctx,
+    );
     if (!conversion) {
       return { status: 'skipped', message: 'No usable identifiers' };
     }
     // Tokens are generated per app in Ads Manager, so pick the one that
     // matches this conversion's OS before relaying.
-    return this.sendConversions([conversion], this.resolveToken(conversion.os_type));
+    return this.sendConversions(
+      [conversion],
+      this.resolveToken(conversion.os_type),
+    );
   }
 
   /**
@@ -78,7 +128,11 @@ export class AppConversionService {
         : osType === 'IOS'
           ? 'X_APP_CONVERSION_TOKEN_IOS'
           : undefined;
-    return (perOsKey && process.env[perOsKey]) || process.env.X_APP_CONVERSION_TOKEN || undefined;
+    return (
+      (perOsKey && process.env[perOsKey]) ||
+      process.env.X_APP_CONVERSION_TOKEN ||
+      undefined
+    );
   }
 
   /**
@@ -88,24 +142,43 @@ export class AppConversionService {
     conversions: Record<string, any>[],
     tokenArg?: string,
   ): Promise<AppConversionResult> {
+    // Normalize again at the outbound boundary so no caller can accidentally
+    // relay a numeric string or an unsupported event name to X.
+    const normalizedConversions = conversions
+      .map((conversion) => this.normalizeConversionForSend(conversion))
+      .filter(
+        (conversion): conversion is Record<string, any> => conversion !== null,
+      );
+    if (normalizedConversions.length === 0) {
+      return {
+        status: 'skipped',
+        message: 'No valid X app conversions to send',
+      };
+    }
+
     // Same batch = same app/OS; use the first conversion to pick the token.
-    const token = tokenArg || this.resolveToken(conversions[0]?.os_type);
+    const token =
+      tokenArg || this.resolveToken(normalizedConversions[0]?.os_type);
     if (!token) {
       this.logger.warn(
         'X_APP_CONVERSION_TOKEN is not set — App Conversion event skipped (add it in Vercel env / .env)',
       );
-      return { status: 'skipped', message: 'X_APP_CONVERSION_TOKEN not configured' };
+      return {
+        status: 'skipped',
+        message: 'X_APP_CONVERSION_TOKEN not configured',
+      };
     }
 
-    const accountId = process.env.X_APP_CONVERSION_ACCOUNT_ID || DEFAULT_ACCOUNT_ID;
+    const accountId =
+      process.env.X_APP_CONVERSION_ACCOUNT_ID || DEFAULT_ACCOUNT_ID;
     const url = APP_CONVERSION_URL(accountId);
 
     let processed = 0;
     let debugId: string | undefined;
 
     try {
-      for (let i = 0; i < conversions.length; i += MAX_BATCH) {
-        const batch = conversions.slice(i, i + MAX_BATCH);
+      for (let i = 0; i < normalizedConversions.length; i += MAX_BATCH) {
+        const batch = normalizedConversions.slice(i, i + MAX_BATCH);
         const res = await fetch(url, {
           method: 'POST',
           headers: {
@@ -137,9 +210,71 @@ export class AppConversionService {
       }
       return { status: 'sent', processed, debugId };
     } catch (err) {
-      this.logger.error(`X App Conversion relay failed: ${(err as Error).message}`);
+      this.logger.error(
+        `X App Conversion relay failed: ${(err as Error).message}`,
+      );
       return { status: 'error', message: (err as Error).message };
     }
+  }
+
+  private normalizeConversionForSend(
+    conversion: Record<string, any>,
+  ): Record<string, any> | null {
+    const eventName = this.normalizeEventName(conversion.event_name);
+    if (!eventName) {
+      this.logger.warn(
+        `Unsupported X app conversion event: ${conversion.event_name || '(empty)'}`,
+      );
+      return null;
+    }
+
+    const normalized: Record<string, any> = {
+      ...conversion,
+      event_name: eventName,
+      os_type: String(conversion.os_type || 'IOS').trim().toUpperCase(),
+    };
+
+    const conversionTimestamp = this.toFiniteNumber(
+      normalized.conversion_timestamp,
+    );
+    normalized.conversion_timestamp =
+      conversionTimestamp === null ? Date.now() : Math.trunc(conversionTimestamp);
+
+    const value = this.toFiniteNumber(normalized.value);
+    if (value === null) delete normalized.value;
+    else normalized.value = value;
+
+    const numberItems = this.toFiniteNumber(normalized.number_items);
+    if (
+      numberItems === null ||
+      !Number.isInteger(numberItems) ||
+      numberItems < 0
+    ) {
+      delete normalized.number_items;
+    } else {
+      normalized.number_items = numberItems;
+    }
+
+    if (Array.isArray(normalized.contents)) {
+      normalized.contents = normalized.contents.map(
+        (content: Record<string, any>) => {
+          const normalizedContent = { ...content };
+          const numItems = this.toFiniteNumber(normalizedContent.num_items);
+          if (
+            numItems === null ||
+            !Number.isInteger(numItems) ||
+            numItems < 0
+          ) {
+            delete normalizedContent.num_items;
+          } else {
+            normalizedContent.num_items = numItems;
+          }
+          return normalizedContent;
+        },
+      );
+    }
+
+    return normalized;
   }
 
   // ─── Payload builder ─────────────────────────────────────────────
@@ -185,29 +320,42 @@ export class AppConversionService {
     // At least one identifier is required; otherwise there is nothing to match.
     if (identifiers.length === 0) return null;
 
-    const osType = (dto.os_type || 'IOS').toUpperCase();
+    const osType = (dto.os_type || 'IOS').trim().toUpperCase();
     // Android apps are keyed by the Play package name, iOS by the App Store id.
     const defaultAppId =
       osType === 'ANDROID'
         ? process.env.X_ANDROID_APP_ID || DEFAULT_ANDROID_APP_ID
         : process.env.X_APP_ID || DEFAULT_APP_ID;
+    const conversionTimestamp = this.toFiniteNumber(dto.conversion_timestamp);
 
     const conversion: Record<string, any> = {
       app_id: dto.app_id || defaultAppId,
       os_type: osType,
-      event_name: (dto.event_name || 'INSTALL').toUpperCase(),
-      conversion_timestamp: dto.conversion_timestamp || Date.now(),
+      event_name: dto.event_name,
+      conversion_timestamp:
+        conversionTimestamp === null ? Date.now() : Math.trunc(conversionTimestamp),
       identifiers,
       limit_ad_tracking: this.resolveLimitAdTracking(dto),
     };
 
-    if (typeof dto.value === 'number') conversion.value = dto.value;
+    const value = this.toFiniteNumber(dto.value);
+    if (value !== null) conversion.value = value;
     if (dto.price_currency) conversion.price_currency = dto.price_currency;
-    if (typeof dto.number_items === 'number') {
-      conversion.number_items = dto.number_items;
+    const numberItems = this.toFiniteNumber(dto.number_items);
+    if (numberItems !== null && Number.isInteger(numberItems) && numberItems >= 0) {
+      conversion.number_items = numberItems;
     }
     if (Array.isArray(dto.contents) && dto.contents.length) {
-      conversion.contents = dto.contents;
+      conversion.contents = dto.contents.map((content) => {
+        const numItems = this.toFiniteNumber(content.num_items);
+        return {
+          content_id: content.content_id,
+          content_type: content.content_type,
+          ...(numItems !== null && Number.isInteger(numItems) && numItems >= 0
+            ? { num_items: numItems }
+            : {}),
+        };
+      });
     }
     return conversion;
   }
@@ -228,6 +376,22 @@ export class AppConversionService {
   }
 
   // ─── Normalization / hashing helpers ─────────────────────────────
+
+  private normalizeEventName(raw?: string): string | null {
+    const eventName = String(raw || 'INSTALL')
+      .trim()
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_');
+    const canonicalName = X_APP_CONVERSION_EVENT_ALIASES[eventName] || eventName;
+    return X_APP_CONVERSION_EVENTS.has(canonicalName) ? canonicalName : null;
+  }
+
+  private toFiniteNumber(value: unknown): number | null {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    if (typeof value === 'string' && !value.trim()) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
 
   /** A zeroed-out IDFA (all zeros) means restricted/denied — drop it. */
   private normalizeDeviceId(raw?: string): string | null {

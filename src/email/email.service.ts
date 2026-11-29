@@ -19,7 +19,9 @@ export class EmailService {
       this.resend = new Resend(resendApiKey);
       console.log('Resend email service initialized successfully');
     } else {
-      console.warn('RESEND_API_KEY not configured - email sending will be disabled');
+      console.warn(
+        'RESEND_API_KEY not configured - email sending will be disabled',
+      );
     }
   }
 
@@ -29,7 +31,8 @@ export class EmailService {
       return { id: 'email_not_configured' };
     }
 
-    const emailFrom = this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
+    const emailFrom =
+      this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
 
     try {
       const { data, error } = await this.resend.emails.send({
@@ -67,11 +70,12 @@ export class EmailService {
       return { id: 'email_not_configured' };
     }
 
-    const emailFrom = this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
+    const emailFrom =
+      this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
 
     try {
       // Convert attachments to Resend format
-      const resendAttachments = attachments.map(attachment => ({
+      const resendAttachments = attachments.map((attachment) => ({
         filename: attachment.filename,
         content: attachment.content.toString('base64'),
       }));
@@ -85,11 +89,17 @@ export class EmailService {
       });
 
       if (error) {
-        console.error('Failed to send email with attachment via Resend:', error);
+        console.error(
+          'Failed to send email with attachment via Resend:',
+          error,
+        );
         return { id: 'email_send_failed' };
       }
 
-      console.log('Email with attachment sent successfully via Resend:', data.id);
+      console.log(
+        'Email with attachment sent successfully via Resend:',
+        data.id,
+      );
       return { id: data.id };
     } catch (error) {
       console.error('Failed to send email with attachment via Resend:', error);
@@ -175,12 +185,19 @@ export class EmailService {
     return this.sendEmail(to, 'Password Reset Verification Code', html);
   }
 
-  async sendRescheduleNotification(to: string, name: string, bookingDetails: any) {
-    const { serviceName, businessName, oldDate, newDate, reason } = bookingDetails;
-    
-    const reasonText = reason ? `
+  async sendRescheduleNotification(
+    to: string,
+    name: string,
+    bookingDetails: any,
+  ) {
+    const { serviceName, businessName, oldDate, newDate, reason } =
+      bookingDetails;
+
+    const reasonText = reason
+      ? `
       <p><strong>Reason for rescheduling:</strong> ${reason}</p>
-    ` : '';
+    `
+      : '';
 
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -212,6 +229,10 @@ export class EmailService {
       </div>
     `;
 
-    return this.sendEmail(to, 'Appointment Rescheduled - Updated Details', html);
+    return this.sendEmail(
+      to,
+      'Appointment Rescheduled - Updated Details',
+      html,
+    );
   }
 }

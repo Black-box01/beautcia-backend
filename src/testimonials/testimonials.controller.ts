@@ -28,7 +28,10 @@ export class TestimonialsController {
     @Query('siteId') siteId: string = 'main_website',
   ) {
     const activeOnly = active === 'true';
-    const testimonials = await this.testimonialsService.findAll(siteId, activeOnly);
+    const testimonials = await this.testimonialsService.findAll(
+      siteId,
+      activeOnly,
+    );
     return { success: true, data: testimonials };
   }
 
@@ -43,7 +46,8 @@ export class TestimonialsController {
   @Roles('admin', 'super_admin', 'marketer')
   @InvalidateCache('testimonials')
   async create(@Body() createTestimonialDto: CreateTestimonialDto) {
-    const testimonial = await this.testimonialsService.create(createTestimonialDto);
+    const testimonial =
+      await this.testimonialsService.create(createTestimonialDto);
     return { success: true, data: testimonial };
   }
 
@@ -55,7 +59,10 @@ export class TestimonialsController {
     @Param('id') id: string,
     @Body() updateTestimonialDto: UpdateTestimonialDto,
   ) {
-    const testimonial = await this.testimonialsService.update(id, updateTestimonialDto);
+    const testimonial = await this.testimonialsService.update(
+      id,
+      updateTestimonialDto,
+    );
     return { success: true, data: testimonial };
   }
 

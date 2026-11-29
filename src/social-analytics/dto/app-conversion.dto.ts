@@ -32,9 +32,8 @@ export class AppConversionContent {
  */
 export class AppConversionDto {
   /**
-   * X event_name. Defaults to INSTALL. Valid examples: INSTALL, SIGNUP,
-   * PURCHASE, ADD_TO_CART, VIEW_CONTENT, etc. (Confirm the exact set in Ads
-   * Manager — the backend forwards whatever name you send.)
+   * X event_name. Defaults to INSTALL. The backend normalizes legacy aliases
+   * such as SIGN_UP and START_CHECKOUT to X's canonical event names.
    */
   @IsOptional()
   @IsString()

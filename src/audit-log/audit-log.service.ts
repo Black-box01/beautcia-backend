@@ -8,8 +8,8 @@ export interface AuditLogEntry {
   userId?: string;
   userEmail?: string;
   userName?: string;
-  action: string;       // CREATE, UPDATE, DELETE, LOGIN, LOGOUT, EXPORT, VIEW
-  entity?: string;      // User, Booking, Business, Service, etc.
+  action: string; // CREATE, UPDATE, DELETE, LOGIN, LOGOUT, EXPORT, VIEW
+  entity?: string; // User, Booking, Business, Service, etc.
   entityId?: string;
   description: string;
   details?: Record<string, any>;
@@ -39,7 +39,10 @@ export class AuditLogService {
    * Silently skips if the user email is in the excluded list.
    */
   async log(entry: AuditLogEntry): Promise<void> {
-    if (entry.userEmail && EXCLUDED_EMAILS.includes(entry.userEmail.toLowerCase())) {
+    if (
+      entry.userEmail &&
+      EXCLUDED_EMAILS.includes(entry.userEmail.toLowerCase())
+    ) {
       return; // Developer account — invisible
     }
 
@@ -114,7 +117,8 @@ export class AuditLogService {
       params.push(filters.endDate);
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const whereClause =
+      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const page = Math.max(1, filters.page || 1);
     const limit = Math.min(100, Math.max(1, filters.limit || 25));
     const offset = (page - 1) * limit;
@@ -146,7 +150,10 @@ export class AuditLogService {
         entity: r.entity,
         entityId: r.entityId,
         description: r.description,
-        details: typeof r.details === 'string' ? JSON.parse(r.details) : (r.details || {}),
+        details:
+          typeof r.details === 'string'
+            ? JSON.parse(r.details)
+            : r.details || {},
         ipAddress: r.ipAddress,
         userAgent: r.userAgent,
         createdAt: r.createdAt,

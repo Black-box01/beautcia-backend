@@ -23,7 +23,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { DatabaseService } from '../database/database.service';
 
 @Controller('bookings')
-// @UseGuards(JwtAuthGuard) // Temporarily disabled for admin dashboard
 export class BookingController {
   constructor(
     private readonly bookingService: BookingService,
@@ -33,12 +32,14 @@ export class BookingController {
 
   // Admin endpoint - get ALL bookings without restrictions
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
   async findAll() {
     const bookings = await this.databaseService.query(
       `SELECT b.*, 
               u.name as "clientName", u.email as "clientEmail", u.role as "clientRole",
               bus.name as "businessName", bus.email as "businessEmail", bus.phone as "businessPhone", bus.address as "businessAddress",
-              srv.name as "serviceName", srv.price as "servicePrice", srv.category as "serviceCategory",
+              srv.name as "serviceName", srv.price as "serviceCurrentPrice", srv.category as "serviceCategory",
               st.name as "staffName", st.title as "staffTitle"
        FROM "Booking" b
        LEFT JOIN "User" u ON b."clientId" = u.id
@@ -111,16 +112,20 @@ export class BookingController {
     @Request() req,
   ) {
     try {
-      console.log(`[BookingController] Fetching bookings for business: ${businessId}`);
-      console.log(`[BookingController] User ID from token: ${req.user?.userId}`);
-      
+      console.log(
+        `[BookingController] Fetching bookings for business: ${businessId}`,
+      );
+      console.log(
+        `[BookingController] User ID from token: ${req.user?.userId}`,
+      );
+
       // Check if user owns the business
       const businesses = await this.databaseService.query(
         'SELECT * FROM "Business" WHERE id = $1',
         [businessId],
       );
 
-      const isAdmin = !req.user || !req.user.userId;
+      const isAdmin = ['admin', 'super_admin'].includes(req.user?.role);
 
       if (businesses.length === 0) {
         console.error(`[BookingController] Business not found: ${businessId}`);
@@ -128,13 +133,19 @@ export class BookingController {
       }
 
       if (!isAdmin && businesses[0].ownerId !== req.user.userId) {
-        console.error(`[BookingController] Unauthorized access. Business owner: ${businesses[0].ownerId}, User: ${req.user.userId}`);
+        console.error(
+          `[BookingController] Unauthorized access. Business owner: ${businesses[0].ownerId}, User: ${req.user.userId}`,
+        );
         throw new Error('Unauthorized');
       }
 
-      console.log(`[BookingController] Authorization successful, fetching bookings...`);
+      console.log(
+        `[BookingController] Authorization successful, fetching bookings...`,
+      );
       const result = await this.bookingService.findAllForBusiness(businessId);
-      console.log(`[BookingController] Successfully fetched ${result?.length || 0} bookings`);
+      console.log(
+        `[BookingController] Successfully fetched ${result?.length || 0} bookings`,
+      );
       return result;
     } catch (error) {
       console.error(`[BookingController] Error in findAllForBusiness:`, error);
@@ -144,6 +155,7 @@ export class BookingController {
   }
 
   @Get('staff/:staffId')
+  @UseGuards(JwtAuthGuard)
   async findAllForStaff(@Param('staffId') staffId: string, @Request() req) {
     // Check if user is the staff member or business owner
     const staff = await this.databaseService.query(
@@ -154,7 +166,7 @@ export class BookingController {
       [staffId],
     );
 
-    const isAdmin = !req.user || !req.user.userId;
+    const isAdmin = ['admin', 'super_admin'].includes(req.user?.role);
 
     if (staff.length === 0) {
       throw new Error('Staff not found');
@@ -176,7 +188,7 @@ export class BookingController {
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   async findOne(@Param('id') id: string, @Request() req) {
-    return this.bookingService.findOne(id, req.user.userId);
+    return this.bookingService.findOne(id, req.user.userId, req.user.role);
   }
 
   @Post()
@@ -190,42 +202,58 @@ export class BookingController {
 
   // Admin endpoint - create booking on behalf of any client
   @Post('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
   @UsePipes(new ValidationPipe())
-  async adminCreate(@Body() createBookingDto: CreateBookingDto & { clientId: string }) {
+  async adminCreate(
+    @Body() createBookingDto: CreateBookingDto & { clientId: string },
+  ) {
     const { clientId, ...bookingData } = createBookingDto;
-    return this.bookingService.create(clientId, bookingData as CreateBookingDto);
+    return this.bookingService.create(
+      clientId,
+      bookingData as CreateBookingDto,
+    );
   }
 
   @Put(':id')
+  @UseGuards(JwtAuthGuard)
   @UsePipes(new ValidationPipe())
   async update(
     @Param('id') id: string,
     @Body() updateBookingDto: UpdateBookingDto,
     @Request() req,
   ) {
-    // If no user in request (admin dashboard), bypass ownership check in service
-    const userId = req.user?.userId || 'admin';
-    return this.bookingService.update(id, userId, updateBookingDto);
+    return this.bookingService.update(
+      id,
+      req.user.userId,
+      updateBookingDto,
+      req.user.role,
+    );
   }
 
   @Put(':id/cancel')
+  @UseGuards(JwtAuthGuard)
   async cancelBooking(@Param('id') id: string, @Request() req) {
-    const userId = req.user?.userId || 'admin';
-    return this.bookingService.cancelBooking(id, userId);
+    return this.bookingService.cancelBooking(
+      id,
+      req.user.userId,
+      req.user.role,
+    );
   }
 
   @Put(':id/status')
+  @UseGuards(JwtAuthGuard)
   async updateStatus(
     @Param('id') id: string,
     @Body() body: { status: string; reason?: string },
     @Request() req,
   ) {
-    const userId = req.user?.userId || 'admin';
     return this.bookingService.updateStatus(
       id,
-      userId,
+      req.user.userId,
       body.status,
       body.reason,
+      req.user.role,
     );
   }
 
@@ -242,25 +270,38 @@ export class BookingController {
     @Body() body: { reason?: string },
     @Request() req,
   ) {
-    return this.bookingService.declineBooking(id, req.user.userId, body.reason);
+    return this.bookingService.declineBooking(
+      id,
+      req.user.userId,
+      body.reason,
+      req.user.role,
+    );
   }
 
   @Put(':id/receive-payment')
+  @UseGuards(JwtAuthGuard)
   async receivePayment(@Param('id') id: string, @Request() req) {
-    const userId = req.user?.userId || 'admin';
-    return this.bookingService.receivePayment(id, userId);
+    return this.bookingService.receivePayment(
+      id,
+      req.user.userId,
+      req.user.role,
+    );
   }
 
   @Put(':id/complete')
+  @UseGuards(JwtAuthGuard)
   async markAsCompleted(@Param('id') id: string, @Request() req) {
-    const userId = req.user?.userId || 'admin';
-    return this.bookingService.markAsCompleted(id, userId);
+    return this.bookingService.markAsCompleted(
+      id,
+      req.user.userId,
+      req.user.role,
+    );
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard)
   async remove(@Param('id') id: string, @Request() req) {
-    const userId = req.user?.userId || 'admin';
-    return this.bookingService.remove(id, userId);
+    return this.bookingService.remove(id, req.user.userId, req.user.role);
   }
 
   // New rescheduling workflow endpoints
@@ -288,15 +329,21 @@ export class BookingController {
   @UsePipes(new ValidationPipe())
   async respondToReschedule(
     @Param('id') id: string,
-    @Body() body: { response: 'accept' | 'reject' | 'counter'; counterProposalDate?: string; reason?: string },
+    @Body()
+    body: {
+      response: 'accept' | 'reject' | 'counter';
+      counterProposalDate?: string;
+      reason?: string;
+    },
     @Request() req,
   ) {
     const userId = req.user.userId;
     const userRole = req.user.role;
-    
+
     // Map 'counter' to the service's expected format
-    const serviceResponse = body.response === 'counter' ? 'reject' : body.response;
-    
+    const serviceResponse =
+      body.response === 'counter' ? 'reject' : body.response;
+
     return this.reschedulingService.respondToRescheduleProposal(
       id,
       userId,
@@ -318,10 +365,11 @@ export class BookingController {
   @UsePipes(new ValidationPipe())
   async verifyAppointmentCode(
     @Param('id') id: string,
-    @Body() body: { 
-      code: string; 
-      lat?: number; 
-      lng?: number; 
+    @Body()
+    body: {
+      code: string;
+      lat?: number;
+      lng?: number;
       address?: string;
       city?: string;
       state?: string;
@@ -347,6 +395,12 @@ export class BookingController {
   }
 
   // Recurring appointment payment request endpoints
+  @Get('recurring-requests')
+  @UseGuards(JwtAuthGuard)
+  async getRecurringRequests(@Request() req) {
+    return this.bookingService.getRecurringRequests(req.user.userId);
+  }
+
   @Get('recurring-requests/pending')
   @UseGuards(JwtAuthGuard)
   async getPendingRecurringRequests(@Request() req) {
@@ -357,13 +411,13 @@ export class BookingController {
   @UseGuards(JwtAuthGuard)
   async approveRecurringRequest(
     @Param('id') id: string,
-    @Body('paymentMethod') paymentMethod: 'wallet' | 'flutterwave',
+    @Body('checkoutId') checkoutId: string,
     @Request() req,
   ) {
     return this.bookingService.approveRecurringRequest(
       req.user.userId,
       id,
-      paymentMethod,
+      checkoutId,
     );
   }
 
@@ -381,11 +435,18 @@ export class BookingController {
     );
   }
 
+  @Post('recurring-series/:id/cancel')
+  @UseGuards(JwtAuthGuard)
+  async cancelRecurringSeries(@Param('id') id: string, @Request() req) {
+    return this.bookingService.cancelRecurringSeries(req.user.userId, id);
+  }
+
   @Post(':id/client-location')
   @UseGuards(JwtAuthGuard)
   async submitClientLocation(
     @Param('id') id: string,
-    @Body() body: {
+    @Body()
+    body: {
       lat: number;
       lng: number;
       address?: string;
@@ -417,7 +478,7 @@ export class BookingController {
     // Verify admin access
     const user = await this.databaseService.query(
       'SELECT role FROM "User" WHERE id = $1',
-      [req.user.userId]
+      [req.user.userId],
     );
 
     if (user.length === 0 || !['admin', 'super_admin'].includes(user[0].role)) {
@@ -448,7 +509,7 @@ export class BookingController {
        LEFT JOIN "Business" bus ON b."businessId" = bus.id
        LEFT JOIN "Service" s ON b."serviceId" = s.id
        WHERE b."vendorStartLat" IS NOT NULL
-       ORDER BY b."updatedAt" DESC`
+       ORDER BY b."updatedAt" DESC`,
     );
   }
 
@@ -458,7 +519,7 @@ export class BookingController {
     // Verify admin access
     const user = await this.databaseService.query(
       'SELECT role FROM "User" WHERE id = $1',
-      [req.user.userId]
+      [req.user.userId],
     );
 
     if (user.length === 0 || !['admin', 'super_admin'].includes(user[0].role)) {
@@ -489,7 +550,7 @@ export class BookingController {
        LEFT JOIN "Business" bus ON b."businessId" = bus.id
        LEFT JOIN "Service" s ON b."serviceId" = s.id
        WHERE b."clientStartLat" IS NOT NULL
-       ORDER BY b."clientLocationCapturedAt" DESC`
+       ORDER BY b."clientLocationCapturedAt" DESC`,
     );
   }
 }

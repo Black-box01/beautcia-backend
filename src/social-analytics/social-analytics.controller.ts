@@ -12,7 +12,10 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { SocialAnalyticsService } from './social-analytics.service';
-import { AppConversionService, AppConversionContext } from './app-conversion.service';
+import {
+  AppConversionService,
+  AppConversionContext,
+} from './app-conversion.service';
 import { AttachAttributionDto } from './dto/attach-attribution.dto';
 import { TrackConversionDto } from './dto/track-conversion.dto';
 import { AppConversionDto } from './dto/app-conversion.dto';
@@ -64,10 +67,7 @@ export class SocialAnalyticsController {
    * X_APP_CONVERSION_TOKEN; the device never sees the token.
    */
   @Post('app-conversion')
-  async trackAppConversion(
-    @Body() dto: AppConversionDto,
-    @Req() req: Request,
-  ) {
+  async trackAppConversion(@Body() dto: AppConversionDto, @Req() req: Request) {
     const result = await this.appConversion.trackAppConversion(
       dto,
       this.requestContext(req),
@@ -82,10 +82,7 @@ export class SocialAnalyticsController {
   @Post('app-conversion/test')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'super_admin', 'marketer')
-  async testAppConversion(
-    @Body() dto: AppConversionDto,
-    @Req() req: Request,
-  ) {
+  async testAppConversion(@Body() dto: AppConversionDto, @Req() req: Request) {
     const payload: AppConversionDto = {
       event_name: 'INSTALL',
       ...dto,
@@ -107,7 +104,11 @@ export class SocialAnalyticsController {
     @Query('source') source: string = 'x',
     @Query('refresh') refresh?: string,
   ) {
-    const stats = await this.service.getStats(period, source, refresh === 'true');
+    const stats = await this.service.getStats(
+      period,
+      source,
+      refresh === 'true',
+    );
     return { success: true, data: stats };
   }
 
@@ -197,10 +198,16 @@ export class SocialAnalyticsController {
       if (!code || !state) {
         throw new Error('Missing code or state');
       }
-      const result = await this.service.handleXCallback(code, state, fallbackRedirectUri);
+      const result = await this.service.handleXCallback(
+        code,
+        state,
+        fallbackRedirectUri,
+      );
       res.send(this.callbackHtml(true, result.accountName || 'X account', ''));
     } catch (err) {
-      res.status(400).send(this.callbackHtml(false, '', (err as Error).message));
+      res
+        .status(400)
+        .send(this.callbackHtml(false, '', (err as Error).message));
     }
   }
 

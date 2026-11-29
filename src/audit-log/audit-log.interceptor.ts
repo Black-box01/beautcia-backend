@@ -81,7 +81,12 @@ export class AuditLogInterceptor implements NestInterceptor {
     }
 
     // Build a human-readable description
-    const description = this.buildDescription(action, entity, entityId, request.body);
+    const description = this.buildDescription(
+      action,
+      entity,
+      entityId,
+      request.body,
+    );
 
     return next.handle().pipe(
       tap((responseData) => {
@@ -93,7 +98,8 @@ export class AuditLogInterceptor implements NestInterceptor {
             userName: user.name || user.email,
             action,
             entity,
-            entityId: entityId || responseData?.id || responseData?.data?.id || '',
+            entityId:
+              entityId || responseData?.id || responseData?.data?.id || '',
             description,
             details: {
               method,
@@ -109,7 +115,12 @@ export class AuditLogInterceptor implements NestInterceptor {
     );
   }
 
-  private buildDescription(action: string, entity: string, entityId: string, body: any): string {
+  private buildDescription(
+    action: string,
+    entity: string,
+    entityId: string,
+    body: any,
+  ): string {
     const entityLabel = entity || 'Record';
     const idLabel = entityId ? ` (${entityId})` : '';
 
@@ -131,7 +142,14 @@ export class AuditLogInterceptor implements NestInterceptor {
   private sanitizeBody(body: any): Record<string, any> {
     if (!body || typeof body !== 'object') return {};
     const sanitized = { ...body };
-    const sensitiveFields = ['password', 'currentPassword', 'newPassword', 'token', 'secret', 'creditCard'];
+    const sensitiveFields = [
+      'password',
+      'currentPassword',
+      'newPassword',
+      'token',
+      'secret',
+      'creditCard',
+    ];
     for (const field of sensitiveFields) {
       if (field in sanitized) {
         sanitized[field] = '[REDACTED]';
@@ -143,7 +161,9 @@ export class AuditLogInterceptor implements NestInterceptor {
   private getClientIp(request: Request): string {
     const forwarded = request.headers['x-forwarded-for'];
     if (forwarded) {
-      return Array.isArray(forwarded) ? forwarded[0] : forwarded.split(',')[0].trim();
+      return Array.isArray(forwarded)
+        ? forwarded[0]
+        : forwarded.split(',')[0].trim();
     }
     return request.ip || request.socket?.remoteAddress || '';
   }

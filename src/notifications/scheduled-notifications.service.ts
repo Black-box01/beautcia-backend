@@ -59,18 +59,32 @@ export class ScheduledNotificationsService {
 
     const targetType = dto.targetType ?? 'all';
     if (!['all', 'role', 'specific', 'unverified'].includes(targetType)) {
-      throw new Error("Invalid targetType. Use 'all', 'role', 'specific' or 'unverified'");
+      throw new Error(
+        "Invalid targetType. Use 'all', 'role', 'specific' or 'unverified'",
+      );
     }
-    if (targetType === 'role' && !['client', 'business'].includes(dto.targetRole ?? '')) {
-      throw new Error("targetRole must be 'client' or 'business' when targetType is 'role'");
+    if (
+      targetType === 'role' &&
+      !['client', 'business'].includes(dto.targetRole ?? '')
+    ) {
+      throw new Error(
+        "targetRole must be 'client' or 'business' when targetType is 'role'",
+      );
     }
-    if (targetType === 'specific' && (!Array.isArray(dto.targetUsers) || dto.targetUsers.length === 0)) {
-      throw new Error('targetUsers must contain at least one user id when targetType is specific');
+    if (
+      targetType === 'specific' &&
+      (!Array.isArray(dto.targetUsers) || dto.targetUsers.length === 0)
+    ) {
+      throw new Error(
+        'targetUsers must contain at least one user id when targetType is specific',
+      );
     }
 
     const recurrence = dto.recurrence ?? 'once';
     if (!['once', 'daily', 'weekly', 'monthly'].includes(recurrence)) {
-      throw new Error("Invalid recurrence. Use 'once', 'daily', 'weekly' or 'monthly'");
+      throw new Error(
+        "Invalid recurrence. Use 'once', 'daily', 'weekly' or 'monthly'",
+      );
     }
 
     const nextRun = new Date(dto.nextRunAt);
@@ -101,7 +115,9 @@ export class ScheduledNotificationsService {
         creator.email,
       ],
     );
-    this.logger.log(`Scheduled notification created: ${title} (${recurrence}) -> ${nextRun.toISOString()}`);
+    this.logger.log(
+      `Scheduled notification created: ${title} (${recurrence}) -> ${nextRun.toISOString()}`,
+    );
     return rows[0];
   }
 
@@ -115,7 +131,9 @@ export class ScheduledNotificationsService {
   async updateSchedule(id: string, dto: UpdateScheduleDto) {
     const existing = await this.getScheduleOrThrow(id);
     if (!['active', 'paused'].includes(existing.status)) {
-      throw new Error(`Schedule cannot be edited in status '${existing.status}'`);
+      throw new Error(
+        `Schedule cannot be edited in status '${existing.status}'`,
+      );
     }
 
     // Pause / resume toggles are exclusive with field edits
@@ -133,23 +151,41 @@ export class ScheduledNotificationsService {
     if (dto.channels && !['push', 'email', 'both'].includes(dto.channels)) {
       throw new Error("Invalid channels. Use 'push', 'email' or 'both'");
     }
-    if (dto.targetType && !['all', 'role', 'specific', 'unverified'].includes(dto.targetType)) {
-      throw new Error("Invalid targetType. Use 'all', 'role', 'specific' or 'unverified'");
+    if (
+      dto.targetType &&
+      !['all', 'role', 'specific', 'unverified'].includes(dto.targetType)
+    ) {
+      throw new Error(
+        "Invalid targetType. Use 'all', 'role', 'specific' or 'unverified'",
+      );
     }
     const effectiveTargetType = dto.targetType ?? existing.targetType;
     const effectiveTargetRole = dto.targetRole ?? existing.targetRole;
     const effectiveTargetUsers = dto.targetUsers ?? existing.targetUsers;
-    if (effectiveTargetType === 'role' && !['client', 'business'].includes(effectiveTargetRole ?? '')) {
-      throw new Error("targetRole must be 'client' or 'business' when targetType is 'role'");
+    if (
+      effectiveTargetType === 'role' &&
+      !['client', 'business'].includes(effectiveTargetRole ?? '')
+    ) {
+      throw new Error(
+        "targetRole must be 'client' or 'business' when targetType is 'role'",
+      );
     }
     if (
       effectiveTargetType === 'specific' &&
-      (!Array.isArray(effectiveTargetUsers) || effectiveTargetUsers.length === 0)
+      (!Array.isArray(effectiveTargetUsers) ||
+        effectiveTargetUsers.length === 0)
     ) {
-      throw new Error('targetUsers must contain at least one user id when targetType is specific');
+      throw new Error(
+        'targetUsers must contain at least one user id when targetType is specific',
+      );
     }
-    if (dto.recurrence && !['once', 'daily', 'weekly', 'monthly'].includes(dto.recurrence)) {
-      throw new Error("Invalid recurrence. Use 'once', 'daily', 'weekly' or 'monthly'");
+    if (
+      dto.recurrence &&
+      !['once', 'daily', 'weekly', 'monthly'].includes(dto.recurrence)
+    ) {
+      throw new Error(
+        "Invalid recurrence. Use 'once', 'daily', 'weekly' or 'monthly'",
+      );
     }
     let nextRunIso: string | null = null;
     if (dto.nextRunAt !== undefined) {
@@ -182,7 +218,9 @@ export class ScheduledNotificationsService {
         dto.channels || null,
         dto.targetType || null,
         effectiveTargetType === 'role' ? effectiveTargetRole : null,
-        effectiveTargetType === 'specific' ? JSON.stringify(effectiveTargetUsers) : null,
+        effectiveTargetType === 'specific'
+          ? JSON.stringify(effectiveTargetUsers)
+          : null,
         dto.recurrence || null,
         nextRunIso,
       ],
@@ -239,7 +277,12 @@ export class ScheduledNotificationsService {
     processed: number;
     delivered: number;
     failures: number;
-    schedules: Array<{ id: string; title: string; delivered: number; failures: number }>;
+    schedules: Array<{
+      id: string;
+      title: string;
+      delivered: number;
+      failures: number;
+    }>;
   }> {
     const due = await this.databaseService.query(
       // "expectedNextRunAt" carries the DB's microsecond-precision timestamp as
@@ -251,7 +294,12 @@ export class ScheduledNotificationsService {
        ORDER BY "nextRunAt" ASC`,
     );
 
-    const summary: Array<{ id: string; title: string; delivered: number; failures: number }> = [];
+    const summary: Array<{
+      id: string;
+      title: string;
+      delivered: number;
+      failures: number;
+    }> = [];
     let deliveredTotal = 0;
     let failuresTotal = 0;
 
@@ -286,7 +334,9 @@ export class ScheduledNotificationsService {
 
       if (claimed.length === 0) {
         // Another tick already claimed this occurrence — skip entirely.
-        this.logger.warn(`Scheduled notification ${schedule.id} was claimed by another tick — skipped`);
+        this.logger.warn(
+          `Scheduled notification ${schedule.id} was claimed by another tick — skipped`,
+        );
         continue;
       }
 
@@ -295,14 +345,31 @@ export class ScheduledNotificationsService {
         const { delivered, failures } = await this.dispatchSchedule(schedule);
         deliveredTotal += delivered;
         failuresTotal += failures;
-        summary.push({ id: schedule.id, title: schedule.title, delivered, failures });
+        summary.push({
+          id: schedule.id,
+          title: schedule.title,
+          delivered,
+          failures,
+        });
         await this.databaseService.query(
           `UPDATE "ScheduledNotification" SET "lastRunStatus" = $2 WHERE "id" = $1`,
-          [schedule.id, `sent to ${delivered} of ${delivered + failures}` + (failures ? `, ${failures} failed` : '')],
+          [
+            schedule.id,
+            `sent to ${delivered} of ${delivered + failures}` +
+              (failures ? `, ${failures} failed` : ''),
+          ],
         );
       } catch (error) {
-        this.logger.error(`Scheduled dispatch failed for ${schedule.id}:`, error);
-        summary.push({ id: schedule.id, title: schedule.title, delivered: 0, failures: 1 });
+        this.logger.error(
+          `Scheduled dispatch failed for ${schedule.id}:`,
+          error,
+        );
+        summary.push({
+          id: schedule.id,
+          title: schedule.title,
+          delivered: 0,
+          failures: 1,
+        });
         await this.databaseService.query(
           `UPDATE "ScheduledNotification" SET "lastRunStatus" = $2 WHERE "id" = $1`,
           [schedule.id, `error: ${error?.message || String(error)}`],
@@ -310,12 +377,20 @@ export class ScheduledNotificationsService {
       }
     }
 
-    return { processed: summary.length, delivered: deliveredTotal, failures: failuresTotal, schedules: summary };
+    return {
+      processed: summary.length,
+      delivered: deliveredTotal,
+      failures: failuresTotal,
+      schedules: summary,
+    };
   }
 
   /** Advance by one interval using UTC components (Nigeria has no DST, so
    * wall-clock time is preserved for WAT as well). */
-  private addInterval(base: Date, recurrence: 'daily' | 'weekly' | 'monthly'): Date {
+  private addInterval(
+    base: Date,
+    recurrence: 'daily' | 'weekly' | 'monthly',
+  ): Date {
     const d = new Date(base.getTime());
     if (recurrence === 'daily') {
       d.setUTCDate(d.getUTCDate() + 1);
@@ -325,16 +400,23 @@ export class ScheduledNotificationsService {
       const day = d.getUTCDate();
       d.setUTCDate(1);
       d.setUTCMonth(d.getUTCMonth() + 1);
-      const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      const lastDay = new Date(
+        Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
+      ).getUTCDate();
       d.setUTCDate(Math.min(day, lastDay)); // clamp: Jan 31 -> Feb 28
     }
     return d;
   }
 
-  private async dispatchSchedule(schedule: any): Promise<{ delivered: number; failures: number }> {
-    const sendPush = schedule.channels === 'push' || schedule.channels === 'both';
-    const sendEmail = schedule.channels === 'email' || schedule.channels === 'both';
-    const isBroadScope = schedule.targetType === 'all' || schedule.targetType === 'role';
+  private async dispatchSchedule(
+    schedule: any,
+  ): Promise<{ delivered: number; failures: number }> {
+    const sendPush =
+      schedule.channels === 'push' || schedule.channels === 'both';
+    const sendEmail =
+      schedule.channels === 'email' || schedule.channels === 'both';
+    const isBroadScope =
+      schedule.targetType === 'all' || schedule.targetType === 'role';
 
     // Resolve the recipient lists at fire time (fresh tokens/audience),
     // mirroring the manual admin-send endpoints:
@@ -345,11 +427,21 @@ export class ScheduledNotificationsService {
     let emailSource: any[] | null = null;
 
     if (schedule.targetType === 'all') {
-      if (sendPush) pushSource = await this.notificationsService.getAllUsersWithPushTokens();
-      if (sendEmail) emailSource = await this.notificationsService.getAllUsers();
+      if (sendPush)
+        pushSource =
+          await this.notificationsService.getAllUsersWithPushTokens();
+      if (sendEmail)
+        emailSource = await this.notificationsService.getAllUsers();
     } else if (schedule.targetType === 'role') {
-      if (sendPush) pushSource = await this.notificationsService.getUsersWithPushTokensByRole(schedule.targetRole);
-      if (sendEmail) emailSource = await this.notificationsService.getUsersByRole(schedule.targetRole);
+      if (sendPush)
+        pushSource =
+          await this.notificationsService.getUsersWithPushTokensByRole(
+            schedule.targetRole,
+          );
+      if (sendEmail)
+        emailSource = await this.notificationsService.getUsersByRole(
+          schedule.targetRole,
+        );
     } else {
       let users: any[] = [];
       if (schedule.targetType === 'specific') {
@@ -371,11 +463,19 @@ export class ScheduledNotificationsService {
       if (sendEmail) emailSource = users;
     }
 
-    const pushIds = pushSource ? new Set(pushSource.map((u) => String(u.id))) : null;
-    const emailIds = isBroadScope && emailSource ? new Set(emailSource.map((u) => String(u.id))) : null;
+    const pushIds = pushSource
+      ? new Set(pushSource.map((u) => String(u.id)))
+      : null;
+    const emailIds =
+      isBroadScope && emailSource
+        ? new Set(emailSource.map((u) => String(u.id)))
+        : null;
 
     // Union of everyone who should receive something (dev account excluded)
-    const recipientMap = new Map<string, { id: string; name: string; email: string }>();
+    const recipientMap = new Map<
+      string,
+      { id: string; name: string; email: string }
+    >();
     for (const source of [pushSource, emailSource]) {
       for (const u of source ?? []) {
         if (u.email === DEV_ACCOUNT_EMAIL) continue;
@@ -407,10 +507,18 @@ export class ScheduledNotificationsService {
     return { delivered, failures };
   }
 
-  private mapTargetScope(schedule: any): { targetScope: string; targetRole?: string } {
+  private mapTargetScope(schedule: any): {
+    targetScope: string;
+    targetRole?: string;
+  } {
     if (schedule.targetType === 'all') return { targetScope: 'all' };
-    if (schedule.targetType === 'role') return { targetScope: 'role', targetRole: schedule.targetRole || undefined };
-    if (schedule.targetType === 'unverified') return { targetScope: 'unverified' };
+    if (schedule.targetType === 'role')
+      return {
+        targetScope: 'role',
+        targetRole: schedule.targetRole || undefined,
+      };
+    if (schedule.targetType === 'unverified')
+      return { targetScope: 'unverified' };
     return { targetScope: 'specific' };
   }
 
@@ -420,11 +528,12 @@ export class ScheduledNotificationsService {
     scopeInfo: { targetScope: string; targetRole?: string },
   ): Promise<{ ok: boolean }> {
     try {
-      const outcome = await this.notificationsService.sendPushNotificationToUser(
-        user.id,
-        schedule.title,
-        schedule.body,
-      );
+      const outcome =
+        await this.notificationsService.sendPushNotificationToUser(
+          user.id,
+          schedule.title,
+          schedule.body,
+        );
       await this.notificationsService.logNotification({
         recipientId: user.id,
         recipientName: user.name,
@@ -438,7 +547,8 @@ export class ScheduledNotificationsService {
         sentByName: schedule.createdByName || 'Scheduler',
         sentByEmail: schedule.createdByEmail || undefined,
         status: outcome.status === 'ok' ? 'success' : 'error',
-        errorMessage: outcome.status === 'ok' ? undefined : outcome.error || undefined,
+        errorMessage:
+          outcome.status === 'ok' ? undefined : outcome.error || undefined,
       });
       return { ok: outcome.status === 'ok' };
     } catch (error: any) {
@@ -467,7 +577,11 @@ export class ScheduledNotificationsService {
     scopeInfo: { targetScope: string; targetRole?: string },
   ): Promise<boolean> {
     try {
-      await this.notificationsService.sendEmailToUser(user.id, schedule.title, schedule.body);
+      await this.notificationsService.sendEmailToUser(
+        user.id,
+        schedule.title,
+        schedule.body,
+      );
       await this.notificationsService.logNotification({
         recipientId: user.id,
         recipientName: user.name,
