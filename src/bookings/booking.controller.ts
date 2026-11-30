@@ -185,6 +185,19 @@ export class BookingController {
     return this.bookingService.findAllForStaff(staffId);
   }
 
+  // Recurring appointment payment request endpoints
+  @Get('recurring-requests')
+  @UseGuards(JwtAuthGuard)
+  async getRecurringRequests(@Request() req) {
+    return this.bookingService.getRecurringRequests(req.user.userId);
+  }
+
+  @Get('recurring-requests/pending')
+  @UseGuards(JwtAuthGuard)
+  async getPendingRecurringRequests(@Request() req) {
+    return this.bookingService.getPendingRecurringRequests(req.user.userId);
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   async findOne(@Param('id') id: string, @Request() req) {
@@ -392,19 +405,6 @@ export class BookingController {
       body.postalCode,
       body.accuracy,
     );
-  }
-
-  // Recurring appointment payment request endpoints
-  @Get('recurring-requests')
-  @UseGuards(JwtAuthGuard)
-  async getRecurringRequests(@Request() req) {
-    return this.bookingService.getRecurringRequests(req.user.userId);
-  }
-
-  @Get('recurring-requests/pending')
-  @UseGuards(JwtAuthGuard)
-  async getPendingRecurringRequests(@Request() req) {
-    return this.bookingService.getPendingRecurringRequests(req.user.userId);
   }
 
   @Post('recurring-requests/:id/approve')
