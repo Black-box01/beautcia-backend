@@ -37,6 +37,12 @@ export class BookingPaymentActionsController {
     );
   }
 
+  @Get(':id/available-slots')
+  @UseGuards(JwtAuthGuard, PaymentRateLimitGuard)
+  getAvailableSlots(@Param('id') businessId: string, @Query('date') date: string) {
+    return this.queryService.getAvailableSlots(date, businessId);
+  }
+
   @Get(':id/payments')
   @UseGuards(JwtAuthGuard, PaymentRateLimitGuard)
   getPayments(@Param('id') id: string, @Request() req) {

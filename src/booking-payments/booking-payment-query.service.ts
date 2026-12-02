@@ -168,6 +168,38 @@ export class BookingPaymentQueryService {
     };
   }
 
+  async getAvailableSlots(
+    date: string,
+    businessId: string,
+  ): Promise<SlotInfo[]> {
+    const result = await this.databaseService.query(
+      `SELECT 
+        b.id,
+        b.date,
+        b.status,
+        b."paymentStatus",
+        b."startTime",
+        b."endTime",
+        EXTRACT('epoch' FROM (b."endTime" - b."startTime")) / 60 as "durationMinutes"
+       FROM "Booking" b
+       WHERE b."businessId" = $2
+       AND b.date = $1
+       AND b.status IN ('pending', 'confirmed', 'in-progress')
+       ORDER BY b."startTime"`,
+      [date, businessId],
+    );
+
+    const slots: SlotInfo[] = result.rows.map((row: any) => ({
+      startTime: new Date(row.startTime),
+      endTime: new Date(row.endTime),
+      isBooked: true,
+      duration: parseInt(row.durationMinutes) || 58,
+      label: `${formatTime(new Date(row.startTime))} - ${formatTime(new Date(row.endTime))} (Booked - ${parseInt(row.durationMinutes) || 58} min)`
+    }));
+
+    return slots;
+  }
+
   private async requireBooking(bookingId: string): Promise<any> {
     const rows = await this.databaseService.query(
       `SELECT b.*, bus."ownerId", c.status AS "checkoutStatus",

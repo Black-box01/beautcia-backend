@@ -212,7 +212,7 @@ export class BookingCheckoutService {
       }
       return this.formatCheckout(rows[0]);
     } catch (error) {
-      if (error?.code === '23505') {
+      if ((error as { code?: string })?.code === '23505') {
         const replayed = await this.findByClientAndKey(
           clientId,
           dto.idempotencyKey,
@@ -427,7 +427,7 @@ export class BookingCheckoutService {
            WHERE c.id = $1
              AND c.status = 'awaiting_payment'
              AND c."expiresAt" > NOW()
-             AND (SELECT count FROM eligible) = (SELECT count FROM expected)
+             AND (SELECT COUNT(*) FROM eligible) = (SELECT COUNT(*) FROM expected)
              AND (SELECT count FROM expected) > 0
              AND NOT EXISTS (SELECT 1 FROM conflicts)
              AND NOT EXISTS (
@@ -506,7 +506,7 @@ export class BookingCheckoutService {
       await this.notifyVerifiedPayment(result);
       return result;
     } catch (error) {
-      if (error?.code === '23505') {
+      if ((error as { code?: string })?.code === '23505') {
         const current = await this.requireCheckout(checkoutId);
         if (
           ['paid', 'partially_refunded', 'refunded', 'failed'].includes(
@@ -1269,7 +1269,7 @@ export class BookingCheckoutService {
     try {
       return normalizeInstallmentPlan(value);
     } catch (error) {
-      throw new BadRequestException(error.message);
+      throw new BadRequestException((error as Error).message);
     }
   }
 

@@ -267,6 +267,10 @@ export class BusinessService {
       reviews,
       bookings,
       balance,
+      paidBookingCount: business.paidBookingCount,
+      enablePartialPayments: business.enablePartialPayments,
+      partialPaymentOptions: business.partialPaymentOptions,
+      partialPaymentDefaultPercentage: business.partialPaymentDefaultPercentage,
     };
 
     return result;

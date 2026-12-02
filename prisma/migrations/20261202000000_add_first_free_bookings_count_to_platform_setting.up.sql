@@ -1,0 +1,1 @@
+ALTER TABLE "PlatformSetting" ADD COLUMN IF NOT EXISTS "firstFreeBookingsCount" INTEGER NOT NULL DEFAULT 3;

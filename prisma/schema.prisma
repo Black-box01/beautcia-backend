@@ -252,7 +252,7 @@ model Service {
   description      String?
   category         String
   price            Float
-  duration         Int?
+  durationMinutes   Int? @default(58)
   businessId       String
   createdAt        DateTime? @default(now()) @db.Timestamptz(6)
   updatedAt        DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
@@ -353,6 +353,9 @@ model Business {
   latenessFeeEnabled    Boolean?              @default(false)
   latenessFeeAmount     Float?                @default(0)
   latenessFeeDuration   Int?                  @default(10) // Duration in minutes for each fee interval
+  enablePartialPayments Boolean?              @default(false)
+  partialPaymentOptions String
+  partialPaymentDefaultPercentage Int?
   bookings              Booking[]
   bookingPayments       BookingPayment[]
   owner                 User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "Business_ownerid_fkey")

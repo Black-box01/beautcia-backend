@@ -9,6 +9,7 @@ import { normalizeCompanyProfitPercentage } from './commission.util';
 
 export interface PlatformSettings {
   companyProfitPercentage: number;
+  firstFreeBookingsCount: number;
   updatedAt: Date;
 }
 
@@ -18,7 +19,7 @@ export class PlatformSettingsService {
 
   async getSettings(): Promise<PlatformSettings> {
     const rows = await this.databaseService.query(
-      `SELECT "companyProfitPercentage", "updatedAt"
+      `SELECT "companyProfitPercentage", "firstFreeBookingsCount", "updatedAt"
        FROM "PlatformSetting" WHERE id = 'platform'`,
     );
 
@@ -32,6 +33,7 @@ export class PlatformSettingsService {
       companyProfitPercentage: normalizeCompanyProfitPercentage(
         rows[0].companyProfitPercentage,
       ),
+      firstFreeBookingsCount: rows[0].firstFreeBookingsCount || 3,
       updatedAt: rows[0].updatedAt,
     };
   }
@@ -45,28 +47,32 @@ export class PlatformSettingsService {
     dto: UpdatePlatformSettingsDto,
   ): Promise<PlatformSettings> {
     let companyProfitPercentage: number;
+    let firstFreeBookingsCount: number;
     try {
       companyProfitPercentage = normalizeCompanyProfitPercentage(
         dto.companyProfitPercentage,
       );
+      firstFreeBookingsCount = dto.firstFreeBookingsCount ?? 3;
     } catch (error) {
       throw new BadRequestException(error.message);
     }
 
     const rows = await this.databaseService.query(
-      `INSERT INTO "PlatformSetting" (id, "companyProfitPercentage", "updatedAt")
-       VALUES ('platform', $1, NOW())
+      `INSERT INTO "PlatformSetting" (id, "companyProfitPercentage", "firstFreeBookingsCount", "updatedAt")
+       VALUES ('platform', $1, $2, NOW())
        ON CONFLICT (id) DO UPDATE
        SET "companyProfitPercentage" = EXCLUDED."companyProfitPercentage",
+           "firstFreeBookingsCount" = EXCLUDED."firstFreeBookingsCount",
            "updatedAt" = NOW()
-       RETURNING "companyProfitPercentage", "updatedAt"`,
-      [companyProfitPercentage],
+       RETURNING "companyProfitPercentage", "firstFreeBookingsCount", "updatedAt"`,
+      [companyProfitPercentage, firstFreeBookingsCount],
     );
 
     return {
       companyProfitPercentage: normalizeCompanyProfitPercentage(
         rows[0].companyProfitPercentage,
       ),
+      firstFreeBookingsCount: rows[0].firstFreeBookingsCount,
       updatedAt: rows[0].updatedAt,
     };
   }

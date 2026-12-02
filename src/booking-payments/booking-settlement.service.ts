@@ -146,6 +146,7 @@ export class BookingSettlementService {
     idempotencyKey: string;
     isDirect: boolean;
     finalStatus: string;
+    firstFreeBookingsCount?: number;
   }): Promise<any> {
     try {
       const rows = await this.databaseService.query(
@@ -187,12 +188,12 @@ export class BookingSettlementService {
            FOR UPDATE OF b, bus
          ), calc AS (
            SELECT c.*,
-             CASE WHEN c."paidBookingCount" < 3 THEN 0::numeric
+             CASE WHEN c."paidBookingCount" < $9 THEN 0::numeric
                   ELSE ROUND(c."effectivePrice" * c."platformFeeRate" / 100, 2)
              END AS fee,
              COALESCE(c."upfrontAmount", c."effectivePrice") AS upfront,
              GREATEST(COALESCE(c."upfrontAmount", c."effectivePrice") -
-               CASE WHEN c."paidBookingCount" < 3 THEN 0::numeric
+               CASE WHEN c."paidBookingCount" < $9 THEN 0::numeric
                     ELSE ROUND(c."effectivePrice" * c."platformFeeRate" / 100, 2)
                END, 0) AS gross_credit,
              c."feeDebtBalance" AS debt_before
@@ -284,6 +285,7 @@ export class BookingSettlementService {
           input.recordedByUserId,
           input.isDirect,
           input.finalStatus,
+          input.firstFreeBookingsCount,
         ],
       );
 
