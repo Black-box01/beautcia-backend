@@ -5,6 +5,21 @@ import {
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
+export interface SlotInfo {
+  startTime: Date;
+  endTime: Date;
+  isBooked: boolean;
+  duration: number; // in minutes
+  label: string;
+}
+
+function formatTime(date: Date): string {
+  return date.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export interface PaymentRecordFilters {
   kind?: string;
   status?: string;
@@ -189,7 +204,7 @@ export class BookingPaymentQueryService {
       [date, businessId],
     );
 
-    const slots: SlotInfo[] = result.rows.map((row: any) => ({
+    const slots: SlotInfo[] = result.map((row: any) => ({
       startTime: new Date(row.startTime),
       endTime: new Date(row.endTime),
       isBooked: true,
