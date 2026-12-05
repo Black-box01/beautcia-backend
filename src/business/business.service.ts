@@ -268,6 +268,8 @@ export class BusinessService {
       bookings,
       balance,
       paidBookingCount: business.paidBookingCount,
+      firstFreeBookingsCount: business.firstFreeBookingsCount,
+      partPaymentEnabled: business.partPaymentEnabled ?? false,
       enablePartialPayments: business.enablePartialPayments,
       partialPaymentOptions: business.partialPaymentOptions,
       partialPaymentDefaultPercentage: business.partialPaymentDefaultPercentage,
@@ -835,6 +837,7 @@ export class BusinessService {
       latenessFeeEnabled?: boolean;
       latenessFeeAmount?: number;
       latenessFeeDuration?: number;
+      partPaymentEnabled?: boolean;
     },
   ) {
     const fields: string[] = [];
@@ -1032,6 +1035,12 @@ export class BusinessService {
     if (profileData.latenessFeeDuration !== undefined) {
       fields.push(`"latenessFeeDuration" = $${valueIndex}`);
       values.push(profileData.latenessFeeDuration);
+      valueIndex++;
+    }
+
+    if (profileData.partPaymentEnabled !== undefined) {
+      fields.push(`"partPaymentEnabled" = $${valueIndex}`);
+      values.push(profileData.partPaymentEnabled);
       valueIndex++;
     }
 

@@ -870,10 +870,43 @@ export class BookingCheckoutService {
            AND "serviceId" IN (SELECT jsonb_array_elements_text($2::jsonb))`,
         [clientId, JSON.stringify(recurringServiceIds)],
       );
+      // Update existing recurring appointments with new frequency settings
+      // instead of blocking creation of a new series
       if (activeSeries.length > 0) {
-        const service = serviceById.get(activeSeries[0].serviceId);
-        throw new ConflictException(
-          `${service?.name || 'This service'} already has an active recurring appointment. Manage it from Recurring Appointments before creating another series.`,
+        const servicesToUpdate = new Set<string>();
+        for (const series of activeSeries) {
+          const checkoutItem = recurringItems.find(
+            (item: CheckoutItemDto) => item.serviceId === series.serviceId,
+          );
+          if (checkoutItem) {
+            const recurrence = normalizeRecurrence({
+              isRecurring: checkoutItem.isRecurring ?? true,
+              recurrenceInterval: checkoutItem.recurrenceInterval,
+              recurrenceEndDate: checkoutItem.recurrenceEndDate,
+              recurrencePattern: checkoutItem.recurrencePattern,
+              appointmentDate: checkoutItem.date,
+            });
+
+            await this.databaseService.query(
+              `UPDATE "Booking" 
+               SET "isRecurring" = $1, "recurrenceInterval" = $2, "recurrenceEndDate" = $3, "recurrencePattern" = $4, "updatedAt" = NOW()
+               WHERE id = $5`,
+              [
+                recurrence.isRecurring,
+                recurrence.recurrenceInterval,
+                recurrence.recurrenceEndDate,
+                recurrence.recurrencePattern,
+                series.id,
+              ],
+            );
+            servicesToUpdate.add(series.serviceId);
+          }
+        }
+
+        // Remove items that have existing recurring appointments from the list
+        // (they've been updated above, so we don't create duplicates)
+        items = items.filter(
+          (item: CheckoutItemDto) => !servicesToUpdate.has(item.serviceId),
         );
       }
     }

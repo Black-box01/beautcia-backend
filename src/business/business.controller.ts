@@ -191,6 +191,7 @@ export class BusinessController {
       latenessFeeEnabled?: boolean;
       latenessFeeAmount?: number;
       latenessFeeDuration?: number;
+      partPaymentEnabled?: boolean;
     },
   ) {
     // Less strict validation - just check that we have an ID
