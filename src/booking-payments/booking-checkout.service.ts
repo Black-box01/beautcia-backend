@@ -98,6 +98,10 @@ export class BookingCheckoutService {
       throw new NotFoundException('Client not found');
     }
 
+    // Drop this client's overdue unpaid holds so an abandoned checkout never
+    // makes their own appointment time look reserved.
+    await this.expireClientDueCheckouts(clientId);
+
     let prepared: PreparedBooking[];
     let createNewBookings = false;
     if (dto.items) {
@@ -126,6 +130,12 @@ export class BookingCheckoutService {
       throw new BadRequestException(
         'Checkout must contain at least one booking',
       );
+    }
+
+    // Creating new bookings must supersede this client's own unpaid hold for
+    // the same slot (for example after they closed the payment sheet).
+    if (createNewBookings) {
+      await this.releaseClientUnpaidHolds(clientId, prepared);
     }
     await this.assertPreparedAvailability(prepared);
 
@@ -238,6 +248,16 @@ export class BookingCheckoutService {
       checkout = await this.getCheckoutById(id, access);
     }
     return checkout;
+  }
+
+  async cancelCheckout(id: string, access: CheckoutAccess): Promise<any> {
+    const checkout = await this.requireCheckout(id);
+    this.assertOwner(checkout, access);
+    if (checkout.status === 'paid') {
+      throw new BadRequestException('Paid checkouts cannot be cancelled');
+    }
+    await this.expireUnpaidCheckout(id);
+    return this.getCheckoutById(id, access);
   }
 
   async verifyCheckout(
@@ -405,6 +425,21 @@ export class BookingCheckoutService {
              AND other.id <> e.id
              AND other."checkoutId" IS DISTINCT FROM e."checkoutId"
              AND other.status NOT IN ('cancelled', 'rejected', 'expired')
+             AND NOT (
+               other.status = 'awaiting_payment'
+               AND other."checkoutId" IS NOT NULL
+               AND EXISTS (
+                 SELECT 1 FROM "BookingCheckout" expired_hold
+                 WHERE expired_hold.id = other."checkoutId"
+                   AND (
+                     expired_hold.status IN ('expired', 'failed', 'refunded')
+                     OR (
+                       expired_hold.status = 'awaiting_payment'
+                       AND expired_hold."expiresAt" <= NOW()
+                     )
+                   )
+               )
+             )
              AND other.date < e.date + make_interval(mins => GREATEST(e."durationMinutes", 0))
              AND (other.date + make_interval(mins => COALESCE(other_service.duration, 0))) > e.date
            UNION ALL
@@ -667,6 +702,21 @@ export class BookingCheckoutService {
          WHERE acquired.lock_count = (SELECT COUNT(*) FROM scopes)
            AND b.id <> v.id
            AND b.status NOT IN ('cancelled', 'rejected', 'expired')
+           AND NOT (
+             b.status = 'awaiting_payment'
+             AND b."checkoutId" IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM "BookingCheckout" expired_hold
+               WHERE expired_hold.id = b."checkoutId"
+                 AND (
+                   expired_hold.status IN ('expired', 'failed', 'refunded')
+                   OR (
+                     expired_hold.status = 'awaiting_payment'
+                     AND expired_hold."expiresAt" <= NOW()
+                   )
+                 )
+             )
+           )
            AND b.date < v.date + make_interval(mins => GREATEST(v."durationMinutes", 0))
            AND (b.date + make_interval(mins => COALESCE(s.duration, 0))) > v.date
          LIMIT 1
@@ -774,6 +824,21 @@ export class BookingCheckoutService {
            AND other.id <> e.id
            AND NOT EXISTS (SELECT 1 FROM eligible grouped WHERE grouped.id = other.id)
            AND other.status NOT IN ('cancelled', 'rejected', 'expired')
+           AND NOT (
+             other.status = 'awaiting_payment'
+             AND other."checkoutId" IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM "BookingCheckout" expired_hold
+               WHERE expired_hold.id = other."checkoutId"
+                 AND (
+                   expired_hold.status IN ('expired', 'failed', 'refunded')
+                   OR (
+                     expired_hold.status = 'awaiting_payment'
+                     AND expired_hold."expiresAt" <= NOW()
+                   )
+                 )
+             )
+           )
            AND other.date < e.date + make_interval(mins => GREATEST(e."durationMinutes", 0))
            AND (other.date + make_interval(mins => COALESCE(other_service.duration, 0))) > e.date
          UNION ALL
@@ -860,54 +925,34 @@ export class BookingCheckoutService {
     }
     if (recurringServiceIds.length > 0) {
       const activeSeries = await this.databaseService.query(
-        `SELECT id, "serviceId"
+        `SELECT id, "serviceId", status, "paymentStatus", "checkoutId"
          FROM "Booking"
          WHERE "clientId" = $1
            AND "isRecurring" = TRUE
            AND "recurringRequestId" IS NULL
            AND status IN ('awaiting_payment', 'pending', 'confirmed', 'completed', 'paid')
            AND ("recurrenceEndDate" IS NULL OR "recurrenceEndDate" > NOW())
-           AND "serviceId" IN (SELECT jsonb_array_elements_text($2::jsonb))`,
+           AND "serviceId" IN (SELECT jsonb_array_elements_text($2::jsonb))
+         ORDER BY "createdAt" ASC`,
         [clientId, JSON.stringify(recurringServiceIds)],
       );
-      // Update existing recurring appointments with new frequency settings
-      // instead of blocking creation of a new series
-      if (activeSeries.length > 0) {
-        const servicesToUpdate = new Set<string>();
-        for (const series of activeSeries) {
-          const checkoutItem = recurringItems.find(
-            (item: CheckoutItemDto) => item.serviceId === series.serviceId,
-          );
-          if (checkoutItem) {
-            const recurrence = normalizeRecurrence({
-              isRecurring: checkoutItem.isRecurring ?? true,
-              recurrenceInterval: checkoutItem.recurrenceInterval,
-              recurrenceEndDate: checkoutItem.recurrenceEndDate,
-              recurrencePattern: checkoutItem.recurrencePattern,
-              appointmentDate: checkoutItem.date,
-            });
-
-            await this.databaseService.query(
-              `UPDATE "Booking" 
-               SET "isRecurring" = $1, "recurrenceInterval" = $2, "recurrenceEndDate" = $3, "recurrencePattern" = $4, "updatedAt" = NOW()
-               WHERE id = $5`,
-              [
-                recurrence.isRecurring,
-                recurrence.recurrenceInterval,
-                recurrence.recurrenceEndDate,
-                recurrence.recurrencePattern,
-                series.id,
-              ],
-            );
-            servicesToUpdate.add(series.serviceId);
-          }
-        }
-
-        // Remove items that have existing recurring appointments from the list
-        // (they've been updated above, so we don't create duplicates)
-        items = items.filter(
-          (item: CheckoutItemDto) => !servicesToUpdate.has(item.serviceId),
+      // Only an unpaid previous attempt may be replaced. A series that is
+      // already paid (or awaiting vendor acceptance) must not be duplicated.
+      const blockingSeries = activeSeries.filter(
+        (series: any) =>
+          series.status !== 'awaiting_payment' ||
+          series.paymentStatus !== 'awaiting_payment',
+      );
+      if (blockingSeries.length > 0) {
+        const service = serviceById.get(blockingSeries[0].serviceId);
+        throw new ConflictException(
+          `${service?.name || 'This service'} already has an active recurring appointment. Manage it from Recurring Appointments before creating another series.`,
         );
+      }
+      // A client retrying after abandoning an unpaid checkout should not be
+      // blocked by the stale recurring booking it left behind.
+      for (const series of activeSeries) {
+        await this.cancelUnpaidRecurringAttempt(series);
       }
     }
     const staffIds = items
@@ -981,6 +1026,111 @@ export class BookingCheckoutService {
           outstandingAmount: 0,
         };
       }),
+    );
+  }
+
+  private async expireClientDueCheckouts(clientId: string): Promise<void> {
+    const rows = await this.databaseService.query(
+      `SELECT id FROM "BookingCheckout"
+       WHERE "clientId" = $1
+         AND status = 'awaiting_payment'
+         AND "expiresAt" <= NOW()
+       ORDER BY "expiresAt" ASC
+       LIMIT 50`,
+      [clientId],
+    );
+    for (const row of rows) {
+      await this.expireUnpaidCheckout(row.id);
+    }
+  }
+
+  private async releaseClientUnpaidHolds(
+    clientId: string,
+    bookings: PreparedBooking[],
+  ): Promise<void> {
+    if (bookings.length === 0) return;
+    const rows = await this.databaseService.query(
+      `SELECT b.id, b."checkoutId"
+       FROM "Booking" b
+       LEFT JOIN "Service" s ON s.id = b."serviceId"
+       WHERE b."clientId" = $1
+         AND b.status = 'awaiting_payment'
+         AND b."paymentStatus" = 'awaiting_payment'
+         AND EXISTS (
+           SELECT 1
+           FROM jsonb_to_recordset($2::jsonb) AS v(
+             date timestamptz, "businessId" text, "staffId" text,
+             "durationMinutes" integer
+           )
+           WHERE v."businessId" = b."businessId"
+             AND v."staffId" IS NOT DISTINCT FROM b."staffId"
+             AND b.date < v.date + make_interval(mins => GREATEST(v."durationMinutes", 0))
+             AND v.date < b.date + make_interval(mins => COALESCE(s.duration, 0))
+         )`,
+      [
+        clientId,
+        JSON.stringify(
+          bookings.map((booking) => ({
+            date: booking.date,
+            businessId: booking.businessId,
+            staffId: booking.staffId,
+            durationMinutes: booking.durationMinutes,
+          })),
+        ),
+      ],
+    );
+    const checkoutIds = new Set<string>();
+    for (const row of rows) {
+      if (row.checkoutId) {
+        checkoutIds.add(row.checkoutId);
+      } else {
+        await this.cancelUnpaidBooking(row.id);
+      }
+    }
+    for (const checkoutId of checkoutIds) {
+      await this.expireUnpaidCheckout(checkoutId);
+    }
+  }
+
+  private async cancelUnpaidRecurringAttempt(series: any): Promise<void> {
+    this.logger.warn(
+      `Superseding unpaid recurring booking ${series.id}${
+        series.checkoutId ? ` from checkout ${series.checkoutId}` : ''
+      } with a new checkout`,
+    );
+    if (series.checkoutId) {
+      await this.expireUnpaidCheckout(series.checkoutId);
+    } else {
+      await this.cancelUnpaidBooking(series.id);
+    }
+  }
+
+  private async expireUnpaidCheckout(checkoutId: string): Promise<void> {
+    await this.databaseService.query(
+      `WITH expired_checkout AS (
+         UPDATE "BookingCheckout"
+         SET status = 'expired', "updatedAt" = NOW()
+         WHERE id = $1 AND status IN ('awaiting_payment', 'expired')
+         RETURNING id
+       )
+       UPDATE "Booking"
+       SET status = 'cancelled', "recurringRequestId" = NULL, "updatedAt" = NOW()
+       WHERE "checkoutId" = $1
+         AND status = 'awaiting_payment'
+         AND "paymentStatus" = 'awaiting_payment'
+         AND EXISTS (SELECT 1 FROM expired_checkout)`,
+      [checkoutId],
+    );
+  }
+
+  private async cancelUnpaidBooking(bookingId: string): Promise<void> {
+    await this.databaseService.query(
+      `UPDATE "Booking"
+       SET status = 'cancelled', "recurringRequestId" = NULL, "updatedAt" = NOW()
+       WHERE id = $1
+         AND status = 'awaiting_payment'
+         AND "paymentStatus" = 'awaiting_payment'`,
+      [bookingId],
     );
   }
 
@@ -1177,6 +1327,21 @@ export class BookingCheckoutService {
        JOIN "Service" s ON s.id = b."serviceId"
        WHERE b.id <> v.id
          AND b.status NOT IN ('cancelled', 'rejected', 'expired')
+         AND NOT (
+           b.status = 'awaiting_payment'
+           AND b."checkoutId" IS NOT NULL
+           AND EXISTS (
+             SELECT 1 FROM "BookingCheckout" expired_hold
+             WHERE expired_hold.id = b."checkoutId"
+               AND (
+                 expired_hold.status IN ('expired', 'failed', 'refunded')
+                 OR (
+                   expired_hold.status = 'awaiting_payment'
+                   AND expired_hold."expiresAt" <= NOW()
+                 )
+               )
+           )
+         )
          AND b.date < v.date + make_interval(mins => GREATEST(v."durationMinutes", 0))
          AND (b.date + make_interval(mins => COALESCE(s.duration, 0))) > v.date
        LIMIT 1`,

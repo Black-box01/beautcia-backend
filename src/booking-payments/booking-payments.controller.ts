@@ -35,6 +35,13 @@ export class BookingPaymentsController {
     return this.checkoutService.createCheckout(req.user.userId, dto);
   }
 
+  @Post('checkouts/:id/cancel')
+  @UseGuards(JwtAuthGuard, RolesGuard, PaymentRateLimitGuard)
+  @Roles('client')
+  cancelCheckout(@Param('id') id: string, @Request() req) {
+    return this.checkoutService.cancelCheckout(id, req.user);
+  }
+
   @Get('checkouts/:id')
   @UseGuards(JwtAuthGuard, PaymentRateLimitGuard)
   getCheckout(@Param('id') id: string, @Request() req) {

@@ -480,6 +480,13 @@ describe('BookingCheckoutService', () => {
           { id: 'client_1', name: 'Client', email: 'client@example.com' },
         ];
       }
+      if (
+        sql.includes('SELECT id FROM "BookingCheckout"') &&
+        sql.includes('"expiresAt" <= NOW()')
+      ) {
+        return [];
+      }
+      if (sql.includes('SELECT b.id, b."checkoutId"')) return [];
       if (sql.includes('SELECT s.* FROM "Service"')) {
         return [
           {
@@ -500,7 +507,7 @@ describe('BookingCheckoutService', () => {
     await service.createCheckout('client_1', dto);
 
     const precheck = databaseService.query.mock.calls.find(([sql]) =>
-      sql.includes('FROM jsonb_to_recordset'),
+      sql.includes('SELECT v.id'),
     );
     const mutation = databaseService.query.mock.calls.find(([sql]) =>
       sql.includes('WITH prepared AS'),
@@ -509,16 +516,72 @@ describe('BookingCheckoutService', () => {
       "b.status NOT IN ('cancelled', 'rejected', 'expired')",
     );
     expect(precheck?.[0]).not.toContain("b.status <> 'awaiting_payment'");
+    expect(precheck?.[0]).toContain('expired_hold."expiresAt" <= NOW()');
     expect(mutation?.[0]).toContain('pg_advisory_xact_lock');
     expect(mutation?.[0]).toContain(
       "b.status NOT IN ('cancelled', 'rejected', 'expired')",
     );
+    expect(mutation?.[0]).toContain('expired_hold."expiresAt" <= NOW()');
     expect(mutation?.[0]).toContain(
       'AND NOT EXISTS (SELECT 1 FROM prepared WHERE date <= NOW())',
     );
     expect(mutation?.[0]).not.toContain('GROUP BY c.id');
     expect(mutation?.[0]).toContain('FROM inserted b');
     expect(mutation?.[0]).toContain('WHERE b."checkoutId" = c.id');
+  });
+
+  it("releases the client's own unpaid hold for the same slot before checkout", async () => {
+    const dto: CreateCheckoutDto = {
+      planPercentage: 25,
+      idempotencyKey: '11111111-1111-4111-8111-111111111111',
+      items: [{ serviceId: 'service_1', date: '2030-01-01T10:00:00.000Z' }],
+    };
+    const checkout = awaitingCheckout({ bookings: [] });
+    databaseService.query.mockImplementation(async (sql: string, params: any[]) => {
+      if (sql.includes('"clientId" = $1 AND "idempotencyKey" = $2')) return [];
+      if (sql.includes('FROM "User" WHERE id')) return [{ id: 'client_1' }];
+      if (
+        sql.includes('SELECT id FROM "BookingCheckout"') &&
+        sql.includes('"expiresAt" <= NOW()')
+      ) {
+        return [];
+      }
+      if (sql.includes('SELECT s.* FROM "Service"')) {
+        return [
+          {
+            id: 'service_1',
+            businessId: 'business_1',
+            price: '1000.00',
+            duration: 60,
+          },
+        ];
+      }
+      if (sql.includes('SELECT b.id, b."checkoutId"')) {
+        return [{ id: 'old_hold', checkoutId: 'old_checkout' }];
+      }
+      if (sql.includes('WITH expired_checkout AS')) return [];
+      if (sql.includes('WITH prepared AS')) return [checkout];
+      if (sql.includes('FROM jsonb_to_recordset')) return [];
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+
+    await service.createCheckout('client_1', dto);
+
+    const release = databaseService.query.mock.calls.find(([sql]) =>
+      sql.includes('SELECT b.id, b."checkoutId"'),
+    );
+    expect(release).toBeTruthy();
+    const cleanup = databaseService.query.mock.calls.find(
+      ([sql, params]) =>
+        sql.includes('WITH expired_checkout AS') &&
+        params?.[0] === 'old_checkout',
+    );
+    expect(cleanup).toBeTruthy();
+    expect(
+      databaseService.query.mock.calls.some(([sql]) =>
+        sql.includes('WITH prepared AS'),
+      ),
+    ).toBe(true);
   });
 
   it('rejects a new checkout when an unpaid hold already reserves the slot', async () => {
@@ -530,6 +593,13 @@ describe('BookingCheckoutService', () => {
     databaseService.query.mockImplementation(async (sql: string) => {
       if (sql.includes('"clientId" = $1 AND "idempotencyKey" = $2')) return [];
       if (sql.includes('FROM "User" WHERE id')) return [{ id: 'client_1' }];
+      if (
+        sql.includes('SELECT id FROM "BookingCheckout"') &&
+        sql.includes('"expiresAt" <= NOW()')
+      ) {
+        return [];
+      }
+      if (sql.includes('SELECT b.id, b."checkoutId"')) return [];
       if (sql.includes('SELECT s.* FROM "Service"')) {
         return [
           {
@@ -587,6 +657,12 @@ describe('BookingCheckoutService', () => {
     databaseService.query.mockImplementation(async (sql: string) => {
       if (sql.includes('"clientId" = $1 AND "idempotencyKey" = $2')) return [];
       if (sql.includes('FROM "User" WHERE id')) return [{ id: 'client_1' }];
+      if (
+        sql.includes('SELECT id FROM "BookingCheckout"') &&
+        sql.includes('"expiresAt" <= NOW()')
+      ) {
+        return [];
+      }
       if (sql.includes('SELECT b.*, COALESCE(s.duration')) return [booking];
       if (sql.includes('WITH eligible AS')) {
         return [
@@ -662,6 +738,51 @@ describe('BookingCheckoutService', () => {
     expect(duplicateCheck).toContain('"recurringRequestId" IS NULL');
     expect(duplicateCheck).toContain("status IN ('awaiting_payment', 'pending', 'confirmed', 'completed', 'paid')");
     expect(duplicateCheck).toContain('"recurrenceEndDate" > NOW()');
+  });
+
+  it('replaces an abandoned unpaid recurring series instead of failing the checkout', async () => {
+    databaseService.query
+      .mockResolvedValueOnce([
+        {
+          id: 'service_1',
+          businessId: 'business_1',
+          name: 'Braiding',
+          price: 1000,
+          duration: 60,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'booking_old',
+          serviceId: 'service_1',
+          status: 'awaiting_payment',
+          paymentStatus: 'awaiting_payment',
+          checkoutId: 'checkout_old',
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const prepared = await (service as any).prepareNewBookings(
+      'client_1',
+      { id: 'client_1' },
+      [
+        {
+          serviceId: 'service_1',
+          date: '2030-01-31T10:00:00.000Z',
+          isRecurring: true,
+          recurrenceInterval: 'monthly',
+        },
+      ],
+    );
+
+    expect(prepared).toHaveLength(1);
+    expect(prepared[0]).toMatchObject({
+      serviceId: 'service_1',
+      isRecurring: true,
+    });
+    const release = databaseService.query.mock.calls[2];
+    expect(release[0]).toContain(`SET status = 'expired'`);
+    expect(release[1]).toEqual(['checkout_old']);
   });
 
   it('prepares a recurring occurrence from snapshot price/duration and series metadata', async () => {
