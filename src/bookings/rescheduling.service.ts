@@ -13,6 +13,7 @@ import {
   calculateCancellation,
   getBookingServicePrice,
   getEffectivePlatformFeeRate,
+  roundMoney,
 } from '../platform-settings/commission.util';
 
 @Injectable()
@@ -700,10 +701,29 @@ export class ReschedulingService {
       booking.platformFeeRate,
       configuredRate,
     );
-    const { cancellationFee: serviceFee, refundAmount } = calculateCancellation(
-      servicePrice,
-      platformFeeRate,
-    );
+    let serviceFee: number;
+    let refundAmount: number;
+    if (booking.paymentChannel === 'wallet') {
+      // Wallet installments only captured the upfront amount. Refund that
+      // captured portion (less any applicable fee) instead of the full price.
+      const upfrontAmount = roundMoney(
+        Number(booking.upfrontAmount ?? servicePrice),
+      );
+      const cancellation = calculateCancellation(servicePrice, platformFeeRate);
+      const paidBookings = await this.databaseService.query(
+        'SELECT "paidBookingCount" FROM "Business" WHERE id = $1',
+        [booking.businessId],
+      );
+      const feeWaived = Number(paidBookings[0]?.paidBookingCount || 0) < 3;
+      serviceFee = feeWaived
+        ? 0
+        : roundMoney(Math.min(cancellation.cancellationFee, upfrontAmount));
+      refundAmount = roundMoney(upfrontAmount - serviceFee);
+    } else {
+      const cancellation = calculateCancellation(servicePrice, platformFeeRate);
+      serviceFee = cancellation.cancellationFee;
+      refundAmount = cancellation.refundAmount;
+    }
 
     // If the business was already paid, reverse only its recorded payout.
     if (booking.paymentStatus === 'paid_to_business') {

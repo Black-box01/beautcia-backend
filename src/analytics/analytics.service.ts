@@ -611,14 +611,14 @@ export class AnalyticsService {
         `SELECT
           TO_CHAR(date_trunc('day', ${cashTimestampSql}), 'Dy') as day,
           COALESCE(SUM(CASE
-            WHEN p.kind IN ('gateway_payment', 'direct_payment') THEN p.amount
+            WHEN p.kind IN ('gateway_payment', 'wallet_payment', 'direct_payment') THEN p.amount
             ELSE -p.amount
           END), 0) as amount
         FROM "BookingPayment" p
         WHERE ${cashTimestampSql} >= NOW() - INTERVAL '7 days'
           AND p.status = 'completed'
           AND p.kind IN (
-            'gateway_payment', 'direct_payment', 'gateway_refund', 'direct_refund'
+            'gateway_payment', 'wallet_payment', 'direct_payment', 'gateway_refund', 'direct_refund'
           )
         GROUP BY date_trunc('day', ${cashTimestampSql}), TO_CHAR(date_trunc('day', ${cashTimestampSql}), 'Dy')
         ORDER BY date_trunc('day', ${cashTimestampSql})`,
@@ -878,6 +878,9 @@ export class AnalyticsService {
              WHERE p.kind = 'gateway_payment' AND p.status = 'completed'
            ), 0) AS "gatewayPayments",
            COALESCE(SUM(p.amount) FILTER (
+             WHERE p.kind = 'wallet_payment' AND p.status = 'completed'
+           ), 0) AS "walletPayments",
+           COALESCE(SUM(p.amount) FILTER (
              WHERE p.kind = 'gateway_refund' AND p.status = 'completed'
            ), 0) AS "gatewayRefunds",
            COALESCE(SUM(p.amount) FILTER (
@@ -1104,6 +1107,7 @@ export class AnalyticsService {
           total:
             parseFloat(cashMetrics[0]?.gatewayPayments || '0') -
             parseFloat(cashMetrics[0]?.gatewayRefunds || '0') +
+            parseFloat(cashMetrics[0]?.walletPayments || '0') +
             parseFloat(cashMetrics[0]?.directPayments || '0') -
             parseFloat(cashMetrics[0]?.directRefunds || '0'),
           grossBookingValue: parseFloat(
@@ -1119,6 +1123,7 @@ export class AnalyticsService {
             revenueStats[0]?.totalRecordedPayment || '0',
           ),
           gatewayPayments: parseFloat(cashMetrics[0]?.gatewayPayments || '0'),
+          walletPayments: parseFloat(cashMetrics[0]?.walletPayments || '0'),
           gatewayRefunds: parseFloat(cashMetrics[0]?.gatewayRefunds || '0'),
           directPayments: parseFloat(cashMetrics[0]?.directPayments || '0'),
           directRefunds: parseFloat(cashMetrics[0]?.directRefunds || '0'),
@@ -1127,7 +1132,8 @@ export class AnalyticsService {
             parseFloat(cashMetrics[0]?.directRefunds || '0'),
           platformCollectedCash:
             parseFloat(cashMetrics[0]?.gatewayPayments || '0') -
-            parseFloat(cashMetrics[0]?.gatewayRefunds || '0'),
+            parseFloat(cashMetrics[0]?.gatewayRefunds || '0') +
+            parseFloat(cashMetrics[0]?.walletPayments || '0'),
           directCollectedCash:
             parseFloat(cashMetrics[0]?.directPayments || '0') -
             parseFloat(cashMetrics[0]?.directRefunds || '0'),
@@ -1357,20 +1363,20 @@ export class AnalyticsService {
           `SELECT TO_CHAR(date_trunc('month', ${cashTimestampSql}), 'Mon') as month,
                   TO_CHAR(date_trunc('month', ${cashTimestampSql}), 'YYYY-MM') as monthKey,
                   COALESCE(SUM(p.amount) FILTER (
-                    WHERE p.kind IN ('gateway_payment', 'direct_payment')
+                    WHERE p.kind IN ('gateway_payment', 'wallet_payment', 'direct_payment')
                   ), 0) as "recordedPayments",
                   COALESCE(SUM(p.amount) FILTER (
                     WHERE p.kind IN ('gateway_refund', 'direct_refund')
                   ), 0) as refunds,
                   COALESCE(SUM(CASE
-                    WHEN p.kind IN ('gateway_payment', 'direct_payment') THEN p.amount
+                    WHEN p.kind IN ('gateway_payment', 'wallet_payment', 'direct_payment') THEN p.amount
                     ELSE -p.amount
                   END), 0) as revenue
            FROM "BookingPayment" p
            ${revenueWhere}
              AND p.status = 'completed'
              AND p.kind IN (
-               'gateway_payment', 'direct_payment', 'gateway_refund', 'direct_refund'
+               'gateway_payment', 'wallet_payment', 'direct_payment', 'gateway_refund', 'direct_refund'
              )
            GROUP BY date_trunc('month', ${cashTimestampSql}), TO_CHAR(date_trunc('month', ${cashTimestampSql}), 'Mon')
            ORDER BY date_trunc('month', ${cashTimestampSql})`,
@@ -1539,6 +1545,7 @@ export class AnalyticsService {
         grossBookingValue: 0,
         totalRecordedPayment: 0,
         platformCollectedCash: 0,
+        walletPayments: 0,
         directCollectedCash: 0,
         outstandingBalance: 0,
         platformFees: 0,
@@ -1592,6 +1599,9 @@ export class AnalyticsService {
                WHERE p.kind = 'gateway_payment' AND p.status = 'completed'
              ), 0) AS "gatewayPayments",
              COALESCE(SUM(p.amount) FILTER (
+               WHERE p.kind = 'wallet_payment' AND p.status = 'completed'
+             ), 0) AS "walletPayments",
+             COALESCE(SUM(p.amount) FILTER (
                WHERE p.kind = 'gateway_refund' AND p.status = 'completed'
              ), 0) AS "gatewayRefunds",
              COALESCE(SUM(p.amount) FILTER (
@@ -1633,18 +1643,24 @@ export class AnalyticsService {
         );
 
         const gatewayPayments = parseFloat(cashRows[0]?.gatewayPayments || '0');
+        const walletPayments = parseFloat(cashRows[0]?.walletPayments || '0');
         const gatewayRefunds = parseFloat(cashRows[0]?.gatewayRefunds || '0');
         const directPayments = parseFloat(cashRows[0]?.directPayments || '0');
         const directRefunds = parseFloat(cashRows[0]?.directRefunds || '0');
         const totalRevenue =
-          gatewayPayments - gatewayRefunds + directPayments - directRefunds;
+          gatewayPayments -
+          gatewayRefunds +
+          walletPayments +
+          directPayments -
+          directRefunds;
         const grossBookingValue = parseFloat(
           kpiRows[0]?.grossBookingValue || '0',
         );
         const totalRecordedPayment = parseFloat(
           kpiRows[0]?.totalRecordedPayment || '0',
         );
-        const platformCollectedCash = gatewayPayments - gatewayRefunds;
+        const platformCollectedCash =
+          gatewayPayments - gatewayRefunds + walletPayments;
         const directCollectedCash = directPayments - directRefunds;
         const outstandingBalance = parseFloat(
           kpiRows[0]?.outstandingBalance || '0',
@@ -1689,6 +1705,7 @@ export class AnalyticsService {
           grossBookingValue,
           totalRecordedPayment,
           platformCollectedCash,
+          walletPayments,
           directCollectedCash,
           outstandingBalance,
           platformFees,
@@ -1793,6 +1810,7 @@ export class AnalyticsService {
           grossBookingValue: 0,
           totalRecordedPayment: 0,
           platformCollectedCash: 0,
+          walletPayments: 0,
           directCollectedCash: 0,
           outstandingBalance: 0,
           platformFees: 0,

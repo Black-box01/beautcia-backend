@@ -11,6 +11,7 @@ import {
 import { TransactionService } from './transaction.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { DatabaseService } from '../database/database.service';
+import { FlutterwaveService } from '../booking-payments/flutterwave.service';
 
 @Controller('transactions')
 export class TransactionController {
@@ -19,6 +20,7 @@ export class TransactionController {
   constructor(
     private readonly transactionService: TransactionService,
     private readonly databaseService: DatabaseService,
+    private readonly flutterwaveService: FlutterwaveService,
   ) {}
 
   // Admin endpoint - get ALL transactions without restrictions
@@ -35,29 +37,91 @@ export class TransactionController {
 
   @Post('add-funds')
   @UseGuards(JwtAuthGuard)
-  async addFunds(@Request() req, @Body('amount') amount: number) {
-    this.logger.log(
-      `Add funds request received for user ${req.user?.userId}. Amount: ${amount}`,
-    );
-
-    // Get user ID from JWT or allow unauthenticated requests
+  async addFunds(
+    @Request() req,
+    @Body() body: { amount?: number; transactionId?: string | number },
+  ) {
     const userId = req.user?.userId;
+    const amount = Number(body?.amount);
+    this.logger.log(
+      `Add funds request received for user ${userId}. Amount: ${amount}`,
+    );
 
     if (!userId) {
       throw new BadRequestException('User authentication required');
     }
-
-    // Validate amount
-    if (!amount || typeof amount !== 'number' || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Amount must be a positive number');
     }
 
+    const transactionId =
+      body?.transactionId == null ? '' : String(body.transactionId).trim();
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    // Local development may not have a Flutterwave test secret configured.
+    // Production must always verify the charge before crediting a wallet.
+    if (!transactionId && !isProduction) {
+      return this.transactionService.addUserBalance(userId, amount);
+    }
+    if (!transactionId) {
+      throw new BadRequestException('Flutterwave transaction id is required');
+    }
+
     try {
-      const result = await this.transactionService.addUserBalance(
+      if (isProduction) {
+        const verified =
+          await this.flutterwaveService.verifyTransaction(transactionId);
+        if (verified.status !== 'successful') {
+          throw new BadRequestException(
+            'Flutterwave transaction is not successful',
+          );
+        }
+        if (verified.currency !== 'NGN') {
+          throw new BadRequestException(
+            'Flutterwave transaction currency must be NGN',
+          );
+        }
+        if (
+          Math.round(Number(verified.amount) * 100) !== Math.round(amount * 100)
+        ) {
+          throw new BadRequestException(
+            'Flutterwave amount does not match the wallet top-up',
+          );
+        }
+        if (!verified.reference.startsWith('add_funds_')) {
+          throw new BadRequestException(
+            'Flutterwave transaction is not a wallet top-up',
+          );
+        }
+        if (verified.customerEmail) {
+          const users = await this.databaseService.query(
+            'SELECT email FROM "User" WHERE id = $1',
+            [userId],
+          );
+          const accountEmail = users[0]?.email;
+          if (
+            accountEmail &&
+            accountEmail.toLowerCase() !== verified.customerEmail.toLowerCase()
+          ) {
+            throw new BadRequestException(
+              'Flutterwave transaction does not belong to this account',
+            );
+          }
+        }
+        return this.transactionService.addVerifiedUserBalance(
+          userId,
+          amount,
+          transactionId,
+          verified.reference,
+        );
+      }
+
+      return this.transactionService.addVerifiedUserBalance(
         userId,
         amount,
+        transactionId,
+        'development',
       );
-      return result;
     } catch (error) {
       this.logger.error('Error adding funds:', error);
       throw error;

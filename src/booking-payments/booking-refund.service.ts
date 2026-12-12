@@ -62,11 +62,12 @@ export class BookingRefundService {
       platformFeeRate,
     ).cancellationFee;
     const isGateway = booking.paymentChannel === 'flutterwave';
-    const upfrontAmount = isGateway
+    const isCaptured = isGateway || booking.paymentChannel === 'wallet';
+    const upfrontAmount = isCaptured
       ? roundMoney(Number(booking.upfrontAmount || 0))
       : 0;
     const feeWaived =
-      isGateway &&
+      isCaptured &&
       booking.paymentStatus !== 'awaiting_payment' &&
       Number(booking.paidBookingCount || 0) < 3;
     const appointmentTime = new Date(booking.date).getTime();
@@ -91,7 +92,7 @@ export class BookingRefundService {
       reason =
         'Bookings cannot be cancelled within 24 hours of the appointment.';
     } else if (
-      isGateway &&
+      isCaptured &&
       (booking.settledAt != null ||
         booking.paymentStatus === 'paid_to_business' ||
         booking.paymentStatus === 'refund_pending' ||
@@ -100,7 +101,7 @@ export class BookingRefundService {
       eligible = false;
       reason = 'This booking must use the approved post-service refund policy.';
     } else if (
-      isGateway &&
+      isCaptured &&
       ![
         'awaiting_payment',
         'held_in_escrow',
@@ -115,12 +116,18 @@ export class BookingRefundService {
     let cancellationFee = 0;
     let refundAmount = 0;
     let refundDestination: 'gateway' | 'wallet' | 'none' = 'none';
-    if (eligible && isGateway && booking.paymentStatus !== 'awaiting_payment') {
+    if (
+      eligible &&
+      isCaptured &&
+      booking.paymentStatus !== 'awaiting_payment'
+    ) {
       cancellationFee = feeWaived
         ? 0
         : roundMoney(Math.min(fullBookingFee, upfrontAmount));
       refundAmount = roundMoney(upfrontAmount - cancellationFee);
-      if (refundAmount > 0) refundDestination = 'gateway';
+      if (refundAmount > 0) {
+        refundDestination = isGateway ? 'gateway' : 'wallet';
+      }
     } else if (
       eligible &&
       ['held_in_escrow', 'paid_to_business'].includes(booking.paymentStatus)

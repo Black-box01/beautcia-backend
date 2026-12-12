@@ -79,6 +79,79 @@ export class TransactionService {
   }
 
   /**
+   * Credit a wallet top-up that has already been verified with Flutterwave.
+   * The provider transaction id is used as the ledger id, making retries
+   * idempotent and preventing a successful charge from being credited twice.
+   */
+  async addVerifiedUserBalance(
+    userId: string,
+    amount: number,
+    transactionId: string,
+    providerReference: string,
+  ) {
+    const ledgerId = `transaction_topup_${transactionId}`;
+    await this.databaseService.beginTransaction();
+    try {
+      await this.databaseService.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`wallet-topup:${transactionId}`],
+      );
+
+      const existing = await this.databaseService.query(
+        'SELECT * FROM "Transaction" WHERE id = $1',
+        [ledgerId],
+      );
+      const users = await this.databaseService.query(
+        'SELECT id, email, name, role, balance FROM "User" WHERE id = $1',
+        [userId],
+      );
+      if (users.length === 0) {
+        throw new Error('User not found');
+      }
+
+      if (existing.length > 0) {
+        await this.databaseService.commitTransaction();
+        return {
+          success: true,
+          duplicate: true,
+          user: users[0],
+          transaction: existing[0],
+        };
+      }
+
+      const updatedUsers = await this.databaseService.query(
+        `UPDATE "User"
+         SET balance = COALESCE(balance, 0) + $1, "updatedAt" = NOW()
+         WHERE id = $2
+         RETURNING id, email, name, role, balance`,
+        [amount, userId],
+      );
+      const transactions = await this.databaseService.query(
+        `INSERT INTO "Transaction"
+           (id, "userId", amount, type, status, description, "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, 'credit', 'completed', $4, NOW(), NOW())
+         RETURNING *`,
+        [
+          ledgerId,
+          userId,
+          amount,
+          `Wallet top-up via Flutterwave (ref: ${providerReference})`,
+        ],
+      );
+
+      await this.databaseService.commitTransaction();
+      return {
+        success: true,
+        user: updatedUsers[0],
+        transaction: transactions[0],
+      };
+    } catch (error) {
+      await this.databaseService.rollbackTransaction();
+      throw error;
+    }
+  }
+
+  /**
    * Get user transaction history
    * @param userId - The ID of the user
    * @returns Array of transactions for the user

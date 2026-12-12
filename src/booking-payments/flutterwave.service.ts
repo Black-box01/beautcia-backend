@@ -24,6 +24,7 @@ interface FlutterwaveTransactionData {
   status?: unknown;
   customer?: {
     email_address?: unknown;
+    email?: unknown;
   } | null;
 }
 
@@ -173,7 +174,9 @@ export class FlutterwaveService {
       customerEmail:
         typeof data.customer?.email_address === 'string'
           ? data.customer.email_address
-          : undefined,
+          : typeof data.customer?.email === 'string'
+            ? data.customer.email
+            : undefined,
     };
   }
 

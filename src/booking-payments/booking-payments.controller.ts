@@ -48,6 +48,13 @@ export class BookingPaymentsController {
     return this.checkoutService.getCheckout(id, req.user);
   }
 
+  @Post('checkouts/:id/wallet')
+  @UseGuards(JwtAuthGuard, RolesGuard, PaymentRateLimitGuard)
+  @Roles('client')
+  payWithWallet(@Param('id') id: string, @Request() req) {
+    return this.checkoutService.payCheckoutWithWallet(id, req.user);
+  }
+
   @Post('checkouts/:id/verify')
   @UseGuards(JwtAuthGuard, PaymentRateLimitGuard)
   @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))

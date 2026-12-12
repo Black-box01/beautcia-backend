@@ -23,6 +23,7 @@ import {
   calculateCancellation,
   getBookingServicePrice,
   getEffectivePlatformFeeRate,
+  roundMoney,
 } from '../platform-settings/commission.util';
 import { normalizeRecurrence } from './recurrence.util';
 
@@ -1022,7 +1023,12 @@ export class BookingService {
 
       // Check if payment was made (held in escrow)
       if (booking.paymentStatus === 'held_in_escrow') {
-        const userRefund = servicePrice; // Full refund for rejection
+        // Wallet installments only captured the upfront amount, so a rejected
+        // booking must not refund the unpaid service balance.
+        const userRefund =
+          booking.paymentChannel === 'wallet'
+            ? roundMoney(Number(booking.upfrontAmount ?? servicePrice))
+            : servicePrice;
         rejectionRefundAmount = userRefund;
 
         // Credit User (refund from escrow - business was never credited)
@@ -1324,8 +1330,13 @@ export class BookingService {
       let refundAmount = 0;
       let refundSucceeded = false;
       if (booking.paymentStatus === 'held_in_escrow') {
-        // Calculate refund amount (full service price for declined bookings)
-        refundAmount = getBookingServicePrice(booking);
+        const servicePrice = getBookingServicePrice(booking);
+        // Wallet installments only captured the upfront amount. Refund that
+        // captured portion rather than the full service price.
+        refundAmount =
+          booking.paymentChannel === 'wallet'
+            ? roundMoney(Number(booking.upfrontAmount ?? servicePrice))
+            : servicePrice;
 
         // Refund client's wallet with full amount (from escrow)
         try {
@@ -1496,7 +1507,8 @@ export class BookingService {
                 u.email as "clientEmail", u.name as "clientName",
                 s.name as "serviceName", s.price as "serviceCurrentPrice",
                 s."onSitePrice" as "serviceCurrentOnSitePrice", s."homeServicePrice" as "serviceCurrentHomeServicePrice",
-                bus.name as "businessName", bus."balance" as "businessBalance"
+                bus.name as "businessName", bus."balance" as "businessBalance",
+                bus."paidBookingCount" as "businessPaidBookingCount"
          FROM "Booking" b
          JOIN "Business" bus ON b."businessId" = bus.id
          JOIN "User" u ON b."clientId" = u.id
@@ -1574,8 +1586,22 @@ export class BookingService {
       let refundSucceeded = false;
 
       if (booking.paymentStatus === 'held_in_escrow') {
-        commission = cancellation.cancellationFee;
-        refundAmount = cancellation.refundAmount;
+        if (booking.paymentChannel === 'wallet') {
+          // Wallet installments only captured the upfront amount. Refund the
+          // paid portion (less the cancellation fee) instead of refunding the
+          // full service price the client never paid from their wallet.
+          const upfrontAmount = roundMoney(
+            Number(booking.upfrontAmount ?? servicePrice),
+          );
+          const feeWaived = Number(booking.businessPaidBookingCount || 0) < 3;
+          commission = feeWaived
+            ? 0
+            : roundMoney(Math.min(cancellation.cancellationFee, upfrontAmount));
+          refundAmount = roundMoney(upfrontAmount - commission);
+        } else {
+          commission = cancellation.cancellationFee;
+          refundAmount = cancellation.refundAmount;
+        }
 
         try {
           await this.databaseService.query(

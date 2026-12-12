@@ -64,6 +64,7 @@ export class BookingCheckoutService {
 
   async createCheckout(clientId: string, dto: CreateCheckoutDto): Promise<any> {
     const planPercentage = this.normalizePlan(dto.planPercentage);
+    const paymentMethod = dto.paymentMethod ?? 'flutterwave';
     const requestHash = this.hashRequest(dto);
     const existing = await this.findByClientAndKey(
       clientId,
@@ -75,6 +76,12 @@ export class BookingCheckoutService {
         throw new ConflictException(
           'This idempotency key was already used for a different checkout',
         );
+      }
+      if (
+        paymentMethod === 'wallet' &&
+        existing.status === 'awaiting_payment'
+      ) {
+        return this.payCheckoutWithWallet(existing.id, { userId: clientId });
       }
       return this.getCheckoutById(existing.id, { userId: clientId });
     }
@@ -183,16 +190,20 @@ export class BookingCheckoutService {
             commonParams,
             prepared,
             planPercentage,
+            paymentMethod,
           )
         : await this.linkCheckoutToBookings(
             commonParams,
             dto.bookingIds || [],
             prepared,
             planPercentage,
+            paymentMethod,
           );
 
       if (rows.length === 0) {
-        const recurringBookings = prepared.filter((booking) => booking.isRecurring);
+        const recurringBookings = prepared.filter(
+          (booking) => booking.isRecurring,
+        );
         if (recurringBookings.length > 0) {
           const duplicateSeries = await this.databaseService.query(
             `SELECT id, "serviceId"
@@ -206,7 +217,9 @@ export class BookingCheckoutService {
             [
               clientId,
               JSON.stringify([
-                ...new Set(recurringBookings.map((booking) => booking.serviceId)),
+                ...new Set(
+                  recurringBookings.map((booking) => booking.serviceId),
+                ),
               ]),
             ],
           );
@@ -220,7 +233,11 @@ export class BookingCheckoutService {
           'One or more bookings are no longer available',
         );
       }
-      return this.formatCheckout(rows[0]);
+      const created = this.formatCheckout(rows[0]);
+      if (paymentMethod === 'wallet') {
+        return this.payCheckoutWithWallet(created.id, { userId: clientId });
+      }
+      return created;
     } catch (error) {
       if ((error as { code?: string })?.code === '23505') {
         const replayed = await this.findByClientAndKey(
@@ -268,6 +285,225 @@ export class BookingCheckoutService {
     const checkout = await this.requireCheckout(checkoutId);
     this.assertOwner(checkout, access);
     return this.verifyAndMarkPaid(checkoutId, transactionId);
+  }
+
+  async payCheckoutWithWallet(
+    checkoutId: string,
+    access: CheckoutAccess,
+  ): Promise<any> {
+    const checkout = await this.requireCheckout(checkoutId);
+    this.assertOwner(checkout, access);
+
+    if (checkout.status === 'paid') {
+      if (checkout.paymentMethod === 'wallet') {
+        return this.getCheckoutById(checkoutId, { userId: checkout.clientId });
+      }
+      throw new BadRequestException(
+        'Checkout was already paid with another payment method',
+      );
+    }
+    if (checkout.status !== 'awaiting_payment') {
+      throw new BadRequestException(`Checkout is ${checkout.status}`);
+    }
+    if (new Date(checkout.expiresAt).getTime() <= Date.now()) {
+      await this.expireCheckout(checkoutId);
+      throw new BadRequestException(
+        'This checkout has expired. Start a new checkout to continue.',
+      );
+    }
+
+    const wallets = await this.databaseService.query(
+      'SELECT balance FROM "User" WHERE id = $1',
+      [checkout.clientId],
+    );
+    if (wallets.length === 0) {
+      throw new NotFoundException('Client not found');
+    }
+    if (
+      this.toCents(wallets[0].balance) < this.toCents(checkout.upfrontAmount)
+    ) {
+      throw new BadRequestException(
+        'Insufficient wallet balance for this checkout',
+      );
+    }
+
+    const rows = await this.databaseService.query(
+      `WITH checkout_lock AS (
+         SELECT * FROM "BookingCheckout" WHERE id = $1 FOR UPDATE
+       ), eligible AS (
+         SELECT b.*, COALESCE(s.duration, 0) AS "durationMinutes"
+         FROM "Booking" b
+         LEFT JOIN "Service" s ON s.id = b."serviceId"
+         WHERE b."checkoutId" = $1
+           AND b.status = 'awaiting_payment'
+           AND b."paymentStatus" = 'awaiting_payment'
+         FOR UPDATE OF b
+       ), scopes AS (
+         SELECT DISTINCT "businessId", "staffId" FROM eligible
+       ), locks AS (
+         SELECT pg_advisory_xact_lock(hashtextextended(
+           'booking-availability:' || "businessId" || ':' || COALESCE("staffId", '<business>'), 0
+         )) AS lock_id
+         FROM scopes
+       ), recurring_locks AS (
+         SELECT r.id, r."clientId", r.status
+         FROM "RecurringAppointmentRequest" r
+         JOIN "Booking" b ON b."recurringRequestId" = r.id
+         WHERE b."checkoutId" = $1
+         FOR UPDATE OF r
+       ), conflicts AS (
+         SELECT e.id
+         FROM eligible e
+         CROSS JOIN (SELECT COUNT(*) AS lock_count FROM locks) acquired
+         JOIN "Booking" other
+           ON other."businessId" = e."businessId"
+          AND other."staffId" IS NOT DISTINCT FROM e."staffId"
+         JOIN "Service" other_service ON other_service.id = other."serviceId"
+         WHERE acquired.lock_count = (SELECT COUNT(*) FROM scopes)
+           AND other.id <> e.id
+           AND other."checkoutId" IS DISTINCT FROM e."checkoutId"
+           AND other.status NOT IN ('cancelled', 'rejected', 'expired')
+           AND NOT (
+             other.status = 'awaiting_payment'
+             AND other."checkoutId" IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM "BookingCheckout" expired_hold
+               WHERE expired_hold.id = other."checkoutId"
+                 AND (
+                   expired_hold.status IN ('expired', 'failed', 'refunded')
+                   OR (
+                     expired_hold.status = 'awaiting_payment'
+                     AND expired_hold."expiresAt" <= NOW()
+                   )
+                 )
+             )
+           )
+           AND other.date < e.date + make_interval(mins => GREATEST(e."durationMinutes", 0))
+           AND (other.date + make_interval(mins => COALESCE(other_service.duration, 0))) > e.date
+         UNION ALL
+         SELECT e.id
+         FROM eligible e
+         JOIN eligible other
+           ON other."businessId" = e."businessId"
+          AND other."staffId" IS NOT DISTINCT FROM e."staffId"
+          AND e.id < other.id
+         WHERE e.date < other.date + make_interval(mins => GREATEST(other."durationMinutes", 0))
+           AND other.date < e.date + make_interval(mins => GREATEST(e."durationMinutes", 0))
+         UNION ALL
+         SELECT e.id FROM eligible e WHERE e.date <= NOW()
+       ), expected AS (
+         SELECT COUNT(*)::integer AS count FROM "Booking" WHERE "checkoutId" = $1
+       ), wallet_debit AS (
+         UPDATE "User" u
+         SET balance = ROUND(u.balance::numeric - c."upfrontAmount"::numeric, 2),
+             "updatedAt" = NOW()
+         FROM checkout_lock c
+         WHERE u.id = c."clientId"
+           AND c.status = 'awaiting_payment'
+           AND c."expiresAt" > NOW()
+           AND ROUND(c."upfrontAmount"::numeric, 2) > 0
+           AND ROUND(u.balance::numeric, 2) >= ROUND(c."upfrontAmount"::numeric, 2)
+           AND (SELECT COUNT(*) FROM eligible) = (SELECT count FROM expected)
+           AND (SELECT count FROM expected) > 0
+           AND NOT EXISTS (SELECT 1 FROM conflicts)
+           AND NOT EXISTS (
+             SELECT 1 FROM recurring_locks recurring
+             WHERE recurring."clientId" <> c."clientId" OR recurring.status <> 'pending'
+           )
+         RETURNING u.id, u.balance
+       ), claimed AS (
+         UPDATE "BookingCheckout" c
+         SET status = 'paid', "paymentMethod" = 'wallet',
+             "verifiedAt" = NOW(), "updatedAt" = NOW()
+         FROM wallet_debit d
+         WHERE c.id = $1 AND c.status = 'awaiting_payment'
+         RETURNING c.*
+       ), paid AS (
+         UPDATE "Booking" b
+         SET status = 'pending', "paymentStatus" = 'held_in_escrow',
+             "paymentChannel" = 'wallet',
+             "totalRecordedPayment" = "upfrontAmount", "updatedAt" = NOW()
+         WHERE b."checkoutId" IN (SELECT id FROM claimed)
+           AND b.id IN (SELECT id FROM eligible)
+         RETURNING b.*
+       ), audit AS (
+         INSERT INTO "BookingPayment"
+           (id, "bookingId", "checkoutId", "businessId", kind, amount, currency,
+            method, status, "providerReference", "idempotencyKey", metadata, "createdAt", "updatedAt")
+         SELECT 'booking_payment_' || gen_random_uuid(), b.id, b."checkoutId", b."businessId",
+                'wallet_payment', b."upfrontAmount", 'NGN', 'wallet', 'completed',
+                'wallet:' || b."checkoutId" || ':' || b.id,
+                'wallet:' || b."checkoutId" || ':' || b.id,
+                jsonb_build_object('verifiedAt', NOW(), 'source', 'wallet'), NOW(), NOW()
+         FROM paid b
+       ), recurring AS (
+         UPDATE "RecurringAppointmentRequest" r
+         SET status = 'paid', "paymentMethod" = 'wallet', "updatedAt" = NOW()
+         FROM paid b
+         CROSS JOIN recurring_locks locked
+         WHERE locked.id = r.id
+           AND r.id = b."recurringRequestId" AND r.status = 'pending'
+       ), ledger AS (
+         INSERT INTO "Transaction"
+           (id, "userId", type, amount, status, description, "createdAt", "updatedAt")
+         SELECT 'transaction_' || gen_random_uuid(), d.id, 'booking_payment',
+                c."upfrontAmount", 'completed',
+                'Booking payment from wallet for checkout ' || c.id, NOW(), NOW()
+         FROM wallet_debit d
+         CROSS JOIN claimed c
+       )
+       SELECT c.*,
+         COALESCE((
+           SELECT jsonb_agg(
+             to_jsonb(b) || jsonb_build_object(
+               'serviceName', s.name,
+               'businessOwnerId', bus."ownerId"
+             )
+           )
+           FROM paid b
+           LEFT JOIN "Service" s ON s.id = b."serviceId"
+           LEFT JOIN "Business" bus ON bus.id = b."businessId"
+           WHERE b."checkoutId" = c.id
+         ), '[]'::jsonb) AS bookings
+       FROM claimed c`,
+      [checkoutId],
+    );
+
+    if (rows.length === 0) {
+      const current = await this.requireCheckout(checkoutId);
+      if (current.status === 'paid' && current.paymentMethod === 'wallet') {
+        return this.getCheckoutById(checkoutId, { userId: current.clientId });
+      }
+      if (current.status === 'awaiting_payment') {
+        if (new Date(current.expiresAt).getTime() <= Date.now()) {
+          await this.expireCheckout(checkoutId);
+          throw new BadRequestException(
+            'This checkout has expired. Start a new checkout to continue.',
+          );
+        }
+        const balances = await this.databaseService.query(
+          'SELECT balance FROM "User" WHERE id = $1',
+          [current.clientId],
+        );
+        if (
+          balances.length === 0 ||
+          this.toCents(balances[0].balance) <
+            this.toCents(current.upfrontAmount)
+        ) {
+          throw new BadRequestException(
+            'Insufficient wallet balance for this checkout',
+          );
+        }
+        throw new ConflictException(
+          'This booking is no longer available. Please choose another time.',
+        );
+      }
+      throw new BadRequestException(`Checkout is ${current.status}`);
+    }
+
+    const result = this.formatCheckout(rows[0]);
+    await this.notifyVerifiedPayment(result);
+    return result;
   }
 
   async verifyWebhook(
@@ -458,6 +694,7 @@ export class BookingCheckoutService {
          ), claimed AS (
            UPDATE "BookingCheckout" c
            SET status = 'paid', "gatewayTransactionId" = $2,
+               "paymentMethod" = 'flutterwave',
                "verifiedAt" = NOW(), "updatedAt" = NOW()
            WHERE c.id = $1
              AND c.status = 'awaiting_payment'
@@ -654,6 +891,7 @@ export class BookingCheckoutService {
     params: any[],
     bookings: PreparedBooking[],
     planPercentage: number,
+    paymentMethod: string,
   ): Promise<any[]> {
     return this.databaseService.query(
       `WITH prepared AS (
@@ -724,8 +962,8 @@ export class BookingCheckoutService {
          INSERT INTO "BookingCheckout"
            (id, "clientId", status, "planPercentage", currency, "totalAmount",
             "upfrontAmount", "gatewayReference", "idempotencyKey", "requestHash",
-            "expiresAt", "createdAt", "updatedAt")
-         SELECT $1, $2, 'awaiting_payment', $3, 'NGN', $4, $5, $6, $7, $8, $9, NOW(), NOW()
+            "expiresAt", "paymentMethod", "createdAt", "updatedAt")
+         SELECT $1, $2, 'awaiting_payment', $3, 'NGN', $4, $5, $6, $7, $8, $9, $12, NOW(), NOW()
          WHERE NOT EXISTS (SELECT 1 FROM conflicts)
            AND NOT EXISTS (SELECT 1 FROM prepared WHERE date <= NOW())
            AND (SELECT COUNT(*) FROM recurring_locks) = (SELECT COUNT(*) FROM recurring_scopes)
@@ -784,7 +1022,7 @@ export class BookingCheckoutService {
            WHERE b."checkoutId" = c.id
          ), '[]'::jsonb) AS bookings
        FROM new_checkout c`,
-      [...params, planPercentage, JSON.stringify(bookings)],
+      [...params, planPercentage, JSON.stringify(bookings), paymentMethod],
     );
   }
 
@@ -793,6 +1031,7 @@ export class BookingCheckoutService {
     bookingIds: string[],
     bookings: PreparedBooking[],
     planPercentage: number,
+    paymentMethod: string,
   ): Promise<any[]> {
     return this.databaseService.query(
       `WITH eligible AS (
@@ -854,8 +1093,8 @@ export class BookingCheckoutService {
          INSERT INTO "BookingCheckout"
            (id, "clientId", status, "planPercentage", currency, "totalAmount",
             "upfrontAmount", "gatewayReference", "idempotencyKey", "requestHash",
-            "expiresAt", "createdAt", "updatedAt")
-         SELECT $1, $2, 'awaiting_payment', $3, 'NGN', $4, $5, $6, $7, $8, $9, NOW(), NOW()
+            "expiresAt", "paymentMethod", "createdAt", "updatedAt")
+         SELECT $1, $2, 'awaiting_payment', $3, 'NGN', $4, $5, $6, $7, $8, $9, $13, NOW(), NOW()
          WHERE (SELECT COUNT(*) FROM eligible) = jsonb_array_length($10::jsonb)
            AND NOT EXISTS (SELECT 1 FROM eligible WHERE date <= NOW())
            AND NOT EXISTS (SELECT 1 FROM conflicts)
@@ -898,6 +1137,7 @@ export class BookingCheckoutService {
             outstandingAmount: booking.outstandingAmount,
           })),
         ),
+        paymentMethod,
       ],
     );
   }
@@ -917,7 +1157,9 @@ export class BookingCheckoutService {
       services.map((service: any) => [service.id, service]),
     );
     const recurringItems = items.filter((item) => item.isRecurring);
-    const recurringServiceIds = [...new Set(recurringItems.map((item) => item.serviceId))];
+    const recurringServiceIds = [
+      ...new Set(recurringItems.map((item) => item.serviceId)),
+    ];
     if (recurringItems.length !== recurringServiceIds.length) {
       throw new BadRequestException(
         'A service can only have one recurring series in a checkout',
@@ -1014,7 +1256,8 @@ export class BookingCheckoutService {
           durationMinutes: Math.max(0, Number(service.duration) || 0),
           isRecurring: recurrence.isRecurring,
           recurrenceInterval: recurrence.recurrenceInterval,
-          recurrenceEndDate: recurrence.recurrenceEndDate?.toISOString() ?? null,
+          recurrenceEndDate:
+            recurrence.recurrenceEndDate?.toISOString() ?? null,
           recurrencePattern: recurrence.recurrencePattern,
           servicePrice,
           serviceHomeServicePrice: service.homeServicePrice ?? null,
@@ -1237,7 +1480,9 @@ export class BookingCheckoutService {
       );
     }
     if (!request.originalIsRecurring) {
-      throw new BadRequestException('This appointment series is no longer recurring');
+      throw new BadRequestException(
+        'This appointment series is no longer recurring',
+      );
     }
     const recurrence = normalizeRecurrence({
       isRecurring: true,

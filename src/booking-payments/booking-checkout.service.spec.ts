@@ -21,6 +21,7 @@ function awaitingCheckout(overrides: Record<string, unknown> = {}) {
     clientId: 'client_1',
     status: 'awaiting_payment',
     planPercentage: 25,
+    paymentMethod: 'flutterwave',
     currency: 'NGN',
     totalAmount: '1000.00',
     upfrontAmount: '250.00',
@@ -140,6 +141,117 @@ describe('BookingCheckoutService', () => {
         sql.includes('WITH eligible AS'),
       ),
     ).toBe(false);
+  });
+
+  it('pays a checkout from the wallet and records a wallet audit entry', async () => {
+    const checkout = awaitingCheckout();
+    databaseService.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('WITH checkout_lock AS')) {
+        return [
+          {
+            ...checkout,
+            status: 'paid',
+            paymentMethod: 'wallet',
+            verifiedAt: new Date().toISOString(),
+            bookings: [],
+          },
+        ];
+      }
+      if (sql.includes('SELECT * FROM "BookingCheckout" WHERE id')) {
+        return [checkout];
+      }
+      if (sql.includes('SELECT balance FROM "User" WHERE id')) {
+        return [{ balance: 500 }];
+      }
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+
+    const result = await service.payCheckoutWithWallet('checkout_1', {
+      userId: 'client_1',
+    });
+
+    expect(result.status).toBe('paid');
+    expect(result.paymentMethod).toBe('wallet');
+    const mutation = databaseService.query.mock.calls.find(([sql]) =>
+      sql.includes('WITH checkout_lock AS'),
+    );
+    expect(mutation?.[0]).toContain('UPDATE "User"');
+    expect(mutation?.[0]).toContain('"paymentChannel" = \'wallet\'');
+    expect(mutation?.[0]).toContain("'wallet_payment'");
+    expect(mutation?.[0]).toContain("'booking_payment'");
+    expect(mutation?.[0]).toContain(
+      "jsonb_build_object('verifiedAt', NOW(), 'source', 'wallet')",
+    );
+    expect(
+      notificationsService.sendPushNotificationToUser,
+    ).toHaveBeenCalledWith(
+      'client_1',
+      'Payment confirmed',
+      expect.stringContaining('250.00'),
+    );
+  });
+
+  it('rejects wallet payment when the balance is insufficient without debiting', async () => {
+    const checkout = awaitingCheckout();
+    databaseService.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT * FROM "BookingCheckout" WHERE id')) {
+        return [checkout];
+      }
+      if (sql.includes('SELECT balance FROM "User" WHERE id')) {
+        return [{ balance: 100 }];
+      }
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+
+    await expect(
+      service.payCheckoutWithWallet('checkout_1', { userId: 'client_1' }),
+    ).rejects.toThrow('Insufficient wallet balance');
+    expect(
+      databaseService.query.mock.calls.some(([sql]) =>
+        sql.includes('WITH checkout_lock AS'),
+      ),
+    ).toBe(false);
+  });
+
+  it('treats a wallet-paid checkout as an idempotent replay', async () => {
+    const checkout = awaitingCheckout({
+      status: 'paid',
+      paymentMethod: 'wallet',
+    });
+    databaseService.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT * FROM "BookingCheckout" WHERE id')) {
+        return [checkout];
+      }
+      if (sql.includes('SELECT c.*')) {
+        return [checkout];
+      }
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+
+    const result = await service.payCheckoutWithWallet('checkout_1', {
+      userId: 'client_1',
+    });
+
+    expect(result.status).toBe('paid');
+    expect(
+      databaseService.query.mock.calls.some(([sql]) =>
+        sql.includes('WITH checkout_lock AS'),
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects wallet payment for a checkout paid with another method', async () => {
+    databaseService.query.mockResolvedValue([
+      awaitingCheckout({
+        status: 'paid',
+        paymentMethod: 'flutterwave',
+        gatewayTransactionId: '123',
+      }),
+    ]);
+
+    await expect(
+      service.payCheckoutWithWallet('checkout_1', { userId: 'client_1' }),
+    ).rejects.toThrow('already paid with another payment method');
   });
 
   it('rejects verification by a non-owner', async () => {
@@ -537,33 +649,36 @@ describe('BookingCheckoutService', () => {
       items: [{ serviceId: 'service_1', date: '2030-01-01T10:00:00.000Z' }],
     };
     const checkout = awaitingCheckout({ bookings: [] });
-    databaseService.query.mockImplementation(async (sql: string, params: any[]) => {
-      if (sql.includes('"clientId" = $1 AND "idempotencyKey" = $2')) return [];
-      if (sql.includes('FROM "User" WHERE id')) return [{ id: 'client_1' }];
-      if (
-        sql.includes('SELECT id FROM "BookingCheckout"') &&
-        sql.includes('"expiresAt" <= NOW()')
-      ) {
-        return [];
-      }
-      if (sql.includes('SELECT s.* FROM "Service"')) {
-        return [
-          {
-            id: 'service_1',
-            businessId: 'business_1',
-            price: '1000.00',
-            duration: 60,
-          },
-        ];
-      }
-      if (sql.includes('SELECT b.id, b."checkoutId"')) {
-        return [{ id: 'old_hold', checkoutId: 'old_checkout' }];
-      }
-      if (sql.includes('WITH expired_checkout AS')) return [];
-      if (sql.includes('WITH prepared AS')) return [checkout];
-      if (sql.includes('FROM jsonb_to_recordset')) return [];
-      throw new Error(`Unexpected query: ${sql}`);
-    });
+    databaseService.query.mockImplementation(
+      async (sql: string, params: any[]) => {
+        if (sql.includes('"clientId" = $1 AND "idempotencyKey" = $2'))
+          return [];
+        if (sql.includes('FROM "User" WHERE id')) return [{ id: 'client_1' }];
+        if (
+          sql.includes('SELECT id FROM "BookingCheckout"') &&
+          sql.includes('"expiresAt" <= NOW()')
+        ) {
+          return [];
+        }
+        if (sql.includes('SELECT s.* FROM "Service"')) {
+          return [
+            {
+              id: 'service_1',
+              businessId: 'business_1',
+              price: '1000.00',
+              duration: 60,
+            },
+          ];
+        }
+        if (sql.includes('SELECT b.id, b."checkoutId"')) {
+          return [{ id: 'old_hold', checkoutId: 'old_checkout' }];
+        }
+        if (sql.includes('WITH expired_checkout AS')) return [];
+        if (sql.includes('WITH prepared AS')) return [checkout];
+        if (sql.includes('FROM jsonb_to_recordset')) return [];
+        throw new Error(`Unexpected query: ${sql}`);
+      },
+    );
 
     await service.createCheckout('client_1', dto);
 
@@ -701,7 +816,9 @@ describe('BookingCheckoutService', () => {
     expect(mutation?.[0]).not.toContain('GROUP BY c.id');
     expect(mutation?.[0]).toContain('FROM linked b');
     expect(mutation?.[0]).toContain('WHERE b."checkoutId" = c.id');
-    expect(mutation?.[0]).toContain('CROSS JOIN jsonb_to_recordset($12::jsonb)');
+    expect(mutation?.[0]).toContain(
+      'CROSS JOIN jsonb_to_recordset($12::jsonb)',
+    );
     expect(mutation?.[0]).not.toContain(') ON v.id = b.id');
   });
 
@@ -719,24 +836,22 @@ describe('BookingCheckoutService', () => {
       .mockResolvedValueOnce([{ id: 'booking_root', serviceId: 'service_1' }]);
 
     await expect(
-      (service as any).prepareNewBookings(
-        'client_1',
-        { id: 'client_1' },
-        [
-          {
-            serviceId: 'service_1',
-            date: '2030-01-31T10:00:00.000Z',
-            isRecurring: true,
-            recurrenceInterval: 'monthly',
-          },
-        ],
-      ),
+      (service as any).prepareNewBookings('client_1', { id: 'client_1' }, [
+        {
+          serviceId: 'service_1',
+          date: '2030-01-31T10:00:00.000Z',
+          isRecurring: true,
+          recurrenceInterval: 'monthly',
+        },
+      ]),
     ).rejects.toBeInstanceOf(ConflictException);
 
     const duplicateCheck = databaseService.query.mock.calls[1][0];
     expect(duplicateCheck).toContain('"isRecurring" = TRUE');
     expect(duplicateCheck).toContain('"recurringRequestId" IS NULL');
-    expect(duplicateCheck).toContain("status IN ('awaiting_payment', 'pending', 'confirmed', 'completed', 'paid')");
+    expect(duplicateCheck).toContain(
+      "status IN ('awaiting_payment', 'pending', 'confirmed', 'completed', 'paid')",
+    );
     expect(duplicateCheck).toContain('"recurrenceEndDate" > NOW()');
   });
 
@@ -860,13 +975,17 @@ describe('BookingCheckoutService', () => {
     const mutation = databaseService.query.mock.calls[0][0];
     expect(mutation).toContain('), recurring_requests AS (');
     expect(mutation).toContain('FOR UPDATE OF r');
-    expect(mutation).toContain('rr.status <> \'pending\'');
+    expect(mutation).toContain("rr.status <> 'pending'");
     expect(mutation).toContain('rr."clientId" <> v."clientId"');
     expect(mutation).toContain('), recurring_scopes AS (');
     expect(mutation).toContain("'recurring-series:' ||");
-    expect(mutation).toContain('(SELECT COUNT(*) FROM recurring_locks) = (SELECT COUNT(*) FROM recurring_scopes)');
+    expect(mutation).toContain(
+      '(SELECT COUNT(*) FROM recurring_locks) = (SELECT COUNT(*) FROM recurring_scopes)',
+    );
     expect(mutation).toContain('series."recurringRequestId" IS NULL');
-    expect(mutation).toContain("series.status IN ('awaiting_payment', 'pending', 'confirmed', 'completed', 'paid')");
+    expect(mutation).toContain(
+      "series.status IN ('awaiting_payment', 'pending', 'confirmed', 'completed', 'paid')",
+    );
   });
 
   it('requires exactly one checkout input mode', async () => {

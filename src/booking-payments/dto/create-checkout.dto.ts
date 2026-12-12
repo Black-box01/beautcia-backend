@@ -54,6 +54,10 @@ export class CreateCheckoutDto {
   idempotencyKey: string;
 
   @IsOptional()
+  @IsIn(['flutterwave', 'wallet'])
+  paymentMethod?: 'flutterwave' | 'wallet';
+
+  @IsOptional()
   @IsArray()
   @ArrayNotEmpty()
   @ValidateNested({ each: true })
