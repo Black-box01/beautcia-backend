@@ -571,9 +571,10 @@ export class BookingService {
       );
       return bookingsWithDetails;
     } catch (error) {
+      const details = error as { stack?: string; message?: string };
       console.error(`[BookingService] Error in findAllForBusiness:`, error);
-      console.error(`[BookingService] Error stack:`, error.stack);
-      console.error(`[BookingService] Error message:`, error.message);
+      console.error(`[BookingService] Error stack:`, details.stack);
+      console.error(`[BookingService] Error message:`, details.message);
       throw error;
     }
   }
@@ -1350,10 +1351,15 @@ export class BookingService {
             `Refunded ${refundAmount} to client ${booking.clientId} from escrow for declined booking ${id}`,
           );
         } catch (balanceError) {
+          const details = balanceError as {
+            message?: string;
+            code?: string;
+            detail?: string;
+          };
           console.error('Error refunding user balance from escrow:', {
-            message: balanceError.message,
-            code: balanceError.code,
-            detail: balanceError.detail,
+            message: details.message,
+            code: details.code,
+            detail: details.detail,
           });
 
           // Log warning but continue with decline process
@@ -1614,9 +1620,10 @@ export class BookingService {
             `Refunded ${refundAmount} to client, retained ${commission} platform fee for cancelled booking ${id}`,
           );
         } catch (balanceError) {
+          const details = balanceError as { message?: string };
           console.error(
             'Error refunding user balance from escrow:',
-            balanceError.message,
+            details.message,
           );
         }
       } else if (booking.paymentStatus === 'paid_to_business') {
@@ -3017,13 +3024,22 @@ export class BookingService {
 
     const startedBooking = startedBookings[0];
 
-    // Notify client
+    // Notify the client in the background. Starting the appointment must not
+    // wait for the push provider, otherwise a slow push request leaves the
+    // vendor's verification button spinning.
     try {
-      await this.notificationService.sendPushNotificationToUser(
-        booking.clientId,
-        'Appointment Started',
-        'Your service provider has started your appointment. Enjoy your service!',
-      );
+      void this.notificationService
+        .sendPushNotificationToUser(
+          booking.clientId,
+          'Appointment Started',
+          'Your service provider has started your appointment. Enjoy your service!',
+        )
+        .catch((error) => {
+          console.error(
+            'Failed to send appointment started notification:',
+            error,
+          );
+        });
     } catch (error) {
       console.error('Failed to send appointment started notification:', error);
     }
