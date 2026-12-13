@@ -192,36 +192,55 @@ export class BookingSettlementService {
                   ELSE ROUND(c."effectivePrice" * c."platformFeeRate" / 100, 2)
              END AS fee,
              COALESCE(c."upfrontAmount", c."effectivePrice") AS upfront,
-             GREATEST(COALESCE(c."upfrontAmount", c."effectivePrice") -
-               CASE WHEN c."paidBookingCount" < $9 THEN 0::numeric
-                    ELSE ROUND(c."effectivePrice" * c."platformFeeRate" / 100, 2)
-               END, 0) AS gross_credit,
+             CASE WHEN c."upfrontSettledAt" IS NOT NULL THEN 0::numeric
+                  ELSE GREATEST(COALESCE(c."upfrontAmount", c."effectivePrice") -
+                    CASE WHEN c."paidBookingCount" < $9 THEN 0::numeric
+                         ELSE ROUND(c."effectivePrice" * c."platformFeeRate" / 100, 2)
+                    END, 0)
+             END AS gross_credit,
              c."feeDebtBalance" AS debt_before
            FROM claimed c
          ), amounts AS (
-           SELECT c.*, c.fee, c.upfront, c.gross_credit,
+           SELECT c.*,
              LEAST(c.gross_credit, c.debt_before) AS debt_offset,
              c.gross_credit - LEAST(c.gross_credit, c.debt_before) AS wallet_credit,
-             GREATEST(c.fee - c.upfront, 0) AS fee_shortfall,
+             CASE WHEN c."upfrontSettledAt" IS NOT NULL THEN 0::numeric
+                  ELSE GREATEST(c.fee - c.upfront, 0)
+             END AS fee_shortfall,
              c.debt_before - LEAST(c.gross_credit, c.debt_before)
-               + GREATEST(c.fee - c.upfront, 0) AS debt_after
+               + CASE WHEN c."upfrontSettledAt" IS NOT NULL THEN 0::numeric
+                      ELSE GREATEST(c.fee - c.upfront, 0)
+                 END AS debt_after
            FROM calc c
          ), booking_update AS (
            UPDATE "Booking" b
            SET status = $8, "paymentStatus" = 'paid_to_business',
-               "platformFeeAmount" = a.fee, "businessPaymentAmount" = a.wallet_credit,
-               "platformFeeShortfallAmount" = a.fee_shortfall,
+               "platformFeeAmount" = CASE
+                 WHEN a."upfrontSettledAt" IS NOT NULL
+                   THEN COALESCE(b."platformFeeAmount", a.fee)
+                 ELSE a.fee
+               END,
+               "businessPaymentAmount" = COALESCE(b."businessPaymentAmount", 0)
+                 + a.wallet_credit,
+               "platformFeeShortfallAmount" = CASE
+                 WHEN a."upfrontSettledAt" IS NOT NULL
+                   THEN b."platformFeeShortfallAmount"
+                 ELSE a.fee_shortfall
+               END,
                "directPaymentAmount" = COALESCE(b."directPaymentAmount", 0) + $2::numeric,
                "totalRecordedPayment" = a.upfront + $2::numeric
                  + COALESCE(b."directPaymentAmount", 0),
-               "outstandingAmount" = 0, "settledAt" = NOW(), "updatedAt" = NOW()
+               "outstandingAmount" = 0, "settledAt" = NOW(),
+               "upfrontSettledAt" = COALESCE(b."upfrontSettledAt", NOW()),
+               "updatedAt" = NOW()
            FROM amounts a WHERE b.id = a.id
            RETURNING b.*
          ), business_update AS (
            UPDATE "Business" bus
            SET balance = bus.balance + a.wallet_credit,
                "feeDebtBalance" = a.debt_after,
-               "paidBookingCount" = bus."paidBookingCount" + 1,
+               "paidBookingCount" = bus."paidBookingCount"
+                 + CASE WHEN a."upfrontSettledAt" IS NULL THEN 1 ELSE 0 END,
                "updatedAt" = NOW()
            FROM amounts a WHERE bus.id = a."businessId"
            RETURNING bus.*
@@ -253,6 +272,7 @@ export class BookingSettlementService {
                   'fee-shortfall:' || $5, $6,
                   jsonb_build_object('platformFee', a.fee, 'upfront', a.upfront), NOW(), NOW()
            FROM amounts a WHERE a.fee_shortfall > 0
+           RETURNING id
          ), ledger AS (
            INSERT INTO "Transaction"
              (id, "userId", type, amount, status, description, "createdAt", "updatedAt")

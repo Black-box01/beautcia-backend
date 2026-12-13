@@ -117,6 +117,9 @@ describe('BookingSettlementService', () => {
     expect(settlementCall?.[0]).toContain('GREATEST(c.fee - c.upfront, 0)');
     expect(settlementCall?.[0]).toContain("'direct_payment'");
     expect(settlementCall?.[0]).toContain("'fee_debt_accrued'");
+    expect(settlementCall?.[0]).toContain('RETURNING id');
+    expect(settlementCall?.[0]).not.toContain('SELECT c.*, c.fee');
+    expect(settlementCall?.[0]).toContain('"upfrontSettledAt"');
     expect(settlementCall?.[1]).toEqual([
       'booking_1',
       750,

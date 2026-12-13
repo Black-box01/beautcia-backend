@@ -2325,12 +2325,12 @@ export class BookingService {
         this.notificationService.sendPushNotificationToUser(
           booking.businessOwnerId,
           'Direct balance due',
-          `Record the ₦${balance} direct balance for this completed booking after the dispute window.`,
+          `Your platform-held upfront will be credited automatically after the dispute window. Record the ₦${balance} direct balance you collected from the client to complete this booking's payment record.`,
         ),
         this.notificationService.sendEmailToUser(
           booking.businessOwnerId,
           'Direct balance due',
-          `The completed booking has a direct balance of ₦${balance}. Record it after the 30-minute dispute window.`,
+          `The platform-held upfront for this completed booking will be credited to your wallet automatically after the 30-minute dispute window. Record the ₦${balance} direct balance you collected from the client to complete the payment record.`,
         ),
       ]);
     }

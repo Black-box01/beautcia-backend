@@ -12,7 +12,7 @@ export class AppVersionController {
    * top level of the response body.
    */
   @Post()
-  check(
+  async check(
     @Body()
     body: {
       platform?: string;
@@ -20,7 +20,7 @@ export class AppVersionController {
       bundleId?: string;
     },
   ) {
-    const info = this.appVersionService.getVersionInfo(
+    const info = await this.appVersionService.getVersionInfo(
       body?.platform || 'android',
       body?.currentVersion,
     );
@@ -29,11 +29,11 @@ export class AppVersionController {
 
   /** GET /app-version?platform=android&currentVersion=1.0.0 */
   @Get()
-  get(
+  async get(
     @Query('platform') platform: string = 'android',
     @Query('currentVersion') currentVersion?: string,
   ) {
-    const info = this.appVersionService.getVersionInfo(
+    const info = await this.appVersionService.getVersionInfo(
       platform,
       currentVersion,
     );
