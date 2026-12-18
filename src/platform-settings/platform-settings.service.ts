@@ -33,7 +33,7 @@ export class PlatformSettingsService {
       companyProfitPercentage: normalizeCompanyProfitPercentage(
         rows[0].companyProfitPercentage,
       ),
-      firstFreeBookingsCount: rows[0].firstFreeBookingsCount || 3,
+      firstFreeBookingsCount: rows[0].firstFreeBookingsCount ?? 3,
       updatedAt: rows[0].updatedAt,
     };
   }
@@ -47,22 +47,29 @@ export class PlatformSettingsService {
     dto: UpdatePlatformSettingsDto,
   ): Promise<PlatformSettings> {
     let companyProfitPercentage: number;
-    let firstFreeBookingsCount: number;
+    let firstFreeBookingsCount: number | null = null;
     try {
       companyProfitPercentage = normalizeCompanyProfitPercentage(
         dto.companyProfitPercentage,
       );
-      firstFreeBookingsCount = dto.firstFreeBookingsCount ?? 3;
+      if (dto.firstFreeBookingsCount !== undefined) {
+        firstFreeBookingsCount = dto.firstFreeBookingsCount;
+      }
     } catch (error) {
-      throw new BadRequestException(error.message);
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid platform settings',
+      );
     }
 
     const rows = await this.databaseService.query(
       `INSERT INTO "PlatformSetting" (id, "companyProfitPercentage", "firstFreeBookingsCount", "updatedAt")
-       VALUES ('platform', $1, $2, NOW())
+       VALUES ('platform', $1, COALESCE($2::integer, 3), NOW())
        ON CONFLICT (id) DO UPDATE
        SET "companyProfitPercentage" = EXCLUDED."companyProfitPercentage",
-           "firstFreeBookingsCount" = EXCLUDED."firstFreeBookingsCount",
+           "firstFreeBookingsCount" = COALESCE(
+             $2::integer,
+             "PlatformSetting"."firstFreeBookingsCount"
+           ),
            "updatedAt" = NOW()
        RETURNING "companyProfitPercentage", "firstFreeBookingsCount", "updatedAt"`,
       [companyProfitPercentage, firstFreeBookingsCount],
